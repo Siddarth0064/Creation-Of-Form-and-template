@@ -1,0 +1,1980 @@
+URL: http://{{ServerHost}}/otcs/cs.exe?func=ll&objid={{parentFolderId}}&objAction=browse&sort=name&viewType=1
+ServerHost: 192.168.1.89
+
+
+
+Request:
+const myHeaders = new Headers();
+myHeaders.append("Cookie", "LLCookie=76c8020c824ba557915c1a2001c419c6b0197db76e669ee287e44f00d4531224de743b4d0183b726b3d39b0b858612f74082fe23c337932df6847fde4a304799; LLTZCookie=0; LastDestID=11391");
+
+const requestOptions = {
+  method: "GET",
+  headers: myHeaders,
+  redirect: "follow"
+};
+
+fetch("http://192.168.1.89/otcs/cs.exe?func=ll&objid=11391&objAction=browse&sort=name&viewType=1", requestOptions)
+  .then((response) => response.text())
+  .then((result) => console.log(result))
+  .catch((error) => console.error(error));
+
+
+
+
+
+Response:
+<!DOCTYPE html>
+
+
+
+<HTML LANG="en-US">
+
+<HEAD>
+    <script>
+        supportPath = "/img/";
+    </script>
+
+
+
+    <META http-equiv="content-type" content="text/html; charset=UTF-8">
+    <script>
+        var csThemeSupportPath = "/img/style/images/";
+    </script>
+    <LINK REL="stylesheet" TYPE="text/css" HREF="/img/style/screen.css?v=6269.6270" id="primaryCSS">
+    <LINK REL="stylesheet" TYPE="text/css" HREF="/img/style/csform.css?v=6269.6270">
+    <link rel="shortcut icon" href="/img/favicon.ico" type="image/x-icon">
+    <STYLE id="userStyles">
+        .browseRow1 {
+            background-color: #FFFFFF;
+        }
+
+        .browseRow2 {
+            background-color: #FFFFFF;
+        }
+    </STYLE>
+
+    <TITLE>Form And Template Creation PlayZone</TITLE>
+
+
+
+
+    <script>
+        var dhtmlHistorySupportDir = "/img/core/";
+var baseURL = "/otcs/cs.exe";
+    </script>
+
+
+    <LINK REL="stylesheet" TYPE="text/css" HREF="/img/style/jquery-ui.min.css?v=6269.6270">
+    <script src="/img/core/jquery.min.js?v=6269.6270"></script>
+    <script src="/img/core/jquery-ui.min.js?v=6269.6270"></script>
+    <script src="/img/core/ajax_dhtml_util.js?v=6269.6270"></script>
+    <script src="/img/core/globalmenu.js?v=6269.6270"></script>
+    <script src="/img/menu_en_US.js?v=6269.6270"></script>
+    <script src="/img/menu.js?v=6269.6270"></script>
+
+
+    <script src="/img/core/jquery.validate.min.js?v=6269.6270"></script>
+    <script src="/img/core/jquery.validate_en_US.js?v=6269.6270"></script>
+    <link rel="stylesheet" href="/img/messagecenter/otcs_notificationcenter.css?v=6269.6270" type="text/css"
+        media="screen" />
+
+
+    <script src="/img/messagecenter/messagecenter_en_US.js?v=6269.6270"></script>
+    <script src="/img/messagecenter\otcs-notificationcenter.js?v=6269.6270"></script>
+
+
+    <script src="/img/core/csform.js?v=6269.6270"></script>
+    <script src="/img/core/csform_en_US.js?v=6269.6270"></script>
+
+
+    <script src="/img/webnode/multipartupload_en_US.js?v=6269.6270"></script>
+    <script src="/img/webnode/multipartupload.js?v=6269.6270"></script>
+    <script>
+        multipartSetup(false, 2050, 4100, 1);
+    </script>
+
+
+    <script src="/img/webnode/browse.js?v=6269.6270"></script>
+
+
+    <script>
+        var OTvar = jQuery.parseJSON( '{\u0022currentUser\u0022:{\u0022birthday\u0022:null,\u0022email\u0022:null,\u0022firstName\u0022:null,\u0022ID\u0022:1000,\u0022lastName\u0022:null,\u0022login\u0022:\u0022Admin\u0022},\u0022customView\u0022:{\u0022searchMessage\u0022:\u0022Loading search form...\u0022},\u0022livelink\u0022:{\u0022cgiPath\u0022:\u0022\\\/otcs\\\/cs.exe\u0022,\u0022name\u0022:\u0022Content Server\u0022,\u0022supportPath\u0022:\u0022\\\/img\\\/\u0022},\u0022node\u0022:{\u0022childCount\u0022:2,\u0022createDate\u0022:\u00222026-12-15T08:10:43\u0022,\u0022creator\u0022:\u0022&apos;Admin&apos;\u0022,\u0022description\u0022:\u0022\u0022,\u0022ID\u0022:11391,\u0022modifyDate\u0022:\u00222026-12-15T08:48:40\u0022,\u0022name\u0022:\u0022Form And Template Creation PlayZone\u0022,\u0022parentID\u0022:2000,\u0022type\u0022:0}}' );
+    </script>
+    <script src="/img/core/otfunc_en_US.js?v=6269.6270"></script>
+    <link href="/img/core/otfunc.css" type="text/css" rel="stylesheet">
+    <script src="/img/core/otfunc.js"></script>
+
+
+    <link href="/img/appearances/custom.css" type="text/css" rel="stylesheet">
+    <script src="/img/appearances/custom.js"></script>
+
+
+    <SCRIPT>
+        var reqFunc = "ll";
+var reqAction = "browse";
+    </SCRIPT>
+
+    <SCRIPT>
+        var isCompoundEmailItem = false;
+    </SCRIPT>
+    <SCRIPT>
+        var isCollectItems = false;
+    </SCRIPT>
+    <SCRIPT>
+        var isSearchTemplate = false;
+    </SCRIPT>
+    <SCRIPT SRC="/img/ngd/ngdautoresize.js?v=6269.6270"></SCRIPT>
+    <script src="/img/webnode/browsecoretable_en_US.js?v=6269.6270"></script>
+    <script src="/img/checkall.js?v=6269.6270"></script>
+    <script src="/img/core/spin.js?v=6269.6270"></script>
+</HEAD>
+
+<BODY ONLOAD="onLoadFunc('/img/');">
+
+    <script>
+        /** This is for RTL check */
+setRTL( "false" );
+
+    </script>
+
+    <DIV ID="functionMenuParent">
+        <IFRAME ID="bridgeFrame" SRC="/img/spacer.gif" TITLE="hidden frame">
+        </IFRAME>
+    </DIV>
+    <DIV ID="historyFormLocatorDiv"></DIV>
+
+
+    <DIV ID="progressPopupDiv"></DIV>
+
+    <TABLE CLASS="pageBody tightTable" STYLE="height: 100%;">
+        <TR>
+            <TD STYLE="width: 1%;" ALIGN="LEFT" class="cs-valign-MIDDLE">
+
+            </TD>
+            <TD STYLE="width: 100%;" ALIGN="CENTER" class="cs-valign-MIDDLE">
+
+            </TD>
+        </TR>
+        <TR>
+            <TD CLASS="vtop" STYLE="height: 100%; width: 100%">
+
+
+                <DIV ID="LLOuterContainer">
+
+                    <script>
+                        var webnodeStyle = document.createElement("link");
+webnodeStyle.rel = "stylesheet";
+webnodeStyle.type= "text/css";
+webnodeStyle.href = "/img/webnode/webnode.css?v=6269.6270" ;
+
+document.getElementsByTagName("head")[0].appendChild(webnodeStyle);
+
+                    </script>
+
+                    <script>
+                        var committeeLayoutStyle = document.createElement("link");
+committeeLayoutStyle.rel = "stylesheet";
+committeeLayoutStyle.type= "text/css";
+committeeLayoutStyle.href = "/img/spdcommittee/css/committee_layout.css" ;
+
+document.getElementsByTagName("head")[0].appendChild(committeeLayoutStyle);
+
+                    </script>
+
+                    <SCRIPT>
+                        contentTable = true;
+document.write( '<TABLE ID="LLInnerContainer" CLASS="pageBody tightTable" STYLE="height: 100%;">' );
+document.write( '<TR>' );
+document.write( '<TD CLASS="cs-valign-top" STYLE="width: 100%;">' );
+                    </SCRIPT>
+
+                    <HEADER role="banner">
+                        <DIV ID="mastheadComponent">
+                            <nav>
+                                <div id="header" class="csx">
+                                    <div id="header-inner">
+                                        <div id="logo">
+
+                                            <a href="/otcs/cs.exe?func=Enterprise.Home"
+                                                title="Go to Enterprise Workspace">Open Text Content Server</a>
+
+                                        </div>
+                                    </div>
+                                </div>
+                                <script>
+                                    var elem = document.getElementById("logo");
+if ( elem != null )
+{
+var theCSSprop = window.getComputedStyle(elem).getPropertyValue("background-color");
+if ( theCSSprop == 'rgb(0, 0, 0)')
+{
+$("#logo a").css('content','url(/img//csui/themes/carbonfiber/image/csui/headerbar_content_suite_platform_li.svg)');
+$("#logo a").css('height','43px');
+$("#logo a").css('width','366px');
+$("#logo a").css('margin-top','-45px');
+$("#logo a").css('margin-left','-7px');
+}
+}
+                                </script>
+
+                                <div class="adminwarning" id="adminwarning">
+                                    <div>
+                                        One or more Admin Servers are using the default password.
+                                        Admin user has the default password. Change Admin password <a
+                                            href="/otcs/cs.exe?func=admin.adminuserpwd&nextUrl=%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objid%3D11391%26objAction%3Dbrowse%26sort%3Dname%26viewType%3D1"
+                                            title="Go to Admin user profile">here</a>.
+                                        Disable this security check <a href="/otcs/cs.exe?func=admin.securityvars"
+                                            title="Go to security setting page">here</a>.
+                                    </div>
+                                </div>
+                                <div id="nav" class="csx">
+                                    <script>
+                                        __LeavePage = ''
+                                    </script>
+
+                                    <ul id="tGlobalMenus" class="menu-horizontal" role="menubar"
+                                        aria-label="Global Menus">
+
+
+
+
+
+                                        <li id="EnterpriseGlobalMenu" class="has-submenu" role="presentation">
+                                            <a href="javascript:void(x='0');" onClick="return false;" title="Enterprise"
+                                                role="menuitem" aria-haspopup="true">
+                                                <div id="globalMenu_0" class="topmenu">Enterprise<div
+                                                        class="topmenu-icon">&nbsp;</div>
+                                                </div>
+                                            </a>
+                                            <ul id="Enterprise" role="menu" aria-label="Enterprise">
+                                                <li id="0.0" role="presentation"><a href="javascript:void(x='0.0');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=llworkspace','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.0" class="globalMenuItem">Workspace
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="0.1" role="presentation"><a href="javascript:void(x='0.1');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=user.listusers','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.1" class="globalMenuItem">Users &amp;
+                                                            Groups</div>
+                                                    </a></li>
+
+                                                <li id="0.2" role="presentation"><a href="javascript:void(x='0.2');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objAction=browse&amp;objType=525','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.2" class="globalMenuItem">Transport
+                                                            Warehouse</div>
+                                                    </a></li>
+
+                                                <li id="0.3" role="presentation"><a href="javascript:void(x='0.3');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objtype=375&amp;objaction=browse&amp;sourceId=2000&amp;sort=name','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.3" class="globalMenuItem">Communities
+                                                        </div>
+                                                    </a></li>
+
+                                                <li class="menu-divider" id="0.6" role="presentation"><a
+                                                        href="javascript:void(x='0.6');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objType=1309&amp;objAction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.6" class="globalMenuItem">Support
+                                                            Asset Volume</div>
+                                                    </a></li>
+
+                                                <li id="0.7" role="presentation"><a href="javascript:void(x='0.7');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objType=901&amp;objAction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.7" class="globalMenuItem">Facets
+                                                            Volume</div>
+                                                    </a></li>
+
+                                                <li id="0.8" role="presentation"><a href="javascript:void(x='0.8');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objType=908&amp;objAction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.8" class="globalMenuItem">Perspectives
+                                                            Volume</div>
+                                                    </a></li>
+
+                                                <li id="0.9" role="presentation"><a href="javascript:void(x='0.9');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=perspectives.perspectivemgr','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.9" class="globalMenuItem">Perspective
+                                                            Manager</div>
+                                                    </a></li>
+
+                                                <li id="0.10" role="presentation"><a href="javascript:void(x='0.10');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=csapps.applicationsmanagement','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.10" class="globalMenuItem">
+                                                            Applications Management</div>
+                                                    </a></li>
+
+                                                <li id="0.11" role="presentation"><a href="javascript:void(x='0.11');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objType=32657&amp;objAction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.11" class="globalMenuItem">Content
+                                                            Server Applications Volume</div>
+                                                    </a></li>
+
+                                                <li id="0.12" role="presentation"><a href="javascript:void(x='0.12');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=cpdb.SearchOrAdd','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.12" class="globalMenuItem">Partner
+                                                            Database</div>
+                                                    </a></li>
+
+                                                <li class="menu-divider" id="0.14" role="presentation"><a
+                                                        href="javascript:void(x='0.14');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objtype=198&amp;objaction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.14" class="globalMenuItem">
+                                                            Classifications</div>
+                                                    </a></li>
+
+                                                <li id="0.15" role="presentation"><a href="javascript:void(x='0.15');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objtype=413&amp;objaction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.15" class="globalMenuItem">Physical
+                                                            Objects</div>
+                                                    </a></li>
+
+                                                <li id="0.16" role="presentation"><a href="javascript:void(x='0.16');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objtype=550&amp;objaction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.16" class="globalMenuItem">Records
+                                                            Management</div>
+                                                    </a></li>
+
+                                                <li class="menu-divider" id="0.18" role="presentation"><a
+                                                        href="javascript:void(x='0.18');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objType=862&amp;objAction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.18" class="globalMenuItem">Business
+                                                            Workspaces</div>
+                                                    </a></li>
+
+                                                <li id="0.19" role="presentation"><a href="javascript:void(x='0.19');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objId=2426&amp;objAction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.19" class="globalMenuItem">Document
+                                                            Templates</div>
+                                                    </a></li>
+
+                                                <li id="0.20" role="presentation"><a href="javascript:void(x='0.20');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objType=882&amp;objAction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.20" class="globalMenuItem">Enterprise
+                                                            Application Integration</div>
+                                                    </a></li>
+
+                                            </ul>
+                                        </li>
+                                        <li id="PersonalGlobalMenu" class="has-submenu" role="presentation">
+                                            <a href="javascript:void(x='1');" onClick="return false;" title="Personal"
+                                                role="menuitem" aria-haspopup="true">
+                                                <div id="globalMenu_1" class="topmenu">Personal<div
+                                                        class="topmenu-icon">&nbsp;</div>
+                                                </div>
+                                            </a>
+                                            <ul id="Personal" role="menu" aria-label="Personal">
+                                                <li id="1.0" role="presentation"><a href="javascript:void(x='1.0');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objtype=142&amp;objaction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.0" class="globalMenuItem">My Workspace
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.1" role="presentation"><a href="javascript:void(x='1.1');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objType=327&amp;objAction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.1" class="globalMenuItem">Recent Items
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.2" role="presentation"><a href="javascript:void(x='1.2');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=spdcommittee.PersonalComm','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.2" class="globalMenuItem">Personal
+                                                            Frontpage</div>
+                                                    </a></li>
+
+                                                <li id="1.3" role="presentation"><a href="javascript:void(x='1.3');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=pulse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.3" class="globalMenuItem">Pulse</div>
+                                                    </a></li>
+
+                                                <li class="menu-divider" id="1.5" role="presentation"><a
+                                                        href="javascript:void(x='1.5');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.Assignments','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.5" class="globalMenuItem">Assignments
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.6" role="presentation"><a href="javascript:void(x='1.6');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.BlogPersonal','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.6" class="globalMenuItem">Blogs</div>
+                                                    </a></li>
+
+                                                <li id="1.7" role="presentation"><a href="javascript:void(x='1.7');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.PhysicalItems','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.7" class="globalMenuItem">Borrowed
+                                                            Items</div>
+                                                    </a></li>
+
+                                                <li id="1.8" role="presentation"><a href="javascript:void(x='1.8');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.CasePortal','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.8" class="globalMenuItem">Case
+                                                            Workspace</div>
+                                                    </a></li>
+
+                                                <li id="1.9" role="presentation"><a href="javascript:void(x='1.9');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.MyCollections','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.9" class="globalMenuItem">Collections
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.10" role="presentation"><a href="javascript:void(x='1.10');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.MyCommittees','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.10" class="globalMenuItem">Communities
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.11" role="presentation"><a href="javascript:void(x='1.11');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.Discussions','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.11" class="globalMenuItem">Discussions
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.12" role="presentation"><a href="javascript:void(x='1.12');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.MyeLink','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.12" class="globalMenuItem">eLink</div>
+                                                    </a></li>
+
+                                                <li id="1.13" role="presentation"><a href="javascript:void(x='1.13');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.Favorites','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.13" class="globalMenuItem">Favorites
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.14" role="presentation"><a href="javascript:void(x='1.14');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.Personal Forum','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.14" class="globalMenuItem">Forums
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.15" role="presentation"><a href="javascript:void(x='1.15');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=controlledviewing.MyPrinted','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.15" class="globalMenuItem">My
+                                                            Controlled Copies</div>
+                                                    </a></li>
+
+                                                <li id="1.16" role="presentation"><a href="javascript:void(x='1.16');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.News','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.16" class="globalMenuItem">News</div>
+                                                    </a></li>
+
+                                                <li id="1.17" role="presentation"><a href="javascript:void(x='1.17');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.ChangeAgents&amp;mode=SHOW','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.17" class="globalMenuItem">
+                                                            Notification</div>
+                                                    </a></li>
+
+                                                <li id="1.18" role="presentation"><a href="javascript:void(x='1.18');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objType=302&amp;objAction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.18" class="globalMenuItem">Projects
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.19" role="presentation"><a href="javascript:void(x='1.19');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Prospector.ProspectorTab','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.19" class="globalMenuItem">Prospectors
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.20" role="presentation"><a href="javascript:void(x='1.20');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.Recommendations','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.20" class="globalMenuItem">
+                                                            Recommendations</div>
+                                                    </a></li>
+
+                                                <li id="1.21" role="presentation"><a href="javascript:void(x='1.21');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.resubmissions','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.21" class="globalMenuItem">Reminders
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.22" role="presentation"><a href="javascript:void(x='1.22');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.Reports','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.22" class="globalMenuItem">Reports
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.23" role="presentation"><a href="javascript:void(x='1.23');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objType=870&amp;objAction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.23" class="globalMenuItem">Reserved
+                                                            Items</div>
+                                                    </a></li>
+
+                                                <li id="1.24" role="presentation"><a href="javascript:void(x='1.24');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.ManageTabs','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.24" class="globalMenuItem">Search
+                                                            Templates</div>
+                                                    </a></li>
+
+                                                <li id="1.25" role="presentation"><a href="javascript:void(x='1.25');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=work.workflows','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.25" class="globalMenuItem">Workflows
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.26" role="presentation"><a href="javascript:void(x='1.26');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.TaskLists','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.26" class="globalMenuItem">Task Lists
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.27" role="presentation"><a href="javascript:void(x='1.27');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objType=532&amp;objAction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.27" class="globalMenuItem">Workbenches
+                                                        </div>
+                                                    </a></li>
+
+                                            </ul>
+                                        </li>
+                                        <li id="ToolsGlobalMenu" class="has-submenu" role="presentation">
+                                            <a href="javascript:void(x='2');" onClick="return false;" title="Tools"
+                                                role="menuitem" aria-haspopup="true">
+                                                <div id="globalMenu_2" class="topmenu">Tools<div class="topmenu-icon">
+                                                        &nbsp;</div>
+                                                </div>
+                                            </a>
+                                            <ul id="Tools" role="menu" aria-label="Tools">
+                                                <li id="2.0" role="presentation"><a href="javascript:void(x='2.0');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objType=258&amp;objAction=searchprompt','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_2.0" class="globalMenuItem">Search</div>
+                                                    </a></li>
+
+                                                <li id="2.1" role="presentation"><a href="javascript:void(x='2.1');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objtype=405&amp;objaction=browse&amp;mode=ideletedtoday','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_2.1" class="globalMenuItem">Recycle Bin
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="2.2" role="presentation"><a href="javascript:void(x='2.2');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=storageprovider.providerinfo','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_2.2" class="globalMenuItem">View Storage
+                                                            Rules</div>
+                                                    </a></li>
+
+                                            </ul>
+                                        </li>
+                                        <li id="AdminGlobalMenu" class="has-submenu" role="presentation">
+                                            <a href="javascript:void(x='3');" onClick="return false;" title="Admin"
+                                                role="menuitem" aria-haspopup="true">
+                                                <div id="globalMenu_3" class="topmenu">Admin<div class="topmenu-icon">
+                                                        &nbsp;</div>
+                                                </div>
+                                            </a>
+                                            <ul id="Admin" role="menu" aria-label="Admin">
+                                                <li id="3.0" role="presentation"><a href="javascript:void(x='3.0');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=admin.index','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_3.0" class="globalMenuItem">OpenText
+                                                            Content Management Administration</div>
+                                                    </a></li>
+
+                                            </ul>
+                                        </li>
+                                        <li id="MyAccountGlobalMenu" class="has-submenu" role="presentation">
+                                            <a href="javascript:void(x='4');" onClick="return false;" title="My Account"
+                                                role="menuitem" aria-haspopup="true">
+                                                <div id="globalMenu_4" class="topmenu">My Account<div
+                                                        class="topmenu-icon">&nbsp;</div>
+                                                </div>
+                                            </a>
+                                            <ul id="MyAccount" role="menu" aria-label="My Account">
+                                                <li id="4.0" role="presentation"><a href="javascript:void(x='4.0');"
+                                                        onclick="menu_callback( '/otcs/cs.exe/app/nodes/11391','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_4.0" class="globalMenuItem">Smart View
+                                                        </div>
+                                                    </a></li>
+
+                                                <li class="menu-divider" id="4.3" role="presentation"><a
+                                                        href="javascript:void(x='4.3');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=personal.mygroups','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_4.3" class="globalMenuItem">My Groups
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="4.4" role="presentation"><a href="javascript:void(x='4.4');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.MySigningGroups','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_4.4" class="globalMenuItem">My Signing
+                                                            Groups</div>
+                                                    </a></li>
+
+                                                <li id="4.5" role="presentation"><a href="javascript:void(x='4.5');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=personal.myprofile','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_4.5" class="globalMenuItem">My Profile
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="4.6" role="presentation"><a href="javascript:void(x='4.6');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=personal.settings','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_4.6" class="globalMenuItem">Settings
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="4.7" role="presentation"><a href="javascript:void(x='4.7');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=otdsintegration.pwchange','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_4.7" class="globalMenuItem">Change
+                                                            Password</div>
+                                                    </a></li>
+
+                                                <li class="menu-divider" id="4.10" role="presentation"><a
+                                                        href="javascript:void(x='4.10');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll.DoLogout&amp;secureRequestToken=OrMzFMokGo8usSHc%2FrCYsD5IlJDVCYU3yyRURVdCx8EHwRqh8NZbuSrLg%2FRxWB5uG7gfUQYD5Zo%3D','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_4.10" class="globalMenuItem">Log-out
+                                                        </div>
+                                                    </a></li>
+
+                                            </ul>
+                                        </li>
+                                        <li id="HelpGlobalMenu" class="has-submenu help-menu-item" role="presentation">
+                                            <a href="javascript:void(x='help_GlobalMenu');" onClick="return false;"
+                                                title="Help" role="menuitem" aria-haspopup="true">
+                                                <div id="help_GlobalMenu" class="topmenu">&nbsp;<div class="help-icon">
+                                                        <span id="help-menu-text">Help</span></div>
+                                                    <div class="topmenu-icon">&nbsp;</div>
+                                                </div>
+                                            </a>
+                                            <ul id="Help" role="menu" aria-label="Help">
+
+
+                                                <li id="Help.0" role="presentation"><a
+                                                        HREF="javascript:void(x='Help.0');"
+                                                        onclick="window.open( 'http://192.168.1.89/otcs/cs.exe?func=help.index&amp;keyword=admin.index&GHS=TRUE&GHSManualID=llesrt-h-ugd', ''); return false;"
+                                                        role="menuitem">
+                                                        <div id="help_0" class="globalMenuItem">Contents</div>
+                                                    </a></li>
+
+                                                <li id="Help.0" role="presentation"><a
+                                                        HREF="javascript:void(x='Help.1');"
+                                                        onclick="window.open( 'http://192.168.1.89/otcs/cs.exe?func=help.index&amp;keyword=LL.Folder.browse&GHS=TRUE&GHSManualID=llesrt-h-ugd', ''); return false;"
+                                                        role="menuitem">
+                                                        <div id="help_1" class="globalMenuItem">For This Page</div>
+                                                    </a></li>
+
+                                                <li class="menu-divider" id="Help.4" role="presentation"><a
+                                                        href="javascript:void(x='Help.4');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll.index','');return false;"
+                                                        role="menuitem">
+                                                        <div id="help_4" class="globalMenuItem">About OpenText Content
+                                                            Management</div>
+                                                    </a></li>
+
+                                            </ul>
+
+                                        </li>
+
+                                        <li id="notifyJewel" class="notifyJewelLocation" role="button"
+                                            title="Notification Center">
+                                            <a href="javascript:void(0)" onClick="openNotificationsSidePanel()"
+                                                onkeyup="openNotificationsKeyboardHandler(this)"
+                                                style="background-image: none;">
+                                                <img src="/img/messagecenter/images/notification_bell.svg" height="39px" width="39px">
+                                                <div class="notificationBubbleContainer topmenu" ID="NotifyAnchorJewel">
+                                                    <span id="notifybubble" class="badge" title=""></span>
+                                                </div>
+                                            </a>
+                                        </li>
+
+
+                                    </ul>
+
+
+
+                                    <div id="MessageSidebarOverlay" class="messageSidebarOverlay"></div>
+
+                                    <div id="MessageSidePanelPlaceHolder"></div>
+
+                                    <div class="NotificationCenterSettings hidden">
+                                        <div id="NotificationCenterSettingsHeader">
+                                            <span id="NotificationsBackButton" onclick="closeNotificationsSettings()" onkeydown="closeNotificationsSettingsKeyboardHandler()" role="button" title="Back to the Notification Center" tabindex="0"></span>
+                                            <span id="NotificationCenterSettingsHeaderTitle"><h1>Configure Settings</h1></span>
+                                            <span onclick="closeAllNotificationPanels()" onkeydown="closeNotificationSettingsKeyboardHandler()" class="NotificationSettingsClose" title="Close" aria-label="Close Notification Center" role="button" tabindex="0"></span>
+                                        </div>
+                                        <div id="NotificationCenterSettingsBody">
+
+                                            <span id="NotificationCenterSettingsLeftPanel">
+<ol></ol>
+</span>
+                                            <span id="NotificationCenterSettingsRightPanel">
+<div id="NotificationCenterSettingsPipelineName"></div>
+<div id="NotificationCenterSettingsProviderMethodsRegion"></div>
+<div id="NotificationCenterSettingsEmpty" class="hidden">
+<div id="NotificationCenterSettingsEmptyIcon"></div>
+<div id="NotificationCenterSettingsEmptyText"><p>Currently, no settings are available, but more options will appear as you receive messages from different providers</p></div>
+</div>
+<div id="NotificationCenterSettingsProviderMethods"></div>
+</span>
+                                        </div>
+                                        <div id="NotificationCenterSettingsFooter">
+                                            <span id="NotificationCenterSettingsFooterButtons">
+<button id="NotificationCenterSettingsFooterCloseButton" role="button" onclick="closeAllNotificationPanels()" onkeydown="closeNotificationsSettingsFooterKeyboardHandler()">Close</button>
+</span>
+                                        </div>
+                                    </div>
+
+                                    <dialog class="NotificationCenterDialog hidden" role="alertdialog">
+                                        <div class="NotificationCenterDialogContent">
+                                            <div class="NotificationCenterDialogHeader">
+                                                <span class="NotificationCenterDialogIcon"></span>
+                                                <span class="NotificationCenterHeaderTitle"></span>
+                                            </div>
+                                            <div class="NotificationCenterDialogBody"></div>
+                                            <div class="NotificationCenterDialogFooter"></div>
+                                        </div>
+                                    </dialog>
+
+                                    <div id="MessageSidePanel" class="messageSidePanelpopup hidden">
+
+
+                                        <div id="MessageSidePanelHeader" class="messageSidePanelHeader">
+
+                                            <span id="MessageSidePanelHeaderTitle" class="messageSidePanelHeaderTitle">
+
+<h1 aria-label="Notification Center" role="alert" title="Notification Center" id="Notification-Center">Notification Center</h1>
+
+</span>
+                                            <span onclick="openNotificationsSettings()" onkeydown="openNotificationsSettingsKeyboardHandler()" id="notificationCenterSettingsOpen" title="Configure Notification Center Settings" aria-label="Configure Notification Center Settings" role="button"></span>
+                                            <span onclick="closeNotificationsSidePanel()" onkeydown="closeNotificationsSidePanelKeyboardHandler()" class="messageSidePanelClose" title="Close" aria-label="Close Notification Center" role="button">
+</span>
+
+
+                                        </div>
+                                        <div id="MessageSidePanelInner" class="messageSidePanelInner">
+
+                                            <div id='MessageSidebarHeader' class="messageSidebarHeader">
+                                            </div>
+
+                                            <div class="load-container">
+                                                <div class="outer-border">
+                                                    <div class="loader"></div>
+                                                    <div class="sr-only" aria-live="polite" aria-busy="true">
+                                                    </div>
+                                                </div>
+                                                <div id='MessageSideContentLoading' class='message-loading-message'>
+                                                </div>
+                                            </div>
+
+                                            <div id='MessageSideMessage' class='messageSideNoMessage'>
+                                                <div class="messageSideNoMessageContainer">
+                                                    <div class="messageSideNoMessageIcon"></div>
+                                                    <div class="messageSideNoMessageText">
+                                                        No messages to display
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div id="MessageSideListing" class="messageSideListing">
+                                            </div> <!-- END: messagePanelListing -->
+
+                                        </div>
+
+                                        <div id="MessagePanelContents" class="messagePanelContents">
+                                            <div id='MessagePanelNoMessage' class='messagePanelNoMessage'>
+                                                No messages to display
+                                            </div>
+                                            <div class="messagePanelSidebar">
+
+                                                <div id="message-thread-details" class="message-thread-details">
+                                                    <ol class="message-thread-details-collection">
+                                                        <div id="MessagePanelSidebarHeader"
+                                                            class="messagePanelSidebarHeader">
+                                                            <div class="message-thread-header-container">
+                                                                <div class="message-thread-details-header" aria-label=""
+                                                                    role="alert"></div>
+                                                            </div>
+                                                        </div>
+                                                    </ol>
+                                                </div>
+
+
+                                            </div> <!-- END: messagePanelSidebar -->
+
+                                            <div id="MessagePanelDetails" class="messagePanelDetails">
+                                                <div class="browseNoItems" title="Select a message...">Select a
+                                                    message...</div>
+                                            </div> <!-- END: messagePanelDetails -->
+                                        </div> <!-- END: messagePanelContents -->
+
+                                        <div id="messageSidepanelFooter">
+                                            <span id="messageSidepanelFooterButtons">
+<button role="button" id="notificationsDismissAll" class="hidden" onclick="dismissAll()" onKeyDown title="Mark all messages as read" tabindex="0">Dismiss all</button>
+<button role="button" id="notificationsCloseButton" onclick="closeNotificationsSidePanel()" onkeydown="closeNotificationsSidePanelFooterKeyboardHandler()" tabindex="0">Close</button>
+</span>
+                                        </div>
+
+
+
+                                    </div>
+
+
+                                    <SCRIPT>
+                                        var useGetRequest = true;
+
+
+var allSearchTypes = new Array()
+
+allSearchTypes[ allSearchTypes.length ] = 'fulltext'
+
+var _baseUrl = '/otcs/cs.exe'
+                                    </SCRIPT>
+
+                                    <SCRIPT SRC="/img/websbroker/searchbar.js?v=6269.6270"></SCRIPT>
+                                    <SCRIPT>
+                                        sd_setupMenuStrings( "There is an empty query. Please enter a valid one.", "Cannot perform a search against From Here (Expanded).", "Close Search Panel" );
+sd_setupMenu( "/otcs/cs.exe" , "/img/"  );
+                                    </SCRIPT>
+
+
+                                    <script src="/img/websbroker/websbroker_en_US.js?v=6269.6270"></script>
+
+
+
+
+                                    <DIV ID="fulltextmainDivId" STYLE="display:inline-block;visibility:hidden;"
+                                        CLASS="search-panel csx" role="search">
+                                        <div class="search-panel-inner">
+                                            <div class="search-panel-content">
+
+                                                <FORM METHOD="POST" NAME="fulltextSearchBarForm"
+                                                    ID="fulltextSearchBarForm" ACTION="/otcs/cs.exe"
+                                                    ONSUBMIT="return false" autocomplete="off">
+
+
+                                                    <SCRIPT>
+                                                        sd_locationForm( "fulltext" );
+                                                    </SCRIPT>
+
+                                                    <div id="fulltextsearchBarActionRow"
+                                                        class="search-action-row searchBarActionRow">
+                                                        <label for="fulltextwhere1">Search</label>
+
+                                                        <input type="search" placeholder="" class="search-input searchActionRowInput" style="width:220px" title="Enter search terms in the form of keywords" value="" name="where1" id="fulltextwhere1" ONKEYUP="return sb_fulltextEnter( this.form, event, 'OTModifyDate1' )">
+                                                        <input id="fulltextDateSelect" type="hidden" value="OTModifyDate1" />
+
+                                                        <INPUT CLASS="searchButton searchButtonIcon" TYPE="button" VALUE="Search" NAME="submitButton" ID="fulltextsubmitButton" TITLE="Perform Search">
+                                                        <input id="fulltextShowHideButton" type="button" alt="Open Search Panel" class="show-search-panel" title="Open Search Panel" onclick="return false;">
+                                                    </div>
+                                                    <div class="search-options searchBar">
+
+                                                        <div id="searchBarCellFTSlice" class="searchBut">
+                                                            <INPUT TYPE="hidden" ID="fulltextScopeSelection" NAME="ScopeSelection" VALUE="2519|11391|Within Form And Template Creation PlayZone">
+
+                                                            <SCRIPT>
+                                                                sd_setAccessiblity( false );
+function Changefulltextslices( selectedIndex, valueStr )
+{
+
+if ( selectedIndex == 1 ) { 
+showContext(); 
+} 
+
+if ( selectedIndex == 2 ) { 
+SearchBar.setFromHereQuery( 'document.fulltextSearchBarForm', 'fulltext', true ); 
+document.fulltextSearchBarForm.locationId.value = '11391'; 
+document.fulltextSearchBarForm.withinQuery.value = 'YES'; 
+document.fulltextSearchBarForm.FromHereExpanded.value = 'TRUE'; 
+document.fulltextSearchBarForm.submitButton.disabled = true; 
+document.fulltextSearchBarForm.submitButton.name = 'TRUE'; 
+document.fulltextSearchBarForm.objAction.value = 'searchPrompt'; 
+document.fulltextSearchBarForm.slice.value = '2519'; 
+document.fulltextSearchBarForm.func.value = 'll'; 
+document.fulltextSearchBarForm.submit() 
+} 
+if ( selectedIndex == 3 ) { 
+selectedIndex = 1 
+document.fulltextSearchBarForm.ScopeSelection.value = '2519%7C11391%7CWithin%20Form%20And%20Template%20Creation%20PlayZone';  
+} 
+
+if ( selectedIndex == 4 ) { 
+hideContext(); 
+} 
+
+if ( selectedIndex == 5 ) { 
+hideContext(); 
+} 
+
+selectedIndex = parseInt(selectedIndex, 10);
+document.fulltextSearchBarForm.ScopeSelection.value = valueStr;
+
+if ( !sd_accessibility )
+{
+
+document.getElementById( 'selectedfulltextslices' ).innerHTML = document.getElementById( 'fulltextslices' + selectedIndex + 'DivId' ).innerHTML;
+
+
+document.getElementById( 'showfulltextslices' ).style.visibility = "hidden";
+}
+
+setSearchPrompt();
+}
+
+sd_setMenuName( "fulltextslices" );
+sd_menuTxtStart( "Slices", "Select Search Type" , "From Here", "fulltextScopeSelection", "" );
+sd_optionsStart();
+
+sd_itemTxt( 'From\x20Here', 1, '2519%7C11391%7CWithin%20Form%20And%20Template%20Creation%20PlayZone', true );
+sd_itemTxt( 'From\x20Here\x20\x28Expanded\x29\x2e\x2e\x2e', 2, '%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objType%3D258%26objAction%3Dsearchprompt%26sliceID%3D2519%26locationId%3D11391%26withinQuery%3DYES%26FromHereExpanded%3DTRUE', false );
+sd_separator( 3 );
+sd_itemTxt( 'Enterprise', 4, '2519', false );
+sd_itemTxt( 'Enterprise\x20\x5bAll\x20Versions\x5d', 5, '2522', false );
+sd_optionsEnd();
+sd_menuEnd();
+                                                            </SCRIPT>
+
+
+                                                        </div>
+                                                        <div id="searchBarCellFTContext" class="searchBut">
+                                                            <INPUT TYPE="hidden" ID="context_id1" NAME="context_id1" VALUE="none">
+
+                                                            <SCRIPT>
+                                                                sd_setAccessiblity( false );
+function Changefulltextcontext( selectedIndex, valueStr )
+{
+
+selectedIndex = parseInt(selectedIndex, 10);
+document.fulltextSearchBarForm.context_id1.value = valueStr;
+
+if ( !sd_accessibility )
+{
+
+document.getElementById( 'selectedfulltextcontext' ).innerHTML = document.getElementById( 'fulltextcontext' + selectedIndex + 'DivId' ).innerHTML;
+
+
+document.getElementById( 'showfulltextcontext' ).style.visibility = "hidden";
+}
+
+setSearchPrompt();
+}
+
+sd_setMenuName( "fulltextcontext" );
+sd_menuTxtStart( "Location Modifier", "Select Search Type" , "None", "context_id1", "" );
+sd_optionsStart();
+
+sd_itemTxt( 'None', 1, 'none', true );
+sd_itemTxt( 'Exclude\x20Sub\x2dFolders', 2, 'excludesubfolders', false );
+sd_itemTxt( 'Follow\x20Cross\x2dReferences', 3, 'xrefs', false );
+sd_optionsEnd();
+sd_menuEnd();
+                                                            </SCRIPT>
+
+
+                                                        </div>
+
+
+                                                        <SCRIPT>
+                                                            function showContext()
+{
+$( "#searchBarCellFTContext:hidden" ).slideDown();
+}
+
+function hideContext()
+{
+$( "#searchBarCellFTContext:visible" ).slideUp();
+}
+                                                        </SCRIPT>
+                                                        <INPUT TYPE="hidden" NAME="lookfor1" ID="lookfor1" VALUE="allwords">
+                                                        <INPUT TYPE="hidden" NAME="modifier1" ID="modifier1" VALUE="relatedto">
+                                                        <INPUT TYPE="hidden" NAME="boolean2" ID="boolean2" VALUE="And">
+                                                        <INPUT TYPE="hidden" NAME="lookfor2" ID="lookfor2" VALUE="complexquery">
+                                                        <div id="searchBarCellFTType" class="searchBut">
+                                                            <INPUT TYPE="hidden" NAME="typeDropDownId" ID="typeDropDownId" VALUE="1">
+                                                            <INPUT TYPE="hidden" NAME="where2" ID="fulltextwhere2" VALUE="">
+
+                                                            <SCRIPT>
+                                                                function ChangefulltextObjectType( selectedIndex, valueStr, menuName )
+{
+
+
+document.fulltextSearchBarForm.typeDropDownId.value = selectedIndex;
+document.fulltextSearchBarForm.where2.value = valueStr;
+
+
+if ( document.getElementById( menuName + selectedIndex + 'DivId') != null )
+{
+document.getElementById('selected' + menuName ).innerHTML = document.getElementById( menuName + selectedIndex + 'DivId').innerHTML;
+}
+
+
+if ( document.getElementById('show' + menuName) != null )
+{
+document.getElementById('show' + menuName).style.visibility = "hidden";
+}
+}
+
+document.fulltextSearchBarForm.typeDropDownId.value = '1';
+document.fulltextSearchBarForm.where2.value = '';
+
+sd_setFormName ( "SearchBarForm" )
+sd_setMenuName( "fulltextObjectType" )
+sd_menuImgStart( "Object type", "Select Searchable Type" , "Everything", "fulltextObjectType", "websbroker/star.gif" )
+sd_optionsStart()
+sd_itemImg( 'Everything', 'websbroker/star.gif', '1', '', 0, true )
+sd_separator( "2" )
+sd_itemImg( 'All Documents', 'webdoc/doc.gif', '3', 'OTFileType: in ( &quot;Microsoft Word&quot;, &quot;Microsoft Excel&quot;, &quot;Adobe PDF&quot;, &quot;Microsoft PowerPoint&quot;, &quot;Text&quot;, &quot;Compressed Archive&quot; )', 0, false )
+sd_itemImg( 'Excel', 'webdoc/appexel.gif', '4', 'OTFileType:&quot;Microsoft Excel&quot;', 1, false )
+sd_itemImg( 'Word', 'webdoc/appword.gif', '5', 'OTFileType:&quot;Microsoft Word&quot;', 1, false )
+sd_itemImg( 'PDF', 'webdoc/apppdf.gif', '6', 'OTFileType:&quot;Adobe PDF&quot;', 1, false )
+sd_itemImg( 'Zip Archives', 'webdoc/appzip.gif', '7', 'OTFileType:&quot;Compressed Archive&quot;', 1, false )
+sd_itemImg( 'PowerPoint', 'webdoc/appppoin.gif', '8', 'OTFileType:&quot;Microsoft PowerPoint&quot;', 1, false )
+sd_itemImg( 'Text', 'webdoc/apptext.gif', '9', 'OTFileType:&quot;Text&quot;', 1, false )
+sd_separator( "10" )
+sd_itemImg( 'Folders', 'webdoc/folder.gif', '11', 'OTSubType:0', 0, false )
+sd_itemImg( 'Media', 'websbroker/picture.gif', '12', 'OTFileType: in ( Picture, Photo, JPEG, TIFF, Bitmap )', 0, false )
+sd_itemImg( 'Bitmap', 'webdoc/doc.gif', '13', 'OTFileType:Bitmap', 1, false )
+sd_itemImg( 'GIF', 'webdoc/appgif.gif', '14', 'OTFileType:Picture', 1, false )
+sd_itemImg( 'JPEG', 'webdoc/appjpeg.gif', '15', 'OTFileType:JPEG', 1, false )
+sd_itemImg( 'TIFF', 'webdoc/doc.gif', '16', 'OTFileType:TIFF', 1, false )
+sd_itemImg( 'Task Lists', 'task/16tasklist.gif', '17', 'OTSubType: in ( 206, 212, 204, 205)', 0, false )
+sd_itemImg( 'Milestones', 'task/16milestone.gif', '18', 'OTSubType:212', 1, false )
+sd_itemImg( 'Tasks', 'task/16task.gif', '19', 'OTSubType:206', 1, false )
+sd_itemImg( 'Projects', 'project/16project.gif', '20', 'OTSubType:202', 0, false )
+sd_itemImg( 'Discussions', 'discussion/16discussion.gif', '21', 'OTSubType: in ( 130, 134, 215 )', 0, false )
+sd_optionsEnd();
+sd_menuEnd()
+                                                            </SCRIPT>
+
+
+
+                                                        </div>
+                                                        <INPUT TYPE="hidden" NAME="boolean3" ID="boolean3" VALUE="And">
+                                                        <INPUT TYPE="hidden" NAME="lookfor3" ID="lookfor3" VALUE="complexquery">
+                                                        <INPUT TYPE="hidden" NAME="where3" ID="fulltextwhere3" VALUE="">
+                                                        <INPUT TYPE="hidden" NAME="fromHereQuery" ID="fulltextfromHereQuery" VALUE="">
+
+                                                        <div id="searchBarCellFTTime" class="searchBut">
+
+                                                            <INPUT TYPE="hidden" NAME="dateDropDownId" ID="dateDropDownId" VALUE="1">
+                                                            <INPUT TYPE="hidden" NAME="OTModifyDate1" ID="fulltextOTModifyDate1" VALUE="">
+
+                                                            <SCRIPT>
+                                                                function ChangefulltextDateType( selectedIndex, valueStr, menuName )
+{
+
+
+document.fulltextSearchBarForm.dateDropDownId.value = selectedIndex;
+document.fulltextSearchBarForm.OTModifyDate1.value = valueStr;
+
+
+if ( document.getElementById( menuName + selectedIndex + 'DivId') != null )
+{
+document.getElementById('selected' + menuName ).innerHTML = document.getElementById( menuName + selectedIndex + 'DivId').innerHTML;
+}
+
+
+if ( document.getElementById('show' + menuName) != null )
+{
+document.getElementById('show' + menuName).style.visibility = "hidden";
+}
+}
+
+document.fulltextSearchBarForm.dateDropDownId.value = '1';
+document.fulltextSearchBarForm.OTModifyDate1.value = '';
+
+sd_setFormName ( "SearchBarForm" )
+sd_setMenuName( "fulltextDateType" )
+sd_menuImgStart( "Last modified", "Select Modification Time Period" , "Anytime", "fulltextDateType", "" )
+sd_optionsStart()
+sd_itemImg( 'Anytime', '', '1', '', 0, false )
+sd_separator( "2" )
+sd_itemImg( 'Modified in the past day', '', '3', 'pastday', 0, false )
+sd_itemImg( 'Modified in the past week', '', '4', 'pastweek', 0, false )
+sd_itemImg( 'Modified in the past month', '', '5', 'pastmonth', 0, false )
+sd_separator( "6" )
+sd_itemImg( 'Modified in the past year', '', '7', 'pastyear', 0, false )
+sd_optionsEnd();
+sd_menuEnd()
+                                                            </SCRIPT>
+
+
+
+                                                        </div>
+                                                        <div class="searchBut search-links">
+
+                                                            <A class="advanced-search" HREF="#"
+                                                                ONCLICK="openURL( '/otcs/cs.exe?func=ll&amp;objType=258&amp;objAction=searchprompt', '' ); return false;"
+                                                                TITLE="Advanced Search">Advanced Search</A>
+                                                        </div>
+
+
+                                                        <SCRIPT>
+                                                            sd_fromHereForm("258");
+$(document).ready(function() {
+setSearchPrompt("fulltext");
+resizeSearchPanel("fulltextmainDivId");
+currentVisible = "fulltext";
+});
+                                                        </SCRIPT>
+
+                                                        <INPUT TYPE="hidden" NAME="location_id1">
+                                                        <INPUT TYPE="hidden" NAME="facets" value="user">
+                                                        <INPUT TYPE="hidden" NAME="fulltextMode" ID="fulltextMode" VALUE="">
+                                                    </div>
+                                                </FORM>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                </div>
+
+
+                                <script>
+                                    function performSearchDialog()
+{
+setDialog( "Searching..." );
+}
+                                </script>
+                                <div class="dropshadow-bottom"></div>
+
+                                <TABLE CLASS="mastheadTable">
+                                    <TR>
+                                        <TD STYLE="width: 100%;">
+                                        </TD>
+                                    </TR>
+                                </TABLE>
+
+                            </nav>
+
+                            <SCRIPT>
+                                <!--
+                                function showLocationMenu()
+{
+var menu = document.getElementById( 'LocationDropdownMenu' );
+menu.style.left = (getX( menu.parentNode )) + 'px';
+showMenu( 'LocationDropdownMenu' );
+}
+//
+                                -->
+                            </SCRIPT>
+                            <DIV ID="breadcrumbs">
+                                <DIV ID="LocationSelect" CLASS="divLocationMenu"
+                                    onClick="showLocationMenu();return false;">
+                                    <TABLE CLASS="tightTable">
+                                        <TR>
+                                            <TD STYLE="width: 100%;" ID="DivLocationSelectTitle"><A HREF="#"
+                                                    onClick="showMenu( 'LocationDropdownMenu' );return false;">Navigate
+                                                    To...</A></TD>
+                                            <TD STYLE="width: 1%;" CLASS="locationSelectArrow"><IMG ALT="" ID="LocationSelectArrowImage" SRC="/img/actions.png">
+                                            </TD>
+                                        </TR>
+                                    </TABLE>
+
+                                    <DIV ID="LocationDropdownMenu" CLASS="menu">
+                                        <DIV ID="locationDD0" CLASS="menuItem"
+                                            onclick="menu_callback( '\x2fotcs\x2fcs\x2eexe\x3ffunc\x3dll\x26objId\x3d2000\x26objAction\x3dbrowse\x26viewType\x3d1', '' );"
+                                            ONMOUSEOVER="javascript:hiLight( 'locationDD0' );"
+                                            ONMOUSEOUT="javascript:loLight( 'locationDD0' );">
+
+                                            <IMG SRC="/img/spacer.gif" alt="" WIDTH="0" HEIGHT="1" BORDER="0">
+
+                                            <img class="objectIcon" src="/img/webdoc/icon_library.gif" alt="Type: Enterprise Workspace" title="Enterprise Workspace">
+                                            <A HREF="/otcs/cs.exe?func=ll&amp;objId=2000&amp;objAction=browse&amp;viewType=1"
+                                                onClick="return false;" ID="2000_141">Enterprise</A>
+                                        </DIV>
+                                    </DIV>
+                                </DIV>
+
+                                <DIV>
+
+                                    <A HREF="/otcs/cs.exe?func=ll&amp;objId=2000&amp;objAction=browse&amp;viewType=1"
+                                        TITLE="Navigate up one level to Enterprise">
+                                        <img src="/img/webdoc/upalevel.gif" class= "navigateUpOneLevelPadding" width="16" height="16" alt="Navigate up one level to Enterprise">
+                                    </A>
+                                </DIV>
+                            </DIV>
+                            <div class="locationPageTitle">
+
+                                <div class="pageTitleIcon"><img class="objectIconLarge" src="/img/webdoc/folder_large.gif" alt="Type: Folder" title="Folder">
+                                </div>
+                                <div class="pageTitleText">
+                                    <h1 id="11391_0">Form And Template Creation PlayZone</h1>&nbsp;<a href="#"
+                                        class="functionMenuHotspotWS" title="Functions"
+                                        onclick="showFunctionMenu2( 'nextURL=%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objid%3D11391%26objAction%3Dbrowse%26sort%3Dname%26viewType%3D1', '11391', event );functionMenuExpansionStatus( 'x11391' );return false"
+                                        data-otname="wsFuncMenu" id="x11391" role="menu" aria-haspopup="true"
+                                        aria-expanded="false"
+                                        onkeyup="javascript:closeFunctionMenu( event, document.getElementById('z11391') );"><img src="/img/spacer.gif" alt="Function menu for Form%20And%20Template%20Creation%20PlayZone" ></a>
+                                    <div id="z11391" class="functionMenuDiv" onkeyup="closeFunctionMenu(event, this)">
+                                    </div>&nbsp;<span class="objImgMod" data-otname="objImgMod" title="Modified"></span>
+                                </div>
+                            </div>
+
+                            <SCRIPT>
+                                function resetPopup()
+{
+}
+
+
+$( "#discovery-mode-container" ).keypress( function( e ) {
+if ( e.keyCode == 13 ) {
+location.href="/otcs/cs.exe?func=personal.settings";
+}
+});
+
+
+                            </SCRIPT>
+                        </DIV>
+                    </HEADER>
+                    <SCRIPT>
+                        document.write( '</TD></TR><TR><TD CLASS="pagebody cs-valign-top" STYLE="height: 100%;">');
+document.write( '<TABLE CLASS="pageBody mastheadIndentTable">' );
+document.write( '<TR>' );
+document.write( '<TD CLASS="cs-valign-top">' );
+                    </SCRIPT>
+                    <div id="thirdPartyContent">
+                        <div id="tp_BusinessWorkspaceSidebar">
+                        </div>
+                    </div>
+                    <div id="pstageWarning"></div>
+
+
+
+                    <SCRIPT>
+                        setAlertMsg( "Please select at least one item." );
+setDataID ( 11391 );
+setCurrentType( "1" );
+setViewLastVar( -1 );
+setImgSrc ( "/img/" );
+setBaseUrl ( "/otcs/cs.exe" );
+                    </SCRIPT>
+
+                    <form name="BrowseViewFacetFrmStatic" method="get">
+                        <input type="hidden" name="func" value="ll" />
+                        <input type="hidden" name="objAction" value="Browse" />
+                        <input type="hidden" name="objType" value="900" />
+                        <input type="hidden" name="id" value="11391" />
+
+
+                        <input type="hidden" name="nextUrl" value="" />
+                    </form>
+
+                    <form name="BrowseViewFrm" method="post" action="/otcs/cs.exe" enctype="multipart/form-data">
+
+
+
+
+
+
+
+
+                        <SCRIPT>
+                            setContainerId( "11391" );
+                        </SCRIPT>
+
+                        <input type="hidden" name="func" value="">
+                        <input type="hidden" name="objAction" value="">
+                        <input type="hidden" name="objId" value="">
+                        <input type="hidden" name="name" value="Form And Template Creation PlayZone">
+                        <input type="hidden" name="nextUrl" value="/otcs/cs.exe?func=ll&amp;objid=11391&amp;objAction=browse&amp;sort=name&amp;viewType=1">
+                        <input type="hidden" name="viewTab" value="">
+                        <input type="hidden" name="viewType" value="">
+                        <input type="hidden" name="saveViewType" value="1">
+
+                        <input type="hidden" name="secureRequestToken" id="secureRequestToken" value="qbT8Mx9Q/l8skeT6rGFni52YqxABZraToXYDkXvK2WS62jrxqWjLLdQZ9RsC7Xi1C1+8UJH40rQ=">
+
+
+                        <table id="browseViewCol" class="pageFilters pageFilterTable">
+                            <tr>
+
+                                <td>
+                                </td>
+
+                            </tr>
+                        </table>
+
+                        <DIV ID="browseAndSidebarContainer" class='hasSidebar' style="clear:both;">
+                            <DIV ID="sidebarSideIndicator" class='sidebarOnLeft'>
+                                <DIV ID="sidebarIndicator" class='sidebarOpen'>
+                                    <DIV class="browseview-shim">&nbsp;</DIV>
+
+                                    <SCRIPT>
+
+
+
+
+                                    </SCRIPT>
+
+                                    <table class="tightTable">
+
+                                        <tr>
+
+
+                                            <td class="sidebar-wrapper cs-valign-top">
+
+                                                <SCRIPT>
+                                                    function sidepanelTitlebarKeyboardAccess(event, titlebar){
+
+
+if( event.keyCode == 13 ){
+
+document.getElementById(titlebar).click();
+
+}
+}
+                                                </SCRIPT>
+
+                                                <DIV ID="sidebarOuter" CLASS="sidebarOuter" role="complementary">
+                                                    <DIV ID="sidebar" class="sidebar">
+
+                                                        <SCRIPT>
+                                                            var FacetPanelObject;
+$(document).ready(function() {
+FacetPanelObject = Sidebar.registerExistingPanel("FacetPanel");
+
+});
+                                                        </SCRIPT>
+
+                                                        <DIV ID="FacetPanel" CLASS="sidebarPanel sidebarPanelIsOpen">
+
+                                                            <DIV CLASS="sidebarTitleBar" ID="titlebar_FacetPanel"
+                                                                aria-label="titlebar Content Filter" tabindex="0"
+                                                                onkeypress="sidepanelTitlebarKeyboardAccess(event,'titlebar_FacetPanel');">
+                                                                <DIV CLASS="sidebarIcon"><IMG SRC="/img/filter16_b8.png" width="16" height="16" alt="">
+                                                                </DIV>
+                                                                <DIV CLASS="sidebarPanelControl"></DIV>
+                                                                <DIV CLASS="sidebarPanelControlSeparator"></DIV>
+                                                                <DIV CLASS="title">Content Filter</DIV>
+                                                            </DIV>
+                                                            <DIV CLASS="sidebarPanelContents">
+                                                                <script src="/img/webnode/facet_en_US.js?v=6269.6270">
+                                                                </script>
+                                                                <script>
+                                                                    function initFacetPanel()
+{
+
+
+
+FacetPanel.getContents();
+
+}
+
+$( document ).ready(
+function()
+{
+setTimeout( initFacetPanel, 1 );
+}
+);
+                                                                </script>
+
+                                                                <div id="facet_panel">
+
+
+
+                                                                    <fieldset id="facet_search" class="search">
+                                                                        <legend>
+                                                                            <label for="srch_fld">Content Filter</label>
+                                                                        </legend>
+                                                                        <input type="search" class="box search-input" id="srch_fld" autocomplete="off" placeholder="Filter by name" title="Filter by name" aria-label="Filter by name" value="" onKeyPress="browsesearch.onKeyPress( event )" ONKEYUP="browsesearch.onChange( 'srch_fld' )" onFocus="browsesearch.onFocus('srch_fld')" onBlur="browsesearch.onBlur('srch_fld')">
+                                                                        <input type="button" aria-label="Submit Filter" ID="browse_search_but" class="btn" title="Submit Filter" onclick="this.disabled = true;document.getElementById('srch_fld').disabled = true;getFilterEditCellContent(validateSearchFilterValue());document.getElementById('srch_fld').disabled = false;this.disabled = false;return false;" value="Submit Filter">
+                                                                    </fieldset>
+                                                                    <div id="facet_text" class="facetStatus">
+                                                                        <img class="objectIcon" src="/img/webdoc/folder.gif" alt="Type: Folder" title="Folder">
+
+                                                                        <span class="view-type">
+
+Folder View
+</span>
+
+                                                                    </div>
+
+                                                                    <div id="facet_selected" class="facetSelected">
+                                                                    </div>
+                                                                    <div id="facets">
+
+                                                                        <div class="loadingArea">Loading content filter
+                                                                            ...</div>
+
+                                                                    </div>
+
+                                                                </div>
+
+                                                                <script src="/img/webnode/facetpanel.js?v=6269.6270">
+                                                                </script>
+
+
+                                                            </DIV>
+
+                                                        </DIV>
+
+                                                        <SCRIPT>
+                                                            var PulseSidebarPanelObject;
+$(document).ready(function() {
+PulseSidebarPanelObject = Sidebar.registerExistingPanel("PulseSidebarPanel");
+
+});
+                                                        </SCRIPT>
+
+                                                        <DIV ID="PulseSidebarPanel"
+                                                            CLASS="sidebarPanel sidebarPanelIsOpen">
+
+                                                            <DIV CLASS="sidebarTitleBar" ID="titlebar_PulseSidebarPanel"
+                                                                aria-label="titlebar Pulse From Here" tabindex="0"
+                                                                onkeypress="sidepanelTitlebarKeyboardAccess(event,'titlebar_PulseSidebarPanel');">
+                                                                <DIV CLASS="sidebarIcon"><IMG SRC="/img/socialfeed/images/pulseheader.gif" width="16" height="16" alt="">
+                                                                </DIV>
+                                                                <DIV CLASS="sidebarPanelControl"></DIV>
+                                                                <DIV CLASS="sidebarPanelControlSeparator"></DIV>
+                                                                <DIV CLASS="title">Pulse From Here</DIV>
+                                                            </DIV>
+                                                            <DIV CLASS="sidebarPanelContents">
+                                                                <link rel="stylesheet" type="text/css"
+                                                                    href="/img/socialfeed/css/jquery-autocomplete.css?v=6269.6270">
+                                                                <link rel="stylesheet" type="text/css"
+                                                                    href="/img/socialfeed/css/lightbox-popup.css?v=6269.6270">
+                                                                <link rel="stylesheet" type="text/css"
+                                                                    href="/img/socialfeed/css/socialfeed.css?v=6269.6270">
+
+                                                                <script
+                                                                    src="/img/socialfeed/js/jquery-autocomplete.js?v=6269.6270">
+                                                                </script>
+                                                                <script
+                                                                    src="/img/socialfeed/js/lightbox-popup.js?v=6269.6270">
+                                                                </script>
+                                                                <script
+                                                                    src="/img/socialfeed/js/send-message-control.js?v=6269.6270">
+                                                                </script>
+                                                                <script
+                                                                    src="/img/socialfeed/js/jquery.timeago.js?v=6269.6270">
+                                                                </script>
+                                                                <script
+                                                                    src="/img/socialfeed/js/socialfeed.js?v=6269.6270">
+                                                                </script>
+                                                                <script src="/img/socialfeed/js/pulse.js?v=6269.6270">
+                                                                </script>
+                                                                <script
+                                                                    src="/img/socialfeed/js/jquery.qtip.js?v=6269.6270">
+                                                                </script>
+                                                                <script
+                                                                    src="/img/socialfeed/js/adaptivepoll.js?v=6269.6270">
+                                                                </script>
+
+                                                                <script>
+                                                                    var panelInited = false;
+var app;
+var pulseSettings;
+var pulsePageControl;
+
+function KeepFieldSet( field, originalValue, id )
+{
+if ( field.value != '' )
+{
+field.value = originalValue.value;
+}
+else
+{
+originalValue.value = '';
+id.value = 0;
+}
+}
+function doSelectAttachment( formname, fieldprefix )
+{
+var w;
+
+w = window.open("/otcs/cs.exe?func=ll&objType=150&objAction=targetBrowse&headerLabel=Select%20Attachment%20Item%2E%2E%2E&selectLabel=Select%20%3E&selectScreen%3D%7B0%2C128%2C131%2C132%2C136%2C138%2C139%2C140%2C144%2C145%2C146%2C154%2C190%2C195%2C196%2C199%2C202%2C204%2C205%2C206%2C207%2C208%2C212%2C215%2C218%2C223%2C226%2C230%2C258%2C259%2C260%2C265%2C268%2C269%2C271%2C273%2C274%2C275%2C276%2C277%2C278%2C280%2C281%2C282%2C283%2C284%2C285%2C286%2C290%2C291%2C292%2C293%2C294%2C298%2C299%2C300%2C335%2C356%2C357%2C368%2C369%2C370%2C372%2C373%2C374%2C380%2C381%2C383%2C384%2C387%2C398%2C411%2C412%2C413%2C424%2C426%2C427%2C430%2C432%2C441%2C480%2C482%2C483%2C484%2C528%2C529%2C530%2C542%2C543%2C550%2C551%2C557%2C749%2C750%2C751%2C753%2C796%2C800%2C801%2C804%2C807%2C808%2C829%2C835%2C844%2C848%2C854%2C860%2C899%2C902%2C903%2C904%2C905%2C906%2C907%2C919%2C920%2C923%2C924%2C925%2C955%2C957%2C958%2C983%2C1103%2C1105%2C1110%2C1112%2C1113%2C1252%2C1253%2C1255%2C1256%2C1280%2C1298%2C1299%2C1300%2C1301%2C1306%2C1308%2C1319%2C2510%2C2600%2C5573%2C5574%2C20541%2C30303%2C30309%2C31066%2C31109%2C31268%2C31275%2C31276%2C31277%2C31449%2C31450%2C31601%2C123469%2C123470%2C123475%2C123476%2C3030002%2C3030130%2C3030202%2C3030203%2C3030329%2C3030331%2C3030334%2C3030339%7D&formname=" + formname + "&fieldprefix=" + fieldprefix + "" ,"SelectWidget","width=800,height=720,resizable=yes,menubar=no,scrollbars=yes,toolbar=no")
+
+if ( w.focus )
+{
+w.focus();
+}
+}
+
+var currentUser = {
+id: 1000,
+userName: "Admin",
+isFollowing: "TRUE"
+};
+
+function initPage()
+{
+
+if ( $("#PulseSidebarPanel").hasClass("sidebarPanelIsOpen") && $("#sidebarIndicator").hasClass("sidebarOpen") )
+{
+initPanel();
+}
+else
+{
+if (! $("#PulseSidebarPanel").hasClass("sidebarPanelIsOpen") )
+{
+
+$("#PulseSidebarPanel").find("div.sidebarTitleBar").on('click',function(){
+if ( panelInited === false )
+{
+initPanel();
+}
+});
+
+}
+
+if (! $("#sidebarIndicator").hasClass("sidebarOpen") )
+{
+Sidebar.close(true);
+$("#clicker").on('click',function(){
+if (( panelInited === false ) && ( $("#PulseSidebarPanel").hasClass("sidebarPanelIsOpen") ) )
+{
+initPanel();
+}
+});
+}
+}
+}
+
+function initPanel()
+{
+setTimeout( function()
+{
+var panels;
+
+var timeline = "mini_home_timeline";
+var cookieTl = readCookie("minitl");
+
+if ( cookieTl != null )
+{
+timeline = cookieTl;
+}
+selectTab($('#mini_timeline_tabs').find('[id=' + timeline + ']'));
+
+panelInited = true;
+
+app = new OTPulse.PulseApp('/otcs/cs.exe');
+pulseSettings = app.setPulseSettings({"adminSettings": {"auditProfilePhotoFetch": false,"disableCommentsInWorkflowVolume": false,"disablePhotoCache": false,"disablePulseForAllUsers": true,"disablePulseFromHere": false,"exnodetypeitems": "","feedGrowToMax": "20","feedsAutoRefreshWait": 60000,"masterSwitchEnabled": true,"maxMessageLength": 1000,"maxNumOfEntries": 60,"msgMaxLen": "1000","numConnects": "20","refreshInterval": "60","timelineItems": "20","visibility": false},"labels": {"add_desktop_attachment": "Attach Document","add_livelink_attachement": "Attach Shortcut","all_label": "Pulse - My Colleagues","all_public": "Pulse - All Users","all_updates": "All Updates","attach_item_label": "Attach Item","attach_label": "Attach:","browse": "Browse...","browse_livelink_button": "Browse Content Server...","cancel_label": "Cancel","close": "Close","collapse": "less","combo_desc": "All Updates from My Colleagues + Status Updates from All Users","combo_updates": "All Updates (+)","comment_label": "Comment","comment_on_thread_prompt": "Add a comment to this thread...","comment_prompt": "Add a comment...","commented_on": "Commented On","commentOnReplyStatus": "user1 commented on user2's status","confirm_delete": "Are you sure you want to delete?","connections_label": "Connections","content_updates": "Content Updates","day": "a day","days": "%d days","delete_label": "Delete","document_audience": "Restricted: Only people that can see this content will see this post","feed_error": "An error occurred and no feed events could be retrieved.","feed_label": "Feed","filename_field_browse": "Filename field and browse button that opens a new window.","follow": "Follow","followers_label": "Followers","following_label": "Following","friends_sgm": "SGMs","friends_status": "Statuses","hide_label": "Hide","hour": "about an hour","hours": "about %d hours","inbox": "Inbox","is_now_following_label": "is now following","lc_comment_label": "comment","lc_commented_on": "commented on","lc_status": "status","like": "Like","liked": "Liked","limit_audience": "My Colleagues: Only you and people you follow will see this post","loading": "Loading...","lock_audience": "None: No one (including you) will see this post due to your current privacy settings","mentions": "Mentions","minute": "about a minute","minutes": "%d minutes","month": "about a month","months": "%d months","more": "more","more_label": "Older","my_timeline": "Pulse - My Timeline","no_feeditems_label": "There are no items to display.","no_followings_label": "You are currently not following anyone. Follow some users and try again!","open_label": "Open","open_parent_label": "Open Parent","other_people_like_this": "other people like this","other_person_like_this": "other person like this","people_like_this": "people like this","person_likes_this": "person likes this","possession": "'s","private_audience": "Private: Only you and the recipient will see this post","private_message_inbox": "Private Messages","private_message_sent": "Private Messages Sent","private_message_title": "Private Message","public_audience": "Public: Everyone will see this post","public_message_title": "Public Message","public_sgm_only": "SGMs","public_status_only": "Statuses","pulse_comments": "Pulse Comments","pulse_for": "Pulse for","recent_connections": "Recent Connections","replaceStatus": "user1 commented on user2","reply_label": "Reply","searching": "Searching...","seconds": "less than a minute","select_pm_recipient": "Type a user's name above, then enter your message...","send_private_message_to": "Send Private Message to","sent": "Sent","sentAMessageTo": "sent a message to","sgm_only": "SGM Only","show_label": "Show","show_thread": "Thread","status": "Status","status_only": "Status Only","status_prompt": "Share your status...","status_updates": "Status Updates","suffixAgo": "ago","suffixFromNow": "from now","tap_to_close_thread": "Tap To Close Thread","the_post_was_deleted": "This post has been deleted by the user who created it.","threaded_view": "Threaded View","unfollow": "Unfollow","unlike": "Unlike","update": "Update","update_label": "Update","update_photo": "Update Photo","user1": "user1","user2": "user2","user_settings": "User Settings","view_profile": "View Profile","year": "about a year","years": "%d years","you_and": "You and ","you_like_this_post": "You like this post"},"mainSupportPrefix": "\/img\/","myUserInfo": {"FullName": "Admin","ID": 1000,"preferences": {"statusPrivacy": "everyone","submitOnEnter": "off"},"RelPhotoURL": "\/img\/socialfeed\/images\/no_photo.gif"},"secureRequestToken": "xu7uM68pZseQ33S\/Arxfbm0z\/XbihcpFWEM53sRV5KDqc\/d1dSVNumQHuGDwUtNJTrJ27EdW5Ts=","serverPrefix": "\/otcs\/cs.exe","socialFeedSupportPrefix": "\/img\/socialfeed\/"})
+
+pulsePageControl = new pulsePage("sidebarPulse", pulseSettings, currentUser, timeline, {"ancestor_id": 11391}, "feedBanner", null, null);
+
+feedControl.popupMsgHandler.setMsgSentCallback(pulsePageControl.messageSent);
+
+panels = $("#tcFeeds").children(".OTCSP_panels");
+
+panels.width(panels.width());
+panels.scrollTop(0);
+panels.scroll(function() {
+if ($(this)[0].scrollHeight - $(this).scrollTop() == $(this).outerHeight()) {
+feedControl.autoLoadMoreEvents();
+}
+});
+
+/*The below code is to open the comments section in light-box popup instead of navigating to feeds page.
+There is a error executing the below code due to which currently feeds page is shown(as comments link is pointed to feeds page url in its "href" attribute)
+Will revisit this based on the decision whether to show the comments in light-box popup or in a new page.Until then commenting the below code.*/
+
+/*$('a[href*="objAction\=comment"]').each(function()
+{
+var dataID = $(this).attr('href').match(/objId\=([0-9]+)/i);
+dataID = dataID[1];
+$(this).click( function()
+{
+pulsePageControl.showCommentsInLightBox( dataID );
+return false;
+});
+});*/
+
+}, 50 );
+
+}
+
+$(document).ready( initPage );
+
+                                                                </script>
+
+                                                                <div class="OTCSP_stacked-tab-control"
+                                                                    style="margin-top:3px;">
+                                                                    <div id="mini_timeline_tabs" class="faketabs"
+                                                                        style="height:21px;padding-top:2px;">
+                                                                        <div>
+                                                                            <div id="mini_home_timeline"
+                                                                                class="OTCSP_tab OTCSP_unselected-tab"
+                                                                                style="font-size:11px; font-weight:normal; font-family:inherit; padding:2px 10px;">
+                                                                                My Colleagues</div>
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+
+                                                                <div id="mainFeed"
+                                                                    style="border-top: 1px solid #B3CBDC;">
+                                                                </div>
+
+
+
+                                                            </DIV>
+
+                                                        </DIV>
+
+                                                    </DIV>
+                                                </DIV>
+
+                                            </td>
+
+                                            <td class="browseview-wrapper cs-valign-top">
+                                                <DIV ID="MainTableAndPaging">
+
+
+                                                    <main ID="MainOperationTable">
+
+                                                        <DIV id="clicker" class="sidebarSeparator" tabindex="0">
+                                                            <DIV id="clickerArrow" class="sidebarSeparatorArrow"></DIV>
+                                                        </DIV>
+                                                        <TABLE CLASS="tightTable" ID='browseTableDefn1'>
+                                                            <TR CLASS="cs-valign-top">
+                                                                <TD>
+                                                                    <DIV CLASS="shadow-right">
+                                                                        <TABLE
+                                                                            CLASS="tightTableBackground tblBackground-BrowseView">
+                                                                            <TR ID='MultiOperationBar1Row'>
+
+                                                                                <TD>
+                                                                                    <div id="MultiOperationBar1"
+                                                                                        class="browseMultiSelectColor">
+                                                                                        <div id="MultiDetailOperations"
+                                                                                            class="MultiDetailOperations">
+
+                                                                                            <script>
+                                                                                                fn_MultiButtonPosition('/img/', '0', '0', '', '', 'Copy', 'Copy', 'll.ProcessMultiCopy', 'copy', '0', false, 'multifileBarGradient');
+fn_MultiButtonPosition('/img/', '0', '-36', '', '', 'Move', 'Move', 'll.ProcessMultiMove', 'move', '0', false, 'multifileBarGradient');
+fn_MultiButtonPosition('/img/', '0', '-72', '', '', 'Delete', 'Delete', 'll.ProcessMultiDelete', 'delete', '0', false, 'multifileBarGradient');
+fn_MultiButtonPosition('/img/', '0', '-108', '', '', 'Zip\x20\x26\x20Download', 'Zip\x20\x26\x20Download', 'multifile.zipdwnldmulti', 'zipdwnld', '0', false, 'multifileBarGradient');
+fn_MultiButtonPositionClient( '/img/', '0', '-324', '', '', 'EmailLink', 'Email\x20Link', 'emailLink()', '0', false, 'multifileBarGradient');
+fn_MultiButtonPosition('/img/', '0', '-144', '', '', 'Print', 'Print', 'multifile.printmulti', 'print', '0', false, 'multifileBarGradient');
+fn_MultiButtonPosition('/img/', '0', '-288', '', '', 'Collect', 'Collect', 'll.CollectStaging', 'collectItems', '0', false, 'multifileBarGradient');
+fn_MultiButtonPosition('/img/classification/classmultifilebar.png?v=1', '0', '-900', '', '', 'Classify', 'Apply\x20Classification', 'classification.BrowseClassify', 'BrowseClassify', '0', false, '');
+fn_MultiButtonPosition('/img/classification/classmultifilebar.png?v=1', '0', '-936', '', '', 'RemoveClassification', 'Remove\x20Classification', 'classification.BrowseRemoveClassification', 'BrowseRemoveClassification', '0', false, '');
+                                                                                            </script>
+
+
+                                                                                            <script>
+                                                                                                nm_setSupportPath( "/img/" );
+nm_moreMenuStart();
+nm_setParentID( "11391" )
+nm_setLocation( "/otcs/cs.exe" );
+nm_setNextUrl( "/otcs/cs.exe?func=ll&amp;objid=11391&amp;objAction=browse&amp;sort=name" );
+var menuID = "moreMultiMenu" + $('.toolbar-more-button').length.toString();
+nm_AddNewMoreMenuHead( "", menuID, "Select To Access More Menu", "More..." );
+nm_AddNewMoreMenuItem( "mm_1", "", "Copy", "Copy", "ll.ProcessMultiCopy", "copy" );
+nm_AddNewMoreMenuItem( "mm_2", "", "Move", "Move", "ll.ProcessMultiMove", "move" );
+nm_AddNewMoreMenuItem( "mm_3", "", "Delete", "Delete", "ll.ProcessMultiDelete", "delete" );
+nm_AddNewMoreMenuItem( "mm_4", "", "Zip & Download", "Zip & Download", "multifile.zipdwnldmulti", "zipdwnld" );
+nm_AddNewMoreMenuItemClient( "mm_5", "", "EmailLink", "Email Link", "emailLink()" );
+nm_AddNewMoreMenuItem( "mm_6", "", "Print", "Print", "multifile.printmulti", "print" );
+nm_AddNewMoreMenuItem( "mm_7", "", "Collect", "Collect", "ll.CollectStaging", "collectItems" );
+nm_AddNewMoreMenuItem( "mm_8", "", "Classify", "Apply Classification", "classification.BrowseClassify", "BrowseClassify" );
+nm_AddNewMoreMenuItem( "mm_9", "", "RemoveClassification", "Remove Classification", "classification.BrowseRemoveClassification", "BrowseRemoveClassification" );
+nm_AddNewMenuEnd();
+                                                                                            </script>
+
+                                                                                            <input type='hidden' id='toolbar-not-in-toolbar' value=''>
+                                                                                            <input type='hidden' id='toolbar-totalNumButtons' value='9'>
+
+                                                                                            <iframe id="emailFrame"
+                                                                                                aria-hidden="true"
+                                                                                                class="hiddenIFrame"></iframe>
+                                                                                        </div>
+
+                                                                                        <SCRIPT>
+                                                                                            nm_setColSpan( "7" );
+nm_setSupportPath( "/img/" );
+nm_menuStart();
+nm_setStyle( "" );
+
+nm_setParentID( "11391" );
+nm_setLocation( "/otcs/cs.exe" )
+nm_setNextUrl( "%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objid%3D11391%26objAction%3Dbrowse%26sort%3Dname%26viewType%3D1" );
+document.write( "<div class=\"toolbar-background\">" );
+
+if ( window.File && window.FileList )
+{
+nm_dndSupport();
+
+$(function() {
+$( "#dndsupportenabled" ).tooltip({
+position: {
+my: "center bottom-20",
+at: "center top",
+using: function( position, feedback )
+{
+$( this ).css( position );
+$( "<div>" )
+.addClass( "arrow" )
+.addClass( feedback.vertical )
+.addClass( feedback.horizontal )
+.appendTo( this );
+}
+}
+});
+});
+}
+nm_createObjectItem ( "Add Document", "/img/webdoc/ico-doc-add.gif", "144" );
+
+nm_createObjectItem ( "Add Folder", "/img/webdoc/ico-folder-add.gif", "0" );
+
+document.write("<\/div>");
+
+
+var menuID = "addItemMenu" + $('#tAddItemPane').find('.add-item-select').length.toString();
+
+nm_AddNewMenuHead( "", menuID, "Select To Access Add Item Menu", "Add Item" );
+nm_AddNewMenuItem( 'ai_1', '/img/activeview/activeview.gif', 'ActiveView', '30309', '', '' );
+nm_AddNewMenuItem( 'ai_2', '/img/appearances/appearance.gif', 'Appearance', '480', 'smallIconMap subtype480', '' );
+nm_AddNewMenuItem( 'ai_3', '/img/blog/journal.gif', 'Blog', '356', '', '' );
+nm_AddNewMenuItem( 'ai_4', '/img/otsapxecm/otsapwksp_workspace_b8.png', 'Business Workspace', '848', '', '' );
+nm_AddNewMenuItem( 'ai_5', '/img/webattribute/16category.gif', 'Category', '131', 'smallIconMap subtype131', '' );
+nm_AddNewMenuItem( 'ai_6', '/img/channel/16channel.gif', 'Channel', '207', 'smallIconMap subtype207', '' );
+nm_AddNewMenuItem( 'ai_7', '/img/collections/collection.gif', 'Collection', '298', 'smallIconMap subtype298', '' );
+nm_AddNewMenuItem( 'ai_8', '/img/spdcommittee/16committee.gif', 'Community', '3030202', 'smallIconMap subtype3030202', '' );
+nm_AddNewMenuItem( 'ai_9', '/img/webdoc/cd.gif', 'Compound Document', '136', 'smallIconMap subtype136', '' );
+nm_AddNewMenuItem( 'ai_10', '/img/webdoc/customview.gif', 'Custom View', '146', 'smallIconMap subtype146', '' );
+nm_AddNewMenuItem( 'ai_11', '/img/discussion/16discussion.gif', 'Discussion', '215', 'smallIconMap subtype215', '' );
+nm_AddNewMenuItem( 'ai_12', '/img/webdoc/doc.gif', 'Document', '144', 'smallIconMap subtype144', '' );
+nm_AddNewMenuItem( 'ai_13', '/img/otemail/email.gif', 'Email', '749', '', '' );
+nm_AddNewMenuItem( 'ai_14', '/img/otemail/emailfolder.gif', 'Email Folder', '751', '', '' );
+nm_AddNewMenuItem( 'ai_15', '/img/faq/journal.gif', 'FAQ', '123475', '', '' );
+nm_AddNewMenuItem( 'ai_16', '/img/webdoc/folder.gif', 'Folder', '0', 'smallIconMap subtype0', '' );
+nm_AddNewMenuItem( 'ai_17', '/img/form/16_form.gif', 'Form', '223', '', '' );
+nm_AddNewMenuItem( 'ai_18', '/img/form/16_template.gif', 'Form Template', '230', '', '' );
+nm_AddNewMenuItem( 'ai_19', '/img/forums/forum.gif', 'Forum', '123469', '', '' );
+nm_AddNewMenuItem( 'ai_20', '/img/metadata/intelligent_filing_folder.png', 'Intelligent Filing Folder', '800', '', '' );
+nm_AddNewMenuItem( 'ai_21', '/img/report/16report.gif', 'LiveReport', '299', 'smallIconMap subtype299', '' );
+nm_AddNewMenuItem( 'ai_22', '/img/polling/16poll.gif', 'Poll', '218', 'smallIconMap subtype218', '' );
+nm_AddNewMenuItem( 'ai_23', '/img/project/16project.gif', 'Project', '202', 'smallIconMap subtype202', '' );
+nm_AddNewMenuItem( 'ai_24', '/img/webprospector/prospector.gif', 'Prospector', '384', 'smallIconMap subtype384', '' );
+nm_AddNewMenuItem( 'ai_25', '/img/webdoc/16x_alias.gif', 'Shortcut', '1', 'smallIconMap subtype1', '' );
+nm_AddNewMenuItem( 'ai_26', '/img/xengtm/xeng_tag.png', 'Tag', '1113', '', '' );
+nm_AddNewMenuItem( 'ai_27', '/img/task/16tasklist.gif', 'Task List', '204', 'smallIconMap subtype204', '' );
+nm_AddNewMenuItem( 'ai_28', '/img/webdoc/apptext.gif', 'Text Document', '145', 'smallIconMap subtype145', '' );
+nm_AddNewMenuItem( 'ai_29', '/img/webdoc/url.gif', 'URL', '140', 'smallIconMap subtype140', '' );
+nm_AddNewMenuItem( 'ai_30', '/img/webdoc/virtual_folder.png', 'Virtual Folder', '899', 'smallIconMap subtype899', '' );
+nm_AddNewMenuItem( 'ai_31', '/img/webreports/webreports.gif', 'WebReport', '30303', '', '' );
+nm_AddNewMenuItem( 'ai_32', '/img/wiki/wiki.gif', 'Wiki', '5573', 'smallIconMap subtype5573', '' );
+nm_AddNewMenuItem( 'ai_33', '/img/webwork/16workfmp.gif', 'Workflow Map', '128', 'smallIconMap subtype128', '' );
+nm_AddNewMenuItem( 'ai_34', '/img/webwork/16_wfstatus.gif', 'Workflow Status', '190', 'smallIconMap subtype190', '' );
+nm_AddNewMenuItem( 'ai_35', '/img/xmlsearch/dtd.gif', 'XML DTD', '335', 'smallIconMap subtype335', '' );
+nm_AddNewMenuEnd(  );
+
+
+
+$('#tAddItemPane').find('.toolbar-additem-button, .toolbar-additem-button-top' ).mouseover(function(){
+$(this).addClass("toolbar-additem-button-mo");
+}).mouseout(function(){
+$(this).removeClass("toolbar-additem-button-mo");
+}).focusin(function(){
+$(this).addClass("toolbar-additem-button-mo");
+}).focusout(function(){
+$(this).removeClass("toolbar-additem-button-mo");
+});
+                                                                                        </SCRIPT>
+                                                                                    </div>
+
+                                                                                </TD>
+                                                                            </TR>
+                                                                            <TR ID='BrowseCoreRow'>
+
+                                                                                <TD CLASS="tblForeground">
+                                                                                    <DIV ID="browseCoreDiv"></DIV>
+
+                                                                                    <script>
+                                                                                        var ds = new Date();
+
+setMultiSelectButtons( false );
+setMoreParam( 'nextUrl=%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objid%3D11391%26objAction%3Dbrowse%26sort%3Dname' );
+setNextURL( decodeURIComponent( '%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objid%3D11391%26objAction%3Dbrowse%26sort%3Dname' ) );
+setContainerId( "11391" );
+setContainerSubType( "0" );
+setCurrentViewType( "1" );
+setIsPaged( true );
+setHideSize( false );
+setCookiePath( "/otcs/" );
+setajaxBaseUrl( "/otcs/cs.exe" );
+setPartialBrowse(  );
+
+initPopup();
+
+AddMultiButton2( '/img/', '0', '0', '', '', 'Copy', 'Copy', 'll.ProcessMultiCopy', 'copy', false, 'multifileBarGradient' )
+AddMultiButton2( '/img/', '0', '-36', '', '', 'Move', 'Move', 'll.ProcessMultiMove', 'move', false, 'multifileBarGradient' )
+AddMultiButton2( '/img/', '0', '-72', '', '', 'Delete', 'Delete', 'll.ProcessMultiDelete', 'delete', false, 'multifileBarGradient' )
+AddMultiButton2( '/img/', '0', '-108', '', '', 'Zip\x20\x26\x20Download', 'Zip\x20\x26\x20Download', 'multifile.zipdwnldmulti', 'zipdwnld', false, 'multifileBarGradient' )
+AddMultiButton2Client( '/img/', '0', '-324', '', '', 'EmailLink', 'Email\x20Link', 'emailLink()', false, 'multifileBarGradient' )
+AddMultiButton2( '/img/', '0', '-144', '', '', 'Print', 'Print', 'multifile.printmulti', 'print', false, 'multifileBarGradient' )
+AddMultiButton2( '/img/', '0', '-288', '', '', 'Collect', 'Collect', 'll.CollectStaging', 'collectItems', false, 'multifileBarGradient' )
+AddMultiButton2( '/img/classification/classmultifilebar.png?v=1', '0', '-900', '', '', 'Classify', 'Apply\x20Classification', 'classification.BrowseClassify', 'BrowseClassify', false, '' )
+AddMultiButton2( '/img/classification/classmultifilebar.png?v=1', '0', '-936', '', '', 'RemoveClassification', 'Remove\x20Classification', 'classification.BrowseRemoveClassification', 'BrowseRemoveClassification', false, '' )
+setPageDropDownValues( '[ 25,50,75,100,125 ]' );
+
+setBrowseColumnDefinition( '({"columns":[{"columnID":"checkboxColumn","isDefault":true},{"columnID":"typeColumn","isDefault":true},{"columnID":"nameWthPrmtdCmdsColumn","isDefault":true},{"columnID":"sizeColumn","isDefault":true},{"columnID":"dateColumn","isDefault":true}],"ok":true})' );
+
+
+
+
+setPageSize( 25 );
+bc_setupMenu( "/otcs/cs.exe"  , "/img/" );
+
+setSortColumn( "name" )
+
+
+DataStringToVariables( '{"currentPageNum":0,"totalPages":1,"totalCount":2,"dbTimeTaken":0,"timeTaken":0,"haveBigImages":"false","myRows":[{"checked":"false","createDate":"12\\/15\\/2026 08:41 AM","creator":"Admin","creatorId":"1000","dataId":"10939","date":"12\\/15\\/2026 08:41 AM","dateReal":"20261215084124","editable":"true","imgLargeStr":"\\/img\\/form\\/16_template_large.gif","imgMapClassImgClass":"","imgMapClassImgFile":"","imgMapClassSmall":"","imgRealLargeStr":"","imgStatus":"\\/img\\/8space.gif","imgStr":"\\/img\\/form\\/16_template.gif","imgThumbnailStr":"","link":"\\/otcs\\/cs.exe?func=ll&objId=10939&objAction=editformtemplate&nexturl=%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objid%3D11391%26objAction%3Dbrowse%26sort%3Dname%26viewType%3D1","modifiedImgs":"<span class=\\u0022objImgNew\\u0022 data-otname=\\u0022objImgNew\\u0022 title=\\u0022New\\u0022><\\/span>","modifier":"Admin","modifierId":"1000","name":"Test1","owner":"Admin","ownerId":"1000","promotedCmds":"","reservedby":"","reservedbyId":"0","size":"0 KB","statusName":"","type":"230","typeName":"Form Template","versionNum":"0"}, {"checked":"false","createDate":"12\\/15\\/2026 08:48 AM","creator":"Admin","creatorId":"1000","dataId":"12155","date":"12\\/15\\/2026 08:48 AM","dateReal":"20261215084840","editable":"true","imgLargeStr":"\\/img\\/form\\/16_template_large.gif","imgMapClassImgClass":"","imgMapClassImgFile":"","imgMapClassSmall":"","imgRealLargeStr":"","imgStatus":"\\/img\\/8space.gif","imgStr":"\\/img\\/form\\/16_template.gif","imgThumbnailStr":"","link":"\\/otcs\\/cs.exe?func=ll&objId=12155&objAction=editformtemplate&nexturl=%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objid%3D11391%26objAction%3Dbrowse%26sort%3Dname%26viewType%3D1","modifiedImgs":"<span class=\\u0022objImgNew\\u0022 data-otname=\\u0022objImgNew\\u0022 title=\\u0022New\\u0022><\\/span>","modifier":"Admin","modifierId":"1000","name":"test2","owner":"Admin","ownerId":"1000","promotedCmds":"","reservedby":"","reservedbyId":"0","size":"0 KB","statusName":"","type":"230","typeName":"Form Template","versionNum":"0"}],"hasStagedContent":"false","pstageID":0}' );
+
+
+                                                                                    </script>
+
+                                                                                </TD>
+                                                                            </TR>
+                                                                        </TABLE>
+                                                                    </DIV>
+                                                                    <DIV class="bottom-shadows">
+                                                                        <DIV class="shadow-bottom-inside"></DIV>
+                                                                        <DIV class="shadow-bottom-right"></DIV>
+                                                                    </DIV>
+                                                                </TD>
+                                                            </TR>
+                                                            <TR>
+                                                                <TD CLASS="td-no-line-height">&nbsp;</TD>
+                                                                <TD CLASS="td-no-line-height">&nbsp;</TD>
+                                                            </TR>
+                                                        </TABLE>
+                                                    </MAIN>
+                                                    <ASIDE>
+                                                        <DIV ID="BrowsePageRowPagingSectionCell">
+                                                        </DIV>
+                                                    </ASIDE>
+                                                </DIV>
+                                            </td>
+
+
+                                        </tr>
+                                    </table>
+
+                                </DIV>
+                            </DIV>
+                        </DIV>
+                    </form>
+
+                    <div id="dndSkippedItems" title="Skipped Items Details">
+                        <p class="validateTips">This is the list of items that were skipped.</p>
+                        <div id="dndSkippedItemsSummary"></div>
+                        <div id="dndSkippedItemsDetails"></div>
+                    </div>
+                    <div id="dndUploadAborted" title="A Network Error has Occurred">
+                        <div id="dndUploadAbortedDetails"></div>
+                    </div>
+
+                    <div id="dnd_progresstotal">
+                        <div class="dnd_progresstotal-label"></div>
+                    </div>
+                    <script src="/img/webnode/dndfile_en_US.js?v=6269.6270"></script>
+                    <script src="/img/webnode/dndfile.js?v=6269.6270"></script>
+                    <script>
+                        setRTL( "false" );
+dnd_setup( "/otcs/cs.exe", "/img/", "11391", 144, 500, 100, false, false );
+                    </script>
+                    <script>
+                        if ( null != self.addPagingFooter )
+{
+addPagingFooter();
+}
+                    </script>
+
+                    <SCRIPT>
+                        if ( window.contentTable )
+{
+if ( contentTable )
+{
+document.write( '<\/TD><\/TR><\/TABLE><\/TD><\/TR><TR><TD class="cs-valign-bottom">' )
+}
+}
+                    </SCRIPT>
+
+
+                    <footer role="contentinfo">
+
+                        <script src="/img/core/wet-boew.js"></script>
+                        <script src="/img/core/deps/jquery.magnific-popup.js"></script>
+                        <span class="cs-sessto" data-cs-sessto='{"sessionalive": 1800000, "inactivity": 1620000, "reactionTime": 180000, "logouturl": "/otcs/cs.exe?func=ll.DoLogout&amp;secureRequestToken=OrMzFMokGo8usSHc%2FrCYsD5IlJDVCYU3yyRURVdCx8EHwRqh8NZbuSrLg%2FRxWB5uG7gfUQYD5Zo%3D", "refreshOnClick": false}'></span>
+
+                        <div id="footer" tabindex="0">
+                            <span>Admin</span>
+
+                            <span>Tuesday, 12/15/2026 08:54 AM  Pacific Daylight Time</span>
+
+                            <span><a class="cs-form-simplelink footerlink" id="accessibilitylink" href="/otcs/cs.exe?func=personal.settings&tab=2" title="Configure accessibility options">Accessibility</a></span>
+
+                            <div class="copyright">
+                                OpenText Content Management version 25.4. Copyright &copy; 1995 - 2025 Open Text. All
+                                Rights Reserved.
+                            </div>
+                        </div>
+                    </footer>
+                    <SCRIPT>
+                        if ( window.contentTable )
+{
+if ( contentTable )
+{
+document.write( '<\/TD><\/TR><\/TABLE>' )
+}
+}
+                    </SCRIPT>
+                </DIV>
+
+            </TD>
+
+        </TR>
+
+        <div id="progressPopupContainer" style='display:none'>
+            <span id="progressSpinner"></span>
+            <span id="progressMsg" class="reset-restartMsg"></span>
+        </div>
+    </TABLE>
+
+
+    <IFRAME ID="HideSelect" SRC="/img/spacer.gif" TITLE="hidden frame"
+        STYLE="position:absolute; top: 0px; left:0px; display:none;overflow:hidden;border:0;">
+    </IFRAME>
+
+    <DIV ID="HideSelectDiv" CLASS="menuItem" STYLE="position:absolute; z-index: 1; display:none; visibility:hidden">
+        <IMG SRC="/img/spacer.gif" ALT="" WIDTH="1" HEIGHT="1">
+    </DIV>
+</BODY>
+
+</HTML>

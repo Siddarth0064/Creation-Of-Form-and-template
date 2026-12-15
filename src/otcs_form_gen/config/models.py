@@ -1,0 +1,351 @@
+"""Pydantic models and validation rules for the dynamic param configuration."""
+
+from __future__ import annotations
+
+import os
+import re
+from typing import Any, Literal
+
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    field_validator,
+    model_validator,
+)
+
+_ENV_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-?([^}]*))?\}")
+
+_TYPE_ALIASES: dict[str, str] = {
+    "text": "text_field",
+    "text_field": "text_field",
+    "date": "date_field",
+    "date_field": "date_field",
+    "set": "set",
+}
+
+_COMMON_FIELD_KEYS = frozenset(
+    {
+        "type",
+        "name",
+        "comment",
+        "required",
+        "show_in_search",
+        "fixed_rows",
+        "max_rows",
+        "num_rows",
+        "order_after",
+        "options",
+        "fields",
+    }
+)
+
+
+def interpolate_env_vars(value: Any) -> Any:
+    """Recursively expand ${VAR}, ${VAR:default}, and ${VAR:-default} in strings."""
+    if isinstance(value, str):
+        def _replace(match: re.Match[str]) -> str:
+            var_name = match.group(1)
+            default_val = match.group(2)
+            env_val = os.environ.get(var_name)
+            if env_val is not None:
+                return env_val
+            if default_val is not None:
+                return default_val
+            raise ValueError(
+                f"Environment variable '{var_name}' is not set and no default was provided."
+            )
+
+        return _ENV_PATTERN.sub(_replace, value)
+    if isinstance(value, list):
+        return [interpolate_env_vars(item) for item in value]
+    if isinstance(value, dict):
+        return {k: interpolate_env_vars(v) for k, v in value.items()}
+    return value
+
+
+def normalize_type_name(raw_type: str) -> str:
+    """Normalize field type names and accept common shorthand aliases."""
+    cleaned = raw_type.strip().lower().replace(" ", "_").replace("-", "_")
+    return _TYPE_ALIASES.get(cleaned, cleaned)
+
+
+class ConnectionConfig(BaseModel):
+    """OTDS and OTCS connection settings."""
+
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    otds_domain: str = Field(
+        ...,
+        validation_alias=AliasChoices("otds_domain", "otdsdomain"),
+        description="OTDS host:port (or full URL) for credential authentication.",
+    )
+    otcs_domain: str = Field(
+        ...,
+        validation_alias=AliasChoices("otcs_domain", "otcsdomain"),
+        description="OTCS host[:port] (or full URL) hosting cs.exe.",
+    )
+    scheme: Literal["http", "https"] = "http"
+    cs_path: str = "/otcs/cs.exe"
+    otds_auth_path: str = "/otdsws/rest/authentication/credentials"
+    username: str = Field(..., min_length=1)
+    password: SecretStr = Field(...)
+    verify_ssl: bool = True
+    timeout_seconds: float = Field(default=30.0, gt=0)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_urls_and_env(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        resolved = interpolate_env_vars(dict(data))
+        for key in ("otds_domain", "otdsdomain", "otcs_domain", "otcsdomain"):
+            if key in resolved and isinstance(resolved[key], str):
+                raw = resolved[key].strip().rstrip("/")
+                if raw.startswith("https://"):
+                    resolved.setdefault("scheme", "https")
+                    raw = raw[len("https://") :]
+                elif raw.startswith("http://"):
+                    resolved.setdefault("scheme", "http")
+                    raw = raw[len("http://") :]
+                resolved[key] = raw
+        if "cs_path" in resolved and isinstance(resolved["cs_path"], str):
+            path = resolved["cs_path"].strip()
+            if not path.startswith("/"):
+                path = "/" + path
+            resolved["cs_path"] = path
+        if "otds_auth_path" in resolved and isinstance(resolved["otds_auth_path"], str):
+            path = resolved["otds_auth_path"].strip()
+            if not path.startswith("/"):
+                path = "/" + path
+            resolved["otds_auth_path"] = path
+        return resolved
+
+    @field_validator("password")
+    @classmethod
+    def _validate_non_empty_password(cls, value: SecretStr) -> SecretStr:
+        if not value.get_secret_value():
+            raise ValueError("connection.password must not be empty.")
+        return value
+
+    @property
+    def otds_auth_url(self) -> str:
+        """Full OTDS credential authentication endpoint URL."""
+        return f"{self.scheme}://{self.otds_domain}{self.otds_auth_path}"
+
+    @property
+    def otcs_url(self) -> str:
+        """Full OTCS cs.exe endpoint URL."""
+        return f"{self.scheme}://{self.otcs_domain}{self.cs_path}"
+
+
+class TemplateConfig(BaseModel):
+    """Target Form Template metadata and creation policy."""
+
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    name: str = Field(..., min_length=1, max_length=248)
+    comment: str = ""
+    parent_folder_id: str = Field(..., min_length=1)
+    ctt_id: str | None = None
+    ctt_path: str | None = None
+    template_type: str | None = None
+    auto_discover_create_defaults: bool = True
+    on_exists: Literal["error", "skip", "reuse"] = "error"
+
+    @field_validator("parent_folder_id", "ctt_id", mode="before")
+    @classmethod
+    def _coerce_id_str(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        text = str(value).strip()
+        if not text:
+            return None
+        return text
+
+    @field_validator("name", "comment", mode="before")
+    @classmethod
+    def _clean_text(cls, value: Any) -> str:
+        if value is None:
+            return ""
+        return str(value).strip()
+
+    @model_validator(mode="before")
+    @classmethod
+    def _expand_env(cls, data: Any) -> Any:
+        return interpolate_env_vars(data) if isinstance(data, dict) else data
+
+
+class BaseAttributeConfig(BaseModel):
+    """Common attributes shared by all OTCS Form Template fields and sets."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: str = Field(..., min_length=1)
+    name: str = Field(..., min_length=1, max_length=248)
+    comment: str = ""
+    required: bool = False
+    show_in_search: bool = True
+    fixed_rows: bool = True
+    max_rows: int = Field(default=1, ge=1, le=50)
+    num_rows: int = Field(default=1, ge=1, le=50)
+    order_after: str | None = None
+    options: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_attribute_input(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        payload = interpolate_env_vars(dict(data))
+
+        if "type" in payload and isinstance(payload["type"], str):
+            payload["type"] = normalize_type_name(payload["type"])
+
+        # Normalize legacy flat keys (e.g. length, format, valid_values) into options
+        options = dict(payload.get("options") or {})
+        for key in list(payload.keys()):
+            if key not in _COMMON_FIELD_KEYS:
+                options.setdefault(key, payload.pop(key))
+        payload["options"] = options
+
+        # If fixed_rows wasn't explicitly passed and max_rows != num_rows, unlock rows automatically
+        if "fixed_rows" not in payload:
+            max_r = payload.get("max_rows", 1)
+            num_r = payload.get("num_rows", 1)
+            if max_r != num_r:
+                payload["fixed_rows"] = False
+
+        if payload.get("comment") is None:
+            payload["comment"] = ""
+        return payload
+
+    @field_validator("name")
+    @classmethod
+    def _validate_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Attribute name must not be blank.")
+        return cleaned
+
+    @model_validator(mode="after")
+    def _validate_row_constraints(self) -> BaseAttributeConfig:
+        if self.num_rows > self.max_rows:
+            raise ValueError(
+                f"Attribute '{self.name}': num_rows ({self.num_rows}) cannot exceed "
+                f"max_rows ({self.max_rows})."
+            )
+        if self.fixed_rows and self.num_rows != self.max_rows:
+            raise ValueError(
+                f"Attribute '{self.name}': fixed_rows=True requires num_rows ({self.num_rows}) "
+                f"to equal max_rows ({self.max_rows})."
+            )
+        return self
+
+
+class FieldConfig(BaseAttributeConfig):
+    """Leaf field configuration (text_field, date_field, or future scalar/popup types)."""
+
+
+class SetConfig(BaseAttributeConfig):
+    """Set container configuration holding nested child fields/sets."""
+
+    type: Literal["set"] = "set"
+    fields: list[FieldConfig | SetConfig] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _ensure_set_type(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            payload = dict(data)
+            payload.setdefault("type", "set")
+            return super()._normalize_attribute_input(payload)
+        return data
+
+    @model_validator(mode="after")
+    def _validate_child_names_unique(self) -> SetConfig:
+        seen: set[str] = set()
+        for child in self.fields:
+            key = child.name.lower()
+            if key in seen:
+                raise ValueError(
+                    f"Duplicate attribute name '{child.name}' inside set '{self.name}'."
+                )
+            seen.add(key)
+        return self
+
+
+SetConfig.model_rebuild()
+
+
+class ExecutionConfig(BaseModel):
+    """Runtime execution, validation, retry, and diagnostic settings."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    dry_run: bool = False
+    strict_types: bool = True
+    verify_after_commit: bool = True
+    retry_attempts: int = Field(default=3, ge=1, le=10)
+    save_debug_html: bool = False
+    debug_dir: str = "logs/debug_html"
+
+
+class ParamConfig(BaseModel):
+    """Root param JSON model driving dynamic Form Template and field creation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    connection: ConnectionConfig
+    template: TemplateConfig
+    fields: list[FieldConfig | SetConfig] = Field(default_factory=list)
+    sets: list[SetConfig] = Field(default_factory=list)
+    execution: ExecutionConfig = Field(default_factory=ExecutionConfig)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _route_inline_sets(cls, data: Any) -> Any:
+        """Ensure inline items with type='set' inside fields[] are parsed as SetConfig."""
+        if not isinstance(data, dict):
+            return data
+        payload = dict(data)
+        raw_fields = payload.get("fields")
+        if isinstance(raw_fields, list):
+            normalized_fields = []
+            for item in raw_fields:
+                if isinstance(item, dict) and normalize_type_name(str(item.get("type", ""))) == "set":
+                    normalized_fields.append({"type": "set", **item})
+                else:
+                    normalized_fields.append(item)
+            payload["fields"] = normalized_fields
+        return payload
+
+    @model_validator(mode="after")
+    def _validate_root_uniqueness_and_non_empty(self) -> ParamConfig:
+        seen: set[str] = set()
+        for item in self.iter_root_items():
+            key = item.name.lower()
+            if key in seen:
+                raise ValueError(f"Duplicate top-level attribute/set name '{item.name}'.")
+            seen.add(key)
+        return self
+
+    def iter_root_items(self) -> list[FieldConfig | SetConfig]:
+        """Return ordered root attributes: inline fields/sets followed by top-level sets."""
+        return [*self.fields, *self.sets]
+
+    def collect_all_types(self) -> list[str]:
+        """Return deduplicated list of all attribute type keys declared in the param."""
+        found: list[str] = []
+
+        def _walk(items: list[FieldConfig | SetConfig]) -> None:
+            for item in items:
+                if item.type not in found:
+                    found.append(item.type)
+                if isinstance(item, SetConfig):
+                    _walk(item.fields)
+
+        _walk(self.iter_root_items())
+        return found

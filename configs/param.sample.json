@@ -1,0 +1,62 @@
+{
+  "connection": {
+    "otds_domain": "192.168.1.89:8080",
+    "otcs_domain": "192.168.1.89",
+    "scheme": "http",
+    "cs_path": "/otcs/cs.exe",
+    "username": "${OTCS_USERNAME:Admin}",
+    "password": "${OTCS_PASSWORD:change_me}",
+    "verify_ssl": true,
+    "timeout_seconds": 30
+  },
+  "template": {
+    "name": "Sample_Generated_Template",
+    "comment": "Generated dynamically from JSON param configuration",
+    "parent_folder_id": "11391",
+    "ctt_path": null,
+    "template_type": null,
+    "on_exists": "error"
+  },
+  "fields": [
+    {
+      "type": "text_field",
+      "name": "EmployeeName",
+      "comment": "Full name of the employee",
+      "required": true,
+      "show_in_search": true,
+      "fixed_rows": true,
+      "max_rows": 1,
+      "num_rows": 1,
+      "order_after": null,
+      "options": {
+        "length": 64,
+        "display_len": 32,
+        "multilingual": false
+      }
+    },
+    {
+      "type": "date_field",
+      "name": "JoiningDate",
+      "comment": "Employee start date",
+      "required": true,
+      "show_in_search": true,
+      "fixed_rows": true,
+      "max_rows": 1,
+      "num_rows": 1,
+      "order_after": "EmployeeName",
+      "options": {
+        "format": "%Y/%m/%d",
+        "time_field": false
+      }
+    }
+  ],
+  "sets": [],
+  "execution": {
+    "dry_run": false,
+    "strict_types": true,
+    "verify_after_commit": true,
+    "retry_attempts": 3,
+    "save_debug_html": false,
+    "debug_dir": "logs/debug_html"
+  }
+}

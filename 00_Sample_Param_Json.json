@@ -1,0 +1,63 @@
+{
+  "connection": {
+        "otdsdomain":"192.168.1.89:8080",
+         "username": "bizadmin",
+        "password": "L1vel1nk!#456",
+        "otcs_domain": "192.168.1.89"
+    },
+  "template": {
+    "name": "Sample_Generated_Template",
+    "comment": "Generated from JSON input",
+    "parent_folder_id": "11391",
+    "ctt_path": "bizadmin Home"
+  },
+  "fields": [
+    {
+      "type": "text_field",
+      "name": "EmployeeName",
+      "comment": "Full name",
+      "required": true,
+      "show_in_search": true,
+      "options": {
+        "length": 64,
+        "display_len": 32,
+        "multilingual": false
+      }
+    },
+    {
+      "type": "date_field",
+      "name": "JoiningDate",
+      "required": true,
+      "options": {
+        "format": "yyyy/MM/dd",
+        "time_field": false
+      }
+    }
+  ],
+  "sets": [
+    {
+      "name": "WorkHistory",
+      "comment": "Previous employment entries",
+      "max_rows": 10,
+      "num_rows": 1,
+      "fields": [
+        {
+          "type": "text_field",
+          "name": "CompanyName",
+          "required": true,
+          "length": 100
+        },
+        {
+          "type": "integer_field",
+          "name": "YearsWorked",
+          "required": true
+        },
+        {
+          "type": "real_popup",
+          "name": "Rating",
+          "valid_values": ["1.0", "2.0", "3.0", "4.0", "5.0"]
+        }
+      ]
+    }
+  ]
+}

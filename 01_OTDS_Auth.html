@@ -1,0 +1,41 @@
+URL: http://{{AuthHost}}/otdsws/rest/authentication/credentials
+AuthHost: 192.168.1.89:8080
+
+
+Request:
+const myHeaders = new Headers();
+myHeaders.append("Accept", "application/json");
+myHeaders.append("Content-Type", "application/json");
+
+const raw = JSON.stringify({
+  "userName": "Admin",
+  "password": "L1vel1nk!"
+});
+
+const requestOptions = {
+  method: "POST",
+  headers: myHeaders,
+  body: raw,
+  redirect: "follow"
+};
+
+fetch("http://192.168.1.89:8080/otdsws/rest/authentication/credentials", requestOptions)
+  .then((response) => response.text())
+  .then((result) => console.log(result))
+  .catch((error) => console.error(error));
+
+
+
+
+  Response:
+  {
+    "token": "6F7464735F73657373696F6E5F6B6579",
+    "userId": "otadmin@otds.admin",
+    "ticket": "*OTDSSSO*AahBQlMtenN3cjFjczNHMkYyMzRWLWhBQkRONGZIZmdBTVY4czcwbjZHcE52cUtjZEhBUmlxMHJPNlJ6eU1FNTR6VlVVS0NRS0xIekM0eUpRb1dINHdZZk9faEMwZjdNQk5BSHhhWWduZjlQM000YjZvVkhNMi1sZ1o3MnZYWmxnR2kzMzJTeWtnWnR6U0pJd3hlOUwxSmhHSXFTa0hybDNHcjYtQ2kyYTV0WkNRRkxxQzJCei1RWU5JajF1YXM1NXI1dVdTSmFNZDctcm92YUs3WmxZYmZRWC02TnZPTm5NeDQ5M0pDd25VMEVkbWpOaGpsUENRZFdkUUgwRE1Db3NhbTg2bkNSbjM3TFZkaExYQ1NwU0YzM25XUm54TGYxNjVkZlVabGh0NzhLTnU3QkRCdE1JaU5kQVpGTTQta0RnUGFHb05EUm5EdE16UEdoaS1aMUpFM04wVG5fcWNhaTBxN2VMdFFsUlZtemdicktweEhJdWpwWWhTSHdFVnhkMldfV3F1VTNPTU1Ec3BBZ2pUejdEd3dEbTA3QkM0Y1dhYU9zZXJEZEt4AE4ASgAUgZVbx_TIGRI-WlqsE2doKSnPrc0AELe1zdRjKPTpUUwwgA-IigMAIBrL3y-OiXqsGWC-YlpfXGb2FgfNV4oje5Vlr7WQK9YiAAA*",
+    "resourceID": null,
+    "failureReason": null,
+    "passwordExpirationTime": 0,
+    "continuation": false,
+    "continuationContext": null,
+    "continuationData": null
+}

@@ -1,0 +1,96 @@
+# Dynamic OTCS Form Template & Field Generator (`v0.1.0`)
+
+Python CLI and library for dynamically creating OpenText Content Server (OTCS) Form Templates (`objType=230`), fields, and nested Sets from a structured `param` JSON configuration—with zero hardcoded tokens, cache IDs, or folder paths.
+
+## Version
+- **Current Version**: `0.1.0` (`otcs-form-gen --version`)
+- See [CHANGELOG.md](CHANGELOG.md) for release details.
+
+## End-to-End API Workflow
+1. **OTDS Authentication (`01_OTDS_Auth`)**: `POST /otdsws/rest/authentication/credentials` → obtains `otdsTicket`.
+2. **Secure Request Token (`02_Secure_token`)**: `POST /otcs/cs.exe` (`func=ll.GetRequestToken`) → establishes session cookies (`LLCookie`, etc.) and returns initial `secureRequestToken`.
+3. **Form Template Creation (`03_Creation_Form`)**: Dynamically fetches `objAction=create` defaults when `ctt_path`/`template_type` are omitted, then submits `objType=230`, `objAction=create2` using the latest `secureRequestToken`.
+4. **Template ID Resolution (`04_Read_Created_Form`)**: Browses `parent_folder_id` (`objAction=browse`), parses `DataStringToVariables(...).myRows` to resolve `dataId` (`objId`) and `versionNum`, and extracts the refreshed `BrowseViewFrm` `secureRequestToken`.
+5. **Per-Field / Per-Set 3-Step Creation (`x.1` → `x.2` → `x.3`)**:
+   - `x.1` (`AttrCreate`): Opens `CreateAttrForm` with `CacheID=0`, `AttrType`, `AttrParentID`, and the latest `secureRequestToken`, parsing all hidden inputs, `<select>` options, and checkbox definitions.
+   - `x.2` (`attrcreate2`): Builds multipart `FormData` using `x.1`'s `CacheID` and `secureRequestToken` (omitting unchecked checkboxes such as `TimeField` and normalizing date formats like `yyyy/MM/dd` → `%Y/%m/%d`), then parses `PainterForm` for the refreshed `secureRequestToken` and any newly assigned Set `AttrParentID`.
+   - `x.3` (`EditTemplate2`): Submits the 13 `PainterForm` control fields using `x.2`'s `CacheID` and `secureRequestToken`, extracting the refreshed token from the browse response for the next field or nested Set child.
+
+---
+
+## Module & Function Reference
+
+### `otcs_form_gen.config` — Param Schema & Loader
+- **`models.ParamConfig`**: Root Pydantic configuration model (`connection`, `template`, `fields`, `sets`, `execution`), supporting inline `type="set"` inside `fields[]` as well as top-level `sets[]`, duplicate name validation, `iter_root_items()`, and `collect_all_types()`.
+- **`models.ConnectionConfig`**: Validates OTDS/OTCS domains (accepting `otdsdomain`/`otds_domain` aliases), HTTP/HTTPS schemes, masked `SecretStr` credentials, and `${VAR}` / `${VAR:default}` environment variable expansion via `interpolate_env_vars()`.
+- **`models.TemplateConfig`**: Validates `name`, `parent_folder_id`, optional `ctt_path` / `template_type`, auto-discovery toggle, and `on_exists` policy (`error` | `skip` | `reuse`).
+- **`models.FieldConfig` / `models.SetConfig`**: Normalizes shorthand types (`text` → `text_field`, `date` → `date_field`), lifts flat legacy keys (`length`, `format`, `valid_values`) into `options`, and enforces OTCS row constraints (`num_rows <= max_rows`; `num_rows == max_rows` when `fixed_rows=True`).
+- **`loader.load_param_file()` / `loader.load_param_dict()`**: Loads `.env` overrides and validates JSON files or dictionaries into `ParamConfig`.
+
+### `otcs_form_gen.client` — Auth, Session & Exceptions
+- **`auth.authenticate_otds()`**: Calls OTDS credential REST API (`01_OTDS_Auth`), verifies `failureReason`/`continuation`, and returns `otdsTicket`.
+- **`auth.fetch_secure_request_token()`**: Calls `func=ll.GetRequestToken` (`02_Secure_token`) with `otdsticket` header to bootstrap OTCS session cookies and return `secureRequestToken`.
+- **`session.OtcsSession`**: Stateful `httpx.Client` wrapper managing `otdsTicket`, cookie jar, `multipart/form-data` submissions (`post_form()`), page reads (`get_page()`), `tenacity` retries, login-expiry checks, and optional HTML snapshot dumps (`--debug-html`).
+- **`exceptions`**: Structured domain errors (`AuthError`, `SessionExpiredError`, `ConfigValidationError`, `UnsupportedFieldTypeError`, `TemplateExistsError`, `TemplateNotFoundError`, `FormParseError`, `OtcsServerError`).
+
+### `otcs_form_gen.parsers` — `lxml.html` OTCS Response Parsers
+- **`common.parse_html()` / `find_form()` / `extract_hidden_inputs()` / `extract_secure_request_token()`**: Robust HTML parsing handling OTCS's unclosed `<OPTION>` tags and extracting the latest form-scoped `secureRequestToken`.
+- **`browse_parser.parse_browse_page()` / `find_template_row()`**: Extracts `DataStringToVariables(...)` JSON `myRows` (handling JS escaped quotes) to locate Form Templates (`type="230"`) and resolve `dataId` (`objId`) + `versionNum`.
+- **`create_form_parser.parse_create_template_form()`**: Extracts dynamic `CTT_ID`, `CTT_Path`, `CTT_PathSaved`, `templatetype`, and `CREATE_*` defaults from `objAction=create`.
+- **`attr_form_parser.parse_create_attr_form()`**: Parses `<form name="CreateAttrForm">` hidden values, `CacheID`, `secureRequestToken`, checkbox `value` metadata, and `<select>` options (`FormatStr`, `AttrMaxRows`, `AttrNumRows`, `AttrOrderSel`).
+- **`painter_parser.parse_painter_form()`**: Parses `<form name="PainterForm">` 13 control fields, existing attributes, `1M` menu `AttrType` codes, and dynamically resolves a newly added Set's `AttrParentID` (`resolve_set_parent_id()`).
+
+### `otcs_form_gen.fields` — Extensible Plugin Registry
+- **`base.FieldRegistry`**: Decorator-based plugin registry (`@FieldRegistry.register(...)`, `get()`, `is_supported()`, `active_handlers()`).
+- **`base.BaseFieldHandler`**: Base strategy class providing `validate_options()`, `build_common_fields()`, `build_attrcreate2_payload()`, HTML checkbox omission (`apply_checkbox()`), and live `<select>` option validation (`resolve_select_value()`).
+- **`text_field.TextFieldHandler`**: Handles `text_field` (`AttrType=-1`) with `length`, `display_len`, and `multilingual`.
+- **`date_field.DateFieldHandler`**: Handles `date_field` (`AttrType=301`) with `format` normalization (`yyyy/MM/dd` → `%Y/%m/%d`) and safe `TimeField` checkbox omission when `false`.
+- **`set_field.SetFieldHandler`**: Handles `set` (`AttrType=-18`) containers with recursive child field wiring.
+- **`registry_catalog.OTCS_ATTR_TYPE_CATALOG`**: Complete catalog of all 16 OTCS `AttrType` codes discovered from the `1M` Add Attribute menu.
+
+### `otcs_form_gen.engine` & `otcs_form_gen.cli`
+- **`orchestrator.pre_flight_validate()`**: Validates all field types and options offline prior to any OTCS call.
+- **`orchestrator.TemplateOrchestrator`**: Executes Steps `01` → `02` → `03` → `04` → (`x.1` → `x.2` → `x.3`)* recursively across root fields and nested sets, plus optional post-commit verification (`verify_after_commit`).
+- **`cli.main`**: Click CLI exposing `--version`, `validate`, `run` (`--dry-run`, `--debug-html`), and `list-types`.
+
+---
+
+## Setup & Usage
+
+```powershell
+# Editable install
+python -m pip install --no-build-isolation --no-deps -e .
+
+# Copy and configure environment secrets for ${VAR} interpolation
+copy .env.example .env
+```
+
+### CLI Commands
+
+```powershell
+# Show installed version
+python -m otcs_form_gen.cli --version
+
+# 1. Validate param JSON offline (schema, env vars, active field types, row rules)
+python -m otcs_form_gen.cli validate --param configs/param.sample.json
+
+# 2. List active and planned OTCS field types
+python -m otcs_form_gen.cli list-types
+
+# 3. Dry-run against OTCS (authenticates & checks parent folder without creating/editing)
+python -m otcs_form_gen.cli run --param configs/param.sample.json --dry-run
+
+# 4. Run full dynamic creation (with optional HTML snapshot logging)
+python -m otcs_form_gen.cli run --param configs/param.sample.json --debug-html
+```
+
+## Adding Future Field Types
+1. Look up the `AttrType` code in `src/otcs_form_gen/fields/registry_catalog.py`.
+2. Create a new module under `src/otcs_form_gen/fields/` defining a Pydantic options model and a `BaseFieldHandler` subclass decorated with `@FieldRegistry.register("<type_key>")`.
+3. Import the new handler in `src/otcs_form_gen/fields/__init__.py`.
+
+## Running Tests
+
+```powershell
+python -m unittest discover -s tests -v
+```

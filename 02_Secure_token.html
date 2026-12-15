@@ -1,0 +1,31 @@
+URL: http://{{ServerHost}}/otcs/cs.exe
+ServerHost: 192.168.1.89
+
+Request:
+const myHeaders = new Headers();
+myHeaders.append("otdsticket", "*OTDSSSO*AahBQlRsYlZ5cVRCQWpmWFptZERzOThGMGN6UlBGMWdBTVJKaktVYVNEd0x2cGlFUV9BUmdJLXJEOWY1ZDZvb0ozNW94aU41bnRSZXhRcXpTU0RIWXJGSmlVblF5UWZHcjhFV0h5MGcwdmJnQzNrM0k3cktINGVFMTllbWJmelN5Q0RfVHh4dXM4MHFjUXBab0NkR1A1Q0luRTVEX2lUaVVKZVFGUUlGUEtEWjlnZ255akRpWWFqNG5YT3huUl9rTWk0a09MWTRhZEtTTEFPdHhlQURJVG9JaGZUUGNyODhFRHhiUXRITlduNGVNYjdFMmhJcEE2RFR1bHlOaDMxUUE3WGZRRUZROEtHZVdFNGljUDlVWG9tN2dnbGhJeTNVZ1BUMGZMOUFQNmNpTUVfYUJQZHI3MTNZWkZmbTBDSzZIaVVoZDhjRGVXZi1kb21ydEpmaEhvTFUzdGpWNmlrN3dMaGZscWhkT2dMOXh6VEZyTVl1OUctMDMzZ3J5LWZNNFB2enpjN2FWVEpkQ2hBT2V3M1NYNk5vWDJ6SS1SUnNJRmxiLUJnN2RqAE4ASgAUdSPmSH8o0-RGwcjPs7dzZNJ0JMQAEOt6c9OsxTln7GK84YZDb4UAIE4MbsL7sUXSHrHJohNjfuQAYkriWVLy3PukU3p6gzkNAAA*");
+myHeaders.append("Cookie", "LLCookie=76c8020c824ba557915c1a2001c419c6b0197db76e669ee287e44f00d4531224de743b4d0183b726b3d39b0b858612f74082fe23c337932df6847fde4a304799; LLTZCookie=0; LastDestID=11391");
+
+const formdata = new FormData();
+formdata.append("func", "ll.GetRequestToken");
+
+const requestOptions = {
+  method: "POST",
+  headers: myHeaders,
+  body: formdata,
+  redirect: "follow"
+};
+
+fetch("http://192.168.1.89/otcs/cs.exe", requestOptions)
+  .then((response) => response.text())
+  .then((result) => console.log(result))
+  .catch((error) => console.error(error));
+
+
+
+  Response:
+  {
+    "errMsg": "",
+    "ok": true,
+    "token": "VB310IeWNRGdz0JUrIbMb17WNFo0N1+k/UssPGfRurRHrZ6+TeAC8zHv4yFieLYp1kKFldw33cI="
+}
