@@ -18,6 +18,17 @@ from pydantic import (
 
 _ENV_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-?([^}]*))?\}")
 
+_PLACEHOLDER_SECRETS = frozenset(
+    {
+        "change_me",
+        "changeme",
+        "your_password_here",
+        "your_username_here",
+        "<password>",
+        "<username>",
+    }
+)
+
 _TYPE_ALIASES: dict[str, str] = {
     "text": "text_field",
     "text_field": "text_field",
@@ -126,8 +137,14 @@ class ConnectionConfig(BaseModel):
     @field_validator("password")
     @classmethod
     def _validate_non_empty_password(cls, value: SecretStr) -> SecretStr:
-        if not value.get_secret_value():
+        secret = value.get_secret_value()
+        if not secret:
             raise ValueError("connection.password must not be empty.")
+        if secret.strip().lower() in _PLACEHOLDER_SECRETS:
+            raise ValueError(
+                f"connection.password is still set to placeholder '{secret}'. "
+                "Update OTCS_PASSWORD in .env or connection.password in your param JSON."
+            )
         return value
 
     @property

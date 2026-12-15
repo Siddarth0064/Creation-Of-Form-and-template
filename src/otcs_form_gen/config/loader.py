@@ -22,13 +22,22 @@ def load_param_file(
         raise FileNotFoundError(f"Param JSON file not found: {param_path}")
 
     if env_file is not None:
-        load_dotenv(dotenv_path=Path(env_file), override=False)
+        env_path = Path(env_file)
+        if not env_path.is_file():
+            raise FileNotFoundError(f"Specified .env file not found: {env_path}")
+        load_dotenv(dotenv_path=env_path, override=True)
     else:
-        # Check working directory .env and param directory .env without overriding shell env
-        load_dotenv(override=False)
-        sibling_env = param_path.parent / ".env"
-        if sibling_env.is_file():
-            load_dotenv(dotenv_path=sibling_env, override=False)
+        # Check cwd, param directory, and project parent directory without overriding shell env
+        seen_env_paths: set[Path] = set()
+        for candidate in (
+            Path.cwd() / ".env",
+            param_path.parent / ".env",
+            param_path.parent.parent / ".env",
+        ):
+            resolved = candidate.resolve()
+            if resolved not in seen_env_paths and resolved.is_file():
+                seen_env_paths.add(resolved)
+                load_dotenv(dotenv_path=resolved, override=False)
 
     raw_text = param_path.read_text(encoding="utf-8")
     raw_data = json.loads(raw_text)

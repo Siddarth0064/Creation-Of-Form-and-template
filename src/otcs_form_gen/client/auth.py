@@ -31,8 +31,17 @@ def authenticate_otds(
         raise AuthError(f"Failed connecting to OTDS endpoint {connection.otds_auth_url}: {exc}") from exc
 
     if response.status_code >= 400:
+        detail = response.text[:300]
+        if response.status_code == 401 or "INVALID_CREDENTIALS" in detail:
+            raise AuthError(
+                f"OTDS rejected credentials for user '{connection.username}' at "
+                f"{connection.otds_auth_url} (HTTP {response.status_code}: {detail}). "
+                "Verify OTCS_USERNAME/OTCS_PASSWORD in .env or connection settings, and "
+                "check in OTDS Admin whether this account was temporarily locked out after "
+                "repeated failed login attempts."
+            )
         raise AuthError(
-            f"OTDS authentication failed with HTTP {response.status_code}: {response.text[:300]}"
+            f"OTDS authentication failed with HTTP {response.status_code}: {detail}"
         )
 
     try:

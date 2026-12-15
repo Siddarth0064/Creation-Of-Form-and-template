@@ -8,6 +8,7 @@ import unittest
 
 from click.testing import CliRunner
 
+from otcs_form_gen import __version__
 from otcs_form_gen.cli import main
 from otcs_form_gen.parsers import parse_create_template_form
 
@@ -19,7 +20,8 @@ class TestCliAndCreateFormParser(unittest.TestCase):
         runner = CliRunner()
         result = runner.invoke(main, ["--version"])
         self.assertEqual(result.exit_code, 0, msg=result.output)
-        self.assertIn("0.1.0", result.output)
+        self.assertIn(__version__, result.output)
+        self.assertIn("0.1.1", result.output)
 
     def test_cli_validate_sample_param_succeeds(self) -> None:
         runner = CliRunner()

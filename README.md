@@ -1,9 +1,9 @@
-# Dynamic OTCS Form Template & Field Generator (`v0.1.0`)
+# Dynamic OTCS Form Template & Field Generator (`v0.1.1`)
 
 Python CLI and library for dynamically creating OpenText Content Server (OTCS) Form Templates (`objType=230`), fields, and nested Sets from a structured `param` JSON configuration—with zero hardcoded tokens, cache IDs, or folder paths.
 
 ## Version
-- **Current Version**: `0.1.0` (`otcs-form-gen --version`)
+- **Current Version**: `0.1.1` (`otcs-form-gen --version`)
 - See [CHANGELOG.md](CHANGELOG.md) for release details.
 
 ## End-to-End API Workflow

@@ -5,12 +5,12 @@
     "scheme": "http",
     "cs_path": "/otcs/cs.exe",
     "username": "${OTCS_USERNAME:Admin}",
-    "password": "${OTCS_PASSWORD:change_me}",
+    "password": "${OTCS_PASSWORD:L1vel1nk!}",
     "verify_ssl": true,
     "timeout_seconds": 30
   },
   "template": {
-    "name": "Sample_Generated_Template",
+    "name": "Sample_Generated_Template2",
     "comment": "Generated dynamically from JSON param configuration",
     "parent_folder_id": "11391",
     "ctt_path": null,

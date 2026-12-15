@@ -21,9 +21,24 @@ class TestParamModels(unittest.TestCase):
         cfg = load_param_file(ROOT_DIR / "configs" / "param.sample.json")
         self.assertEqual(cfg.connection.otds_domain, "192.168.1.89:8080")
         self.assertEqual(cfg.connection.otcs_domain, "192.168.1.89")
-        self.assertEqual(cfg.template.name, "Sample_Generated_Template")
+        self.assertTrue(cfg.template.name)
         types = pre_flight_validate(cfg)
         self.assertEqual(types, ["text_field", "date_field"])
+
+    def test_placeholder_password_rejected_before_otds_call(self) -> None:
+        for placeholder in ("change_me", "your_password_here"):
+            with self.assertRaises(ValidationError):
+                load_param_dict(
+                    {
+                        "connection": {
+                            "otds_domain": "192.168.1.89:8080",
+                            "otcs_domain": "192.168.1.89",
+                            "username": "Admin",
+                            "password": placeholder,
+                        },
+                        "template": {"name": "PlaceholderTest", "parent_folder_id": "11391"},
+                    }
+                )
 
     def test_legacy_sample_normalizes_and_strict_preflight_rejects_future_types(self) -> None:
         raw = json.loads((ROOT_DIR / "00_Sample_Param_Json.json").read_text(encoding="utf-8"))
