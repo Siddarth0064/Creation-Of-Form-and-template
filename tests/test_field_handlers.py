@@ -98,6 +98,41 @@ class TestFieldHandlers(unittest.TestCase):
         self.assertEqual(payload_first["AttrOrderSel"], "0")
         self.assertNotIn("AttrMultilingual", payload_first)
 
+    def test_text_multiline_textarea_payload_and_checkbox_omission(self) -> None:
+        form = _load_attr_form("07.1_creating_TextArea_Field.html")
+        handler = FieldRegistry.get("text_multiline")
+        self.assertEqual(handler.attr_type_code, 11)
+
+        cfg = FieldConfig(
+            type="textarea",
+            name="AddressNotes",
+            comment="Mailing address",
+            required=True,
+            show_in_search=True,
+            options={"rows": 5, "cols": 40, "multilingual": False},
+        )
+        payload = handler.build_attrcreate2_payload(cfg, form, next_url="/otcs/cs.exe")
+        self.assertEqual(payload["AttrType"], "11")
+        self.assertEqual(payload["AttrDisplayName"], "AddressNotes")
+        self.assertEqual(payload["AttrRows"], "5")
+        self.assertEqual(payload["AttrColumns"], "40")
+        self.assertEqual(payload["AttrRequired"], "on")
+        self.assertEqual(payload["AttrShowInSearch"], "on")
+        self.assertNotIn("AttrMultilingual", payload)
+        self.assertEqual(payload["CacheID"], "814971075")
+        self.assertEqual(payload["secureRequestToken"], form.secure_request_token)
+
+        # Verify multilingual=True sends 'on'
+        cfg_ml = FieldConfig(
+            type="text_multiline",
+            name="BioNotes",
+            options={"rows": 4, "columns": 50, "multilingual": True},
+        )
+        payload_ml = handler.build_attrcreate2_payload(cfg_ml, form, next_url="/otcs/cs.exe")
+        self.assertEqual(payload_ml["AttrMultilingual"], "on")
+        self.assertEqual(payload_ml["AttrRows"], "4")
+        self.assertEqual(payload_ml["AttrColumns"], "50")
+
     def test_unimplemented_future_type_raises_helpful_error(self) -> None:
         with self.assertRaises(UnsupportedFieldTypeError) as ctx:
             FieldRegistry.get("integer_field")

@@ -10,6 +10,7 @@ from otcs_form_gen.fields.date_field import DATE_FORMAT_ALIASES, DateFieldHandle
 from otcs_form_gen.fields.registry_catalog import OTCS_ATTR_TYPE_CATALOG, OtcsAttrTypeSpec
 from otcs_form_gen.fields.set_field import SetFieldHandler, SetFieldOptions
 from otcs_form_gen.fields.text_field import TextFieldHandler, TextFieldOptions
+from otcs_form_gen.fields.text_multiline import TextMultilineHandler, TextMultilineOptions
 
 __all__ = [
     "BaseFieldHandler",
@@ -23,6 +24,8 @@ __all__ = [
     "SetFieldOptions",
     "TextFieldHandler",
     "TextFieldOptions",
+    "TextMultilineHandler",
+    "TextMultilineOptions",
     "apply_checkbox",
     "resolve_select_value",
 ]

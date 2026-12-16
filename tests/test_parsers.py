@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 import unittest
 
+from otcs_form_gen.client.exceptions import FormParseError
 from otcs_form_gen.parsers import (
     find_template_row,
     parse_browse_page,
@@ -191,6 +192,51 @@ class TestParsersOnCaptures(unittest.TestCase):
         self.assertFalse(start.is_set)
         self.assertEqual(start.type_label, "Date: Field")
         self.assertFalse(start.details["time_field"])
+
+    def test_parse_07_1_create_textarea_and_07_2_error_summary(self) -> None:
+        html_71 = _read_html_response("07.1_creating_TextArea_Field.html")
+        form = parse_create_attr_form(html_71)
+        self.assertEqual(form.cache_id, "814971075")
+        self.assertEqual(form.hidden_inputs["AttrType"], "11")
+        self.assertEqual(form.text_inputs["AttrRows"], "3")
+        self.assertEqual(form.text_inputs["AttrColumns"], "32")
+        self.assertEqual(form.checkboxes["AttrMultilingual"].checked_value, "on")
+        self.assertEqual(
+            [o.text for o in form.selects["AttrOrderSel"].options],
+            ["<None>", "EmployeeName", "JoiningDate", "WorkHistory", "EmployeeName1"],
+        )
+
+        html_72 = _read_html_response("07.2_Adding_Textarea_field.html")
+        with self.assertRaises(FormParseError) as ctx:
+            parse_painter_form(html_72)
+        self.assertIn("Error processing request", str(ctx.exception))
+
+    def test_parse_painter_form_extracts_textarea_widget_details(self) -> None:
+        html = """
+        <html><body><form name="PainterForm" method="POST" action="/otcs/cs.exe">
+          <input type="hidden" name="func" value="ll">
+          <input type="hidden" name="objId" value="12196">
+          <input type="hidden" name="CacheID" value="0">
+          <input type="hidden" name="secureRequestToken" value="TOK_TA">
+          <table class="attrTable">
+            <tr>
+              <td class="attrLabel">Text: MultiLine</td>
+              <td class="attrLabel">1 (locked)</td>
+              <td>
+                <a id="label_1_1_7" href="#" onClick="editAttrSubmit('7')">Notes</a>
+                <textarea name="_1_1_7_1" rows="5" cols="40"></textarea>
+              </td>
+            </tr>
+          </table>
+        </form></body></html>
+        """
+        painter = parse_painter_form(html)
+        notes = painter.get_attribute("Notes", parent_id="1")
+        self.assertIsNotNone(notes)
+        assert notes is not None
+        self.assertEqual(notes.type_label, "Text: MultiLine")
+        self.assertEqual(notes.details["rows"], 5)
+        self.assertEqual(notes.details["columns"], 40)
 
 
 if __name__ == "__main__":

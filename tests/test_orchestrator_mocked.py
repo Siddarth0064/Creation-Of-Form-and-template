@@ -214,31 +214,40 @@ class MockOtcsServer:
         # Use real HTML capture base for Date (301) and Text (-1), patching hidden values
         if attr_type == "301":
             html = _extract_response_html("05.1_creating_Date_field.html")
+        elif attr_type == "11":
+            html = _extract_response_html("07.1_creating_TextArea_Field.html")
         elif attr_type == "-1":
             html = _extract_response_html("06.1_creating_text_field.html")
         else:
             html = _extract_response_html("06.1_creating_text_field.html")
 
         # Replace hidden dynamic tokens/CacheID/AttrType/AttrParentId cleanly
-        html = html.replace(
-            'NAME="CacheID" VALUE="753810334"', f'NAME="CacheID" VALUE="{cache_id}"'
-        ).replace(
-            'NAME="CacheID" VALUE="1402168905"', f'NAME="CacheID" VALUE="{cache_id}"'
+        html = (
+            html.replace('NAME="CacheID" VALUE="753810334"', f'NAME="CacheID" VALUE="{cache_id}"')
+            .replace('NAME="CacheID" VALUE="1402168905"', f'NAME="CacheID" VALUE="{cache_id}"')
+            .replace('NAME="CacheID" VALUE="814971075"', f'NAME="CacheID" VALUE="{cache_id}"')
         )
         html = html.replace(
             'NAME="AttrParentId" VALUE="1"', f'NAME="AttrParentId" VALUE="{parent_id}"'
         )
-        html = html.replace(
-            f'NAME="AttrType" VALUE="301"', f'NAME="AttrType" VALUE="{attr_type}"'
-        ).replace(
-            f'NAME="AttrType" VALUE="-1"', f'NAME="AttrType" VALUE="{attr_type}"'
+        html = (
+            html.replace('NAME="AttrType" VALUE="301"', f'NAME="AttrType" VALUE="{attr_type}"')
+            .replace('NAME="AttrType" VALUE="11"', f'NAME="AttrType" VALUE="{attr_type}"')
+            .replace('NAME="AttrType" VALUE="-1"', f'NAME="AttrType" VALUE="{attr_type}"')
         )
-        html = html.replace(
-            'value="FVGuyXxiQ6c85f91+KC+DCia5Fpf8xzf50dKoVpc2xka8Q9LM1G5hR9PquMA6UZ1C3hcBy0qb6s="',
-            f'value="{token}"',
-        ).replace(
-            'value="RzFR6JxWTzWqqh52DwNeZvDNkK8242jp+LVF56OsiP/TA01uRe1lzvvoFeY/jStzbnoVJSAMdA0="',
-            f'value="{token}"',
+        html = (
+            html.replace(
+                'value="FVGuyXxiQ6c85f91+KC+DCia5Fpf8xzf50dKoVpc2xka8Q9LM1G5hR9PquMA6UZ1C3hcBy0qb6s="',
+                f'value="{token}"',
+            )
+            .replace(
+                'value="RzFR6JxWTzWqqh52DwNeZvDNkK8242jp+LVF56OsiP/TA01uRe1lzvvoFeY/jStzbnoVJSAMdA0="',
+                f'value="{token}"',
+            )
+            .replace(
+                'value="UcRmpokgj7Dm7eL5rmpeC/GHbl0KtRMI1UbC68QCy/fKxXvb9+T1vUSP4nPKEvIfMkO9BGyZq/U="',
+                f'value="{token}"',
+            )
         )
         return html
 
@@ -452,15 +461,33 @@ class TestOrchestratorMocked(unittest.TestCase):
         ]
         raw = self._base_param()
         raw["fields"].append({"type": "text_field", "name": "Department"})
+        raw["fields"].append(
+            {
+                "type": "textarea",
+                "name": "Notes",
+                "options": {"rows": 5, "columns": 40, "multilingual": False},
+            }
+        )
         raw["sets"][0]["fields"].append({"type": "text_field", "name": "RoleTitle"})
+        raw["sets"][0]["fields"].append(
+            {"type": "text_multiline", "name": "Responsibilities", "rows": 4, "cols": 50}
+        )
         cfg = load_param_dict(raw)
 
         res = TemplateOrchestrator(transport=httpx.MockTransport(server.handler)).run(cfg)
         self.assertEqual(res.status, "reused")
         self.assertTrue(res.verified)
-        created = [(a.name, a.parent_id) for a in res.attributes if a.status == "created"]
+        created = [(a.name, a.parent_id, a.attr_type_code) for a in res.attributes if a.status == "created"]
         skipped = [(a.name, a.parent_id) for a in res.attributes if a.status == "skipped_existing"]
-        self.assertEqual(created, [("Department", "1"), ("RoleTitle", "4")])
+        self.assertEqual(
+            created,
+            [
+                ("Department", "1", -1),
+                ("Notes", "1", 11),
+                ("RoleTitle", "4", -1),
+                ("Responsibilities", "4", 11),
+            ],
+        )
         self.assertEqual(
             skipped,
             [
@@ -471,6 +498,18 @@ class TestOrchestratorMocked(unittest.TestCase):
                 ("StartDate", "4"),
             ],
         )
+
+        # Verify TextArea payloads sent AttrRows/AttrColumns and omitted AttrMultilingual when False
+        add_calls = [c["fields"] for c in server.calls if c["step"] == "POST:attrcreate2"]
+        notes_add = next(f for f in add_calls if f["AttrDisplayName"] == "Notes")
+        self.assertEqual(notes_add["AttrType"], "11")
+        self.assertEqual(notes_add["AttrRows"], "5")
+        self.assertEqual(notes_add["AttrColumns"], "40")
+        self.assertNotIn("AttrMultilingual", notes_add)
+        resp_add = next(f for f in add_calls if f["AttrDisplayName"] == "Responsibilities")
+        self.assertEqual(resp_add["AttrParentId"], "4")
+        self.assertEqual(resp_add["AttrRows"], "4")
+        self.assertEqual(resp_add["AttrColumns"], "50")
 
     def test_dry_run_on_existing_template_returns_diff_without_mutations(self) -> None:
         server = MockOtcsServer(pre_existing_template=True)

@@ -32,6 +32,11 @@ _PLACEHOLDER_SECRETS = frozenset(
 _TYPE_ALIASES: dict[str, str] = {
     "text": "text_field",
     "text_field": "text_field",
+    "textarea": "text_multiline",
+    "text_area": "text_multiline",
+    "text_multiline": "text_multiline",
+    "multiline": "text_multiline",
+    "multiline_text": "text_multiline",
     "date": "date_field",
     "date_field": "date_field",
     "set": "set",

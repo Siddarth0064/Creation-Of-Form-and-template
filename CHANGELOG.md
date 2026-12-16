@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.0] - 2026-12-16
+### Added
+- **TextArea (`Text: MultiLine`, `AttrType=11`) Support**: Implemented `TextMultilineHandler` and `TextMultilineOptions` (`rows`, `columns`/`cols`, `multilingual`) in `src/otcs_form_gen/fields/text_multiline.py`, registered under `@FieldRegistry.register("text_multiline")`.
+- **Aliases & Normalization**: Added type aliases `textarea`, `text_area`, `text_multiline`, `multiline`, and `multiline_text` in `src/otcs_form_gen/config/models.py` with support for flat or nested `options`.
+- **`PainterForm` `<textarea>` Inspection**: Updated `_extract_widget_details()` in `painter_parser.py` to detect `<textarea>` widgets and extract `type_label="Text: MultiLine"`, `rows`, and `columns`.
+- **OTCS Error Banner Extraction**: Enhanced `extract_error_summary()` in `parsers/common.py` to extract `cs-form-message-error` / `id='errMsg'` alerts.
+- **Sample Config & Captures**: Added `AddressNotes` (root) and `Responsibilities` (inside `WorkHistory` Set) `text_multiline` fields to `configs/param.sample.json`, added `07.1`–`07.3` captures, and added unit + mocked end-to-end TextArea tests.
+
 ## [0.2.0] - 2026-12-16
 ### Added
 - **Live Template View & Selective Sync (`03.2_View_Templates`)**: Added `_view_template()` and `_compare_param_with_existing()` in `TemplateOrchestrator` to inspect existing templates via `objAction=editformtemplate`, compare root fields, Sets, and Set child fields against the `param` JSON, skip creation (`status="up_to_date"`) when no new items exist, and create only missing root or nested Set fields.

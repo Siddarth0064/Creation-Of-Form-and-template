@@ -1,0 +1,265 @@
+URL: http://{{ServerHost}}/otcs/cs.exe
+
+
+Request:
+const myHeaders = new Headers();
+myHeaders.append("otdsTicket", "*OTDSSSO*AaxBQlFydzRFRktMV1hLNjVVcHRvY01mN3hXNEJyUlFBTWV3bXlLM3pJLTJfZGd5c0FBUm5UTW9Zd1lDZmRrbjJEYVozbU1CM0FqTGQ5Q2RuOGpHWHFqenBsRnhoeDVDY25hcjJnMnp3RzZmSVRVZEJ3UkMwUlpCX2gzS1JoeHBwQ2g2THZQaTRldkNjSW14MW1IazEzVHpTX0RuZjZGVUIzNG1GcXZ2N0xRbkxCYURKTkZ6a3FSQy1jSGlIdmt5a3pDdzJTY1hyb05Ec1pSMndyWktSel9kZHZLeE9jVEgxdnRTZVBNU09uVWJwU2l6VTgyR2xWWlM4Zl9FYTZ2RWkwdUtOaUpJYVVwLTBPbUN3V2hybEppbHhkYS1wN0lkU0toV1VQRUpYVHpjZHNyMVdyU3B5U2QzQVhJQ2JOWVRCdWJvUmNISjZrb3VmNGFUYUx2VWozSF9oQjhFYmtBRzZTUFZ3VEpqZTNsTHM3MVBSY2FvRmJWcjVTTmVXMjByTzU4YXQxVGhDZEI3UEY3LWs3VU9sY3ZsakRxdkVzcFN6YnNrbV9QVGw1SWcqKgBOAEoAFFpSMBWv9Wtviw9IVLmExS6UHaE3ABDoBN9q8NaWNCc4epUODGOQACAyGo5HYwRXnJvOYPRuhJ95Lzitw9sr5hLc2JDj_I8FUAAA");
+myHeaders.append("Cookie", "LLCookie=02c5ea390b8381670db2023c8f7bcc3c7c2491041881b4c264feed1a81b63d076d8c676da6a78b51d3276cdefd332aa73e0e9d50c405051d1d51b3e952539f01; LLTZCookie=0");
+
+const formdata = new FormData();
+formdata.append("func", "ll");
+formdata.append("objId", "12196");
+formdata.append("objAction", "attrcreate2");
+formdata.append("AttrType", "11");
+formdata.append("AttrParentId", "1");
+formdata.append("CacheID", "1475589324");
+formdata.append("ReloadMode", "");
+formdata.append("nextURL", "/otcs/cs.exe?func=ll&objid=11391&objAction=browse&sort=name");
+formdata.append("secureRequestToken", "12F3sgVWUKtoWAyeufH7g9KnWILKIeAz2NMFq3IQANZimFBcMBFY5mY2BdXg4SkhfgDdfXAXgss=");
+formdata.append("AttrDisplayName", "NewTextMultiLine");
+formdata.append("AttrComment", "Created via Postman collection for Text: MultiLine (parent: 1)");
+formdata.append("AttrFixedRows", "1");
+formdata.append("AttrMaxRows", "1");
+formdata.append("AttrNumRows", "1");
+formdata.append("AttrOrderSel", "0");
+formdata.append("AttrShowInSearch", "on");
+formdata.append("AttrRequired", "on");
+formdata.append("AttrMultilingual", "on");
+formdata.append("AttrRows", "5");
+formdata.append("AttrColumns", "40");
+
+const requestOptions = {
+  method: "POST",
+  headers: myHeaders,
+  body: formdata,
+  redirect: "follow"
+};
+
+fetch("http://192.168.1.89/otcs/cs.exe", requestOptions)
+  .then((response) => response.text())
+  .then((result) => console.log(result))
+  .catch((error) => console.error(error));
+
+
+Response:
+<!DOCTYPE html>
+<HTML LANG="en-US">
+
+
+<HEAD>
+
+
+
+    <META http-equiv="content-type" content="text/html; charset=UTF-8">
+    <script>
+        var csThemeSupportPath = "/img/style/images/";
+    </script>
+    <LINK REL="stylesheet" TYPE="text/css" HREF="/img/style/screen.css?v=6269.6270" id="primaryCSS">
+    <LINK REL="stylesheet" TYPE="text/css" HREF="/img/style/csform.css?v=6269.6270">
+    <link rel="shortcut icon" href="/img/favicon.ico" type="image/x-icon">
+    <STYLE id="userStyles">
+        .browseRow1 {
+            background-color: #FFFFFF;
+        }
+
+        .browseRow2 {
+            background-color: #FFFFFF;
+        }
+    </STYLE>
+
+    <TITLE>Error</TITLE>
+
+</HEAD>
+
+<BODY CLASS="pageBody">
+
+    <A id="top"></A>
+
+    <LINK REL="stylesheet" TYPE="text/css" HREF="/img/style/jquery-ui.min.css?v=6269.6270">
+    <script src="/img/core/jquery.min.js?v=6269.6270"></script>
+    <script src="/img/core/jquery-ui.min.js?v=6269.6270"></script>
+    <script src="/img/core/ajax_dhtml_util.js?v=6269.6270"></script>
+    <script src="/img/core/globalmenu.js?v=6269.6270"></script>
+    <script src="/img/menu_en_US.js?v=6269.6270"></script>
+    <script src="/img/menu.js?v=6269.6270"></script>
+
+
+    <script src="/img/core/jquery.validate.min.js?v=6269.6270"></script>
+    <script src="/img/core/jquery.validate_en_US.js?v=6269.6270"></script>
+    <link rel="stylesheet" href="/img/messagecenter/otcs_notificationcenter.css?v=6269.6270" type="text/css"
+        media="screen" />
+
+
+    <script src="/img/messagecenter/messagecenter_en_US.js?v=6269.6270"></script>
+    <script src="/img/messagecenter\otcs-notificationcenter.js?v=6269.6270"></script>
+
+
+    <script src="/img/core/csform.js?v=6269.6270"></script>
+    <script src="/img/core/csform_en_US.js?v=6269.6270"></script>
+
+
+    <script src="/img/webnode/multipartupload_en_US.js?v=6269.6270"></script>
+    <script src="/img/webnode/multipartupload.js?v=6269.6270"></script>
+    <script>
+        multipartSetup(false, 2050, 4100, 1);
+    </script>
+
+
+    <SCRIPT>
+        function checkTabKey( event )
+{
+if( event !=undefined ){
+
+if ( event.keyCode == 9 )
+return true;
+else
+return false;
+}
+else if( window.event != undefined ){
+
+if ( window.event.keyCode == 9 )
+return true;
+else
+return false;
+}
+else{
+
+return false;
+}
+}
+
+function goToURL( url )
+{
+if ( ( parent == self ) || ( parent.ButtonBarFrame != null ) )
+{
+location.href = url;
+}
+else
+{
+parent.location.href = url;
+}
+}
+    </SCRIPT>
+
+    <A id="start"></A>
+
+
+    <SCRIPT>
+        contentTable = true;
+document.write( '<TABLE CLASS="pageBody tightTable" STYLE="height: 100%">' );
+document.write( '<TR>' );
+document.write( '<TD CLASS="cs-valign-top">' );
+    </SCRIPT>
+
+    <HEADER role="banner">
+
+        <FORM NAME="headerForm">
+            <TABLE CLASS="tightTable">
+                <TR>
+                    <TD CLASS="header cs-valign-top">
+                        <div id="header" class="csx" role="navigation" aria-labelledby="logo">
+                            <div id="header-inner">
+                                <h1 id="logo">
+
+                                    <a href="/otcs/cs.exe?func=Enterprise.Home" title="Go to Enterprise Workspace">Open
+                                        Text Content Server</a>
+
+                                </h1>
+                            </div>
+                        </div>
+                        <SCRIPT>
+                            baseURL = "/otcs/cs.exe"
+                        </SCRIPT>
+
+                        <DIV ID="functionMenuParent">
+                            <IFRAME ID="bridgeFrame" SRC="/img/spacer.gif" TITLE="hidden frame">
+                            </IFRAME>
+                        </DIV>
+                        <TABLE CLASS="tightTable">
+                        </TABLE>
+                    </TD>
+                </TR>
+
+
+                <TR>
+                    <TD CLASS="pagebody cs-valign-top"><IMG HEIGHT="15" ALT="" SRC="/img/spacer.gif" WIDTH="1" BORDER="0">
+                    </TD>
+                </TR>
+            </TABLE>
+        </FORM>
+    </HEADER>
+    <SCRIPT>
+        function resetPopup()
+{
+}
+
+document.write( '<TABLE CLASS="pageBody tightTable" STYLE="padding:15px; margin-left:auto; margin-right:auto;">');
+document.write( '<TR>' );
+document.write( '<TD CLASS="cs-valign-top">');
+    </SCRIPT>
+
+    <main tabindex="0">
+
+        <!--
+-->
+
+        <div class="cs-form-container cs-form-message-container">
+            <div>
+                <div class="cs-form-line-text cs-form-message cs-form-message-error" title="Error" id="errMsg">
+                    <p>
+                        Error: Error processing request.
+                    </p>
+                    <p>
+                        Your request contained invalid content. Please contact your System Administrator.
+                    </p>
+                    <p>
+                        Request ID: 02378560-2d06-47e6-9be6-c71c1644b88f
+                    </p>
+                </div>
+            </div>
+        </div>
+
+
+    </MAIN>
+
+    <SCRIPT>
+        if ( window.contentTable )
+{
+if ( contentTable )
+{
+document.write( '<\/TD><\/TR><\/TABLE><\/TD><\/TR><TR><TD class="cs-valign-bottom">' )
+}
+}
+    </SCRIPT>
+
+
+    <footer role="contentinfo">
+
+        <script src="/img/core/wet-boew.js"></script>
+        <script src="/img/core/deps/jquery.magnific-popup.js"></script>
+        <span class="cs-sessto" data-cs-sessto='{"sessionalive": 1800000, "inactivity": 1620000, "reactionTime": 180000, "logouturl": "/otcs/cs.exe?func=ll.DoLogout&amp;secureRequestToken=NbBnVHkG%2BuxlXciSn6Kd%2BypG1xP70V317eSrqY18trrkVuarZISksgU9Gw%2BjCTErYn9BBex3PxU%3D", "refreshOnClick": false}'></span>
+
+        <div id="footer" tabindex="0">
+            <span>Admin</span>
+
+            <span>Tuesday, 12/15/2026 10:04 PM  Pacific Daylight Time</span>
+
+            <span><a class="cs-form-simplelink footerlink" id="accessibilitylink" href="/otcs/cs.exe?func=personal.settings&tab=2" title="Configure accessibility options">Accessibility</a></span>
+
+            <div class="copyright">
+                OpenText Content Management version 25.4. Copyright &copy; 1995 - 2025 Open Text. All Rights Reserved.
+            </div>
+        </div>
+    </footer>
+    <SCRIPT>
+        if ( window.contentTable )
+{
+if ( contentTable )
+{
+document.write( '<\/TD><\/TR><\/TABLE>' )
+}
+}
+    </SCRIPT>
+</BODY>
+
+</HTML>

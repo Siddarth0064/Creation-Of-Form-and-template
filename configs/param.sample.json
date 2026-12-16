@@ -64,6 +64,22 @@
         "format": "%Y/%m/%d",
         "time_field": false
       }
+    },
+    {
+      "type": "text_multiline",
+      "name": "AddressNotes",
+      "comment": "Multi-line address details",
+      "required": false,
+      "show_in_search": true,
+      "fixed_rows": true,
+      "max_rows": 1,
+      "num_rows": 1,
+      "order_after": "JoiningDate",
+      "options": {
+        "rows": 5,
+        "columns": 40,
+        "multilingual": false
+      }
     }
   ],
   "sets": [
@@ -106,6 +122,22 @@
           "options": {
             "format": "%Y/%m/%d",
             "time_field": false
+          }
+        },
+        {
+          "type": "text_multiline",
+          "name": "Responsibilities",
+          "comment": "Role responsibilities summary",
+          "required": false,
+          "show_in_search": true,
+          "fixed_rows": false,
+          "max_rows": 5,
+          "num_rows": 1,
+          "order_after": "StartDate",
+          "options": {
+            "rows": 4,
+            "columns": 40,
+            "multilingual": false
           }
         }
       ]

@@ -21,7 +21,7 @@ class TestCliAndCreateFormParser(unittest.TestCase):
         result = runner.invoke(main, ["--version"])
         self.assertEqual(result.exit_code, 0, msg=result.output)
         self.assertIn(__version__, result.output)
-        self.assertIn("0.2.0", result.output)
+        self.assertIn("0.3.0", result.output)
 
     def test_cli_validate_sample_param_succeeds(self) -> None:
         runner = CliRunner()
@@ -32,7 +32,7 @@ class TestCliAndCreateFormParser(unittest.TestCase):
         self.assertEqual(result.exit_code, 0, msg=result.output)
         data = json.loads(result.output)
         self.assertTrue(data["valid"])
-        self.assertEqual(data["types_used"], ["text_field", "date_field", "set"])
+        self.assertEqual(data["types_used"], ["text_field", "date_field", "text_multiline", "set"])
 
     def test_cli_validate_legacy_sample_rejects_future_types(self) -> None:
         runner = CliRunner()
@@ -50,6 +50,7 @@ class TestCliAndCreateFormParser(unittest.TestCase):
         rows = json.loads(result.output)
         by_key = {row["type_key"]: row for row in rows}
         self.assertEqual(by_key["text_field"]["status"], "ACTIVE")
+        self.assertEqual(by_key["text_multiline"]["status"], "ACTIVE")
         self.assertEqual(by_key["date_field"]["status"], "ACTIVE")
         self.assertEqual(by_key["set"]["status"], "ACTIVE")
         self.assertEqual(by_key["integer_field"]["status"], "PLANNED")

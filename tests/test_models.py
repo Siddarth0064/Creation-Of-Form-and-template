@@ -23,7 +23,7 @@ class TestParamModels(unittest.TestCase):
         self.assertEqual(cfg.connection.otcs_domain, "192.168.1.89")
         self.assertTrue(cfg.template.name)
         types = pre_flight_validate(cfg)
-        self.assertEqual(types, ["text_field", "date_field", "set"])
+        self.assertEqual(types, ["text_field", "date_field", "text_multiline", "set"])
 
     def test_placeholder_password_rejected_before_otds_call(self) -> None:
         for placeholder in ("change_me", "your_password_here"):
@@ -77,6 +77,28 @@ class TestParamModels(unittest.TestCase):
             self.assertEqual(cfg.connection.password.get_secret_value(), "fallbackPass")
             # Shorthand 'text' normalized to 'text_field'
             self.assertEqual(cfg.fields[0].type, "text_field")
+
+            # Verify TextArea aliases and flat rows/cols normalization
+            cfg_ta = load_param_dict(
+                {
+                    "connection": {
+                        "otds_domain": "192.168.1.89:8080",
+                        "otcs_domain": "192.168.1.89",
+                        "username": "Admin",
+                        "password": "secret",
+                    },
+                    "template": {"name": "AliasTest", "parent_folder_id": "11391"},
+                    "fields": [
+                        {"type": "TextArea", "name": "Summary", "rows": 5, "cols": 45},
+                        {"type": "text_area", "name": "Details"},
+                    ],
+                }
+            )
+            self.assertEqual(cfg_ta.fields[0].type, "text_multiline")
+            self.assertEqual(cfg_ta.fields[1].type, "text_multiline")
+            self.assertEqual(cfg_ta.fields[0].options["rows"], 5)
+            self.assertEqual(cfg_ta.fields[0].options["cols"], 45)
+            self.assertEqual(pre_flight_validate(cfg_ta), ["text_multiline"])
         finally:
             if old_user is None:
                 os.environ.pop("TEST_OTCS_USER_XYZ", None)

@@ -80,8 +80,8 @@ def extract_error_summary(doc: HtmlElement) -> str:
 
     snippets: list[str] = []
     for xpath_expr in (
-        "//*[contains(@class, 'errorMessage') or contains(@class, 'errorMsg') or contains(@class, 'errMsg')]",
-        "//*[contains(@id, 'error') and not(contains(@id, 'nameErrorMsg'))]",
+        "//*[contains(@class, 'errorMessage') or contains(@class, 'errorMsg') or contains(@class, 'errMsg') or contains(@class, 'cs-form-message-error')]",
+        "//*[@id='errMsg' or (contains(@id, 'error') and not(contains(@id, 'nameErrorMsg')))]",
     ):
         for el in doc.xpath(xpath_expr):
             text = " ".join(el.text_content().split())
