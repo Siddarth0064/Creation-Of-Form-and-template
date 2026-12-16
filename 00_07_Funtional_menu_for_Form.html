@@ -1,0 +1,211 @@
+URL: http://{{ServerHost}}/otcs/cs.exe?func=ll&objid={{objId}}&objAction=functionsmenu2&targetDiv={{objId}}&nexturl=%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D{{parentFolderId}}%26objAction%3Dbrowse%26viewType%3D1
+
+Request:
+const myHeaders = new Headers();
+myHeaders.append("Cookie", "LLCookie=a7b954328b3e7c0e5975ba080e62b5fec3034c8a48cf22fe4d6ce9a115b3d145915ceac9e514ad05f42891860761e4469aa3bd6ca319cc3833f2ef4b54de2697; LLTZCookie=0; LastDestID=12415");
+
+const requestOptions = {
+  method: "GET",
+  headers: myHeaders,
+  redirect: "follow"
+};
+
+fetch("http://192.168.1.89/otcs/cs.exe?func=ll&objid=12415&objAction=functionsmenu2&targetDiv=12415&nexturl=%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D11391%26objAction%3Dbrowse%26viewType%3D1", requestOptions)
+  .then((response) => response.text())
+  .then((result) => console.log(result))
+  .catch((error) => console.error(error));
+
+Script:
+
+// Read the HTML response
+const html = pm.response.text();
+
+// Find the Make Form URL containing AFT_ID
+const match = html.match(
+    /popup_callback\(\s*'([^']*AFT_ID[^']*)'/i
+);
+
+if (!match) {
+    throw new Error("Make Form URL not found in response");
+}
+
+// Decode the URL
+const decodedUrl = decodeURIComponent(match[1]);
+
+// Extract query parameters
+const url = new URL(decodedUrl, "https://opentext.local");
+const params = url.searchParams;
+
+// Read required values
+const aftId = params.get("AFT_ID");
+const aftPath = params.get("AFT_PATH");
+const parentId = params.get("parentid");
+
+// Store as environment variables
+pm.environment.set("AFT_ID", aftId);
+pm.environment.set("AFT_PATH", aftPath);
+pm.environment.set("parentid", parentId);
+
+// Log extracted values
+console.log("AFT_ID:", aftId);
+console.log("AFT_PATH:", aftPath);
+console.log("parentid:", parentId);
+
+// Validate
+pm.test("Required parameters extracted successfully", function () {
+    pm.expect(aftId).to.not.be.null;
+    pm.expect(aftPath).to.not.be.null;
+    pm.expect(parentId).to.not.be.null;
+});
+
+
+Response:
+<!DOCTYPE html>
+<HTML LANG="en-US">
+
+<META HTTP-EQUIV="Expires" CONTENT="-1">
+
+<BODY>
+    <SPAN ID="functionMenus12415">
+
+
+
+<SPAN ID="functionMenu12415" CLASS="functionMenu" tFuncMenu="0">
+
+<DIV ID="funcMenu124150" CLASS="menuItem" ONMOUSEOVER="hiLight( 'funcMenu124150' );doSubMenu( 'funcMenu124150', 'functionMenu12415' );" ONMOUSEOUT="loLight( 'funcMenu124150' );" onclick="popup_callback( '%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D12415%26objAction%3Deditformtemplate%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1', '' );return false;">
+<A ID="menuItem_Edit_12415" HREF="#" ONCLICK="return false;" ONFOCUS="doSubMenu( 'funcMenu124150', 'functionMenu12415' );">Edit</A>
+</DIV>
+
+<DIV ID="funcMenu124151" CLASS="menuItem" ONMOUSEOVER="hiLight( 'funcMenu124151' );doSubMenu( 'funcMenu124151', 'functionMenu12415' );" ONMOUSEOUT="loLight( 'funcMenu124151' );" onclick="popup_callback( '%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D12415%26objAction%3Drename%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1', '' );return false;">
+<A ID="menuItem_Rename_12415" HREF="#" ONCLICK="return false;" ONFOCUS="doSubMenu( 'funcMenu124151', 'functionMenu12415' );">Rename</A>
+</DIV>
+
+<DIV CLASS="menuDivider"><IMG SRC="/img/spacer.gif" ALT="" WIDTH="1" HEIGHT="1"></DIV>
+<DIV ID="funcMenu124153" CLASS="menuItem" ONMOUSEOVER="hiLight( 'funcMenu124153' );doSubMenu( 'funcMenu124153', 'functionMenu12415' );" ONMOUSEOUT="loLight( 'funcMenu124153' );" onclick="popup_callback_post( '/otcs/cs.exe?func=ll&amp;objid=12415&amp;objaction=MakeFavorite&amp;nexturl=%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D11391%26objAction%3Dbrowse%26viewType%3D1&amp;secureRequestToken=HW5LGo0CSV0Rqc9Jb9Irl6qMvExUUqOQpafFMUNMPHnVqyKXWIDyVm%2BSQMN4dQm6E%2B37AulUR0c%3D' );return false;">
+<A ID="menuItem_Add to Favorites_12415" HREF="#" ONCLICK="return false;" ONFOCUS="doSubMenu( 'funcMenu124153', 'functionMenu12415' );">Add to Favorites</A>
+</DIV>
+
+<DIV ID="funcMenu124154" CLASS="menuItem" ONMOUSEOVER="hiLight( 'funcMenu124154' );doSubMenu( 'funcMenu124154', 'functionMenu12415' );" ONMOUSEOUT="loLight( 'funcMenu124154' );" onclick="popup_callback( '%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D12415%26objAction%3Dcopy%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1', '' );return false;">
+<A ID="menuItem_Copy_12415" HREF="#" ONCLICK="return false;" ONFOCUS="doSubMenu( 'funcMenu124154', 'functionMenu12415' );">Copy</A>
+</DIV>
+
+<DIV ID="funcMenu124155" CLASS="menuItem" ONMOUSEOVER="hiLight( 'funcMenu124155' );doSubMenu( 'funcMenu124155', 'functionMenu12415' );" ONMOUSEOUT="loLight( 'funcMenu124155' );" onclick="popup_callback( '%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objid%3D12415%26objAction%3Dexportwebform', '' );return false;">
+<A ID="menuItem_Export As HTML_12415" HREF="#" ONCLICK="return false;" ONFOCUS="doSubMenu( 'funcMenu124155', 'functionMenu12415' );">Export As HTML</A>
+</DIV>
+
+<DIV ID="funcMenu124156" CLASS="menuItem" ONMOUSEOVER="hiLight( 'funcMenu124156' );doSubMenu( 'funcMenu124156', 'functionMenu12415' );" ONMOUSEOUT="loLight( 'funcMenu124156' );" onclick="popup_callback( '%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objType%3D223%26ObjAction%3Dcreate%26AFT_ID%3D12415%26AFT_PATH%3DEnterprise%253AForm%2520And%2520Template%2520Creation%2520PlayZone%253ASample_Generated_Template8%26parentid%3D11391%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1', '' );return false;">
+<A ID="menuItem_Make Form_12415" HREF="#" ONCLICK="return false;" ONFOCUS="doSubMenu( 'funcMenu124156', 'functionMenu12415' );">Make Form</A>
+</DIV>
+
+<DIV ID="funcMenu124157" CLASS="menuItem" ONMOUSEOVER="hiLight( 'funcMenu124157' );doSubMenu( 'funcMenu124157', 'functionMenu12415' );" ONMOUSEOUT="loLight( 'funcMenu124157' );" onclick="popup_callback( '%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objType%3D1%26objAction%3DCreate%26sourceID%3D12415%26parentID%3D11391%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1', '' );return false;">
+<A ID="menuItem_Make Shortcut_12415" HREF="#" ONCLICK="return false;" ONFOCUS="doSubMenu( 'funcMenu124157', 'functionMenu12415' );">Make Shortcut</A>
+</DIV>
+
+<DIV ID="funcMenu124158" CLASS="menuItem" ONMOUSEOVER="hiLight( 'funcMenu124158' );doSubMenu( 'funcMenu124158', 'functionMenu12415' );" ONMOUSEOUT="loLight( 'funcMenu124158' );" onclick="popup_callback( '%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D12415%26objAction%3Dmove%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1', '' );return false;">
+<A ID="menuItem_Move_12415" HREF="#" ONCLICK="return false;" ONFOCUS="doSubMenu( 'funcMenu124158', 'functionMenu12415' );">Move</A>
+</DIV>
+
+<DIV CLASS="menuDivider"><IMG SRC="/img/spacer.gif" ALT="" WIDTH="1" HEIGHT="1"></DIV>
+<DIV ID="funcMenu1241510" CLASS="menuItem" ONMOUSEOVER="hiLight( 'funcMenu1241510' );doSubMenu( 'funcMenu1241510', 'functionMenu12415' );" ONMOUSEOUT="loLight( 'funcMenu1241510' );" onclick="popup_callback( '%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dnotify%2Especificnode%26Nodeid%3D12415%26VolumeID%3D%2D2000%26Subtype%3D230%26Name%3DSample_Generated_Template8%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1', '' );return false;">
+<A ID="menuItem_Set Notification_12415" HREF="#" ONCLICK="return false;" ONFOCUS="doSubMenu( 'funcMenu1241510', 'functionMenu12415' );">Set Notification</A>
+</DIV>
+
+<DIV CLASS="menuDivider"><IMG SRC="/img/spacer.gif" ALT="" WIDTH="1" HEIGHT="1"></DIV>
+<DIV ID="funcMenu1241512" CLASS="menuItem" ONMOUSEOVER="hiLight( 'funcMenu1241512' );doSubMenu( 'funcMenu1241512', 'functionMenu12415' );" ONMOUSEOUT="loLight( 'funcMenu1241512' );" onclick="popup_callback( '%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objtype%3D208%26objaction%3Dcreate%26createin%26attachmentid%3D12415%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1', '' );return false;">
+<A ID="menuItem_Make News_12415" HREF="#" ONCLICK="return false;" ONFOCUS="doSubMenu( 'funcMenu1241512', 'functionMenu12415' );">Make News</A>
+</DIV>
+
+<DIV CLASS="menuDivider"><IMG SRC="/img/spacer.gif" ALT="" WIDTH="1" HEIGHT="1"></DIV>
+<DIV ID="funcMenu1241514" CLASS="menuItem" ONMOUSEOVER="hiLight( 'funcMenu1241514' );doSubMenu( 'funcMenu1241514', 'functionMenu12415' );" ONMOUSEOUT="loLight( 'funcMenu1241514' );" onclick="popup_callback( '%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objAction%3DPermissions%26objId%3D12415%26id%3D12415%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1', '' );return false;">
+<A ID="menuItem_Permissions_12415" HREF="#" ONCLICK="return false;" ONFOCUS="doSubMenu( 'funcMenu1241514', 'functionMenu12415' );">Permissions</A>
+</DIV>
+
+<DIV ID="funcMenu1241515" CLASS="menuItem" ONMOUSEOVER="hiLight( 'funcMenu1241515' );doSubMenu( 'funcMenu1241515', 'functionMenu12415' );" ONMOUSEOUT="loLight( 'funcMenu1241515' );" onclick="popup_callback( '%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D12415%26objAction%3Dreserve%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1', '' );return false;">
+<A ID="menuItem_Reserve_12415" HREF="#" ONCLICK="return false;" ONFOCUS="doSubMenu( 'funcMenu1241515', 'functionMenu12415' );">Reserve</A>
+</DIV>
+
+<DIV CLASS="menuDivider"><IMG SRC="/img/spacer.gif" ALT="" WIDTH="1" HEIGHT="1"></DIV>
+<DIV ID="funcMenu1241517" CLASS="menuItem" ONMOUSEOVER="hiLight( 'funcMenu1241517' );doSubMenu( 'funcMenu1241517', 'functionMenu12415' );" ONMOUSEOUT="loLight( 'funcMenu1241517' );" onclick="popup_callback( '%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D12415%26objAction%3Ddelete%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1', '' );return false;">
+<A ID="menuItem_Delete_12415" HREF="#" ONCLICK="return false;" ONFOCUS="doSubMenu( 'funcMenu1241517', 'functionMenu12415' );">Delete</A>
+</DIV>
+
+<DIV CLASS="menuDivider"><IMG SRC="/img/spacer.gif" ALT="" WIDTH="1" HEIGHT="1"></DIV>
+<DIV ID="funcMenu1241519" CLASS="menuItem" ONMOUSEOVER="hiLight( 'funcMenu1241519' );doSubMenu( 'funcMenu1241519', 'functionMenu12415' );" ONMOUSEOUT="loLight( 'funcMenu1241519' );" onclick="popup_callback( '%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D12415%26objAction%3DCreateTable%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1', '' );return false;">
+<A ID="menuItem_Manage Relational Table_12415" HREF="#" ONCLICK="return false;" ONFOCUS="doSubMenu( 'funcMenu1241519', 'functionMenu12415' );">Manage Relational Table</A>
+</DIV>
+
+<DIV ID="funcMenu1241520" CLASS="menuItem" ONMOUSEOVER="hiLight( 'funcMenu1241520' );doSubMenu( 'funcMenu1241520', 'functionMenu12415' );">
+
+<DIV CLASS="menuItemWithSubmenu" onclick="popup_callback( '%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D12415%26objAction%3Dproperties%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1', '' );return false;">
+<A ID="menuItem_Properties_12415" HREF="/otcs/cs.exe?func=ll&amp;objId=12415&amp;objAction=properties&amp;nexturl=%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D11391%26objAction%3Dbrowse%26viewType%3D1" onkeydown="submenuHandleEnterKey( 'funcMenu1241520' , 'functionMenu12415' , event );">Properties</A>
+</DIV>
+
+</DIV>
+
+</SPAN>
+
+
+    <SPAN CLASS="subMenu" ID="funcMenu1241520Sub" tFuncMenu="0">
+
+<DIV ID="funcMenu1241520.0" CLASS="menuItem" onclick="popup_callback( '%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D12415%26objAction%3Dproperties%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1', '' );return false;" ONMOUSEOVER="hiLight( 'funcMenu1241520\x2e0' );doSubMenu( 'funcMenu1241520\x2e0', 'funcMenu1241520Sub' );" ONMOUSEOUT="loLight( 'funcMenu1241520\x2e0' );">
+
+<A ID="subMenuItem_General_12415" HREF="%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D12415%26objAction%3Dproperties%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1">General</A>
+
+</DIV>
+
+<DIV ID="funcMenu1241520.1" CLASS="menuItem" onclick="popup_callback( '%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D12415%26objAction%3Dinfo%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1', '' );return false;" ONMOUSEOVER="hiLight( 'funcMenu1241520\x2e1' );doSubMenu( 'funcMenu1241520\x2e1', 'funcMenu1241520Sub' );" ONMOUSEOUT="loLight( 'funcMenu1241520\x2e1' );">
+
+<A ID="subMenuItem_Specific_12415" HREF="%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D12415%26objAction%3Dinfo%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1">Specific</A>
+
+</DIV>
+
+<DIV ID="funcMenu1241520.2" CLASS="menuItem" onclick="popup_callback( '%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D12415%26objAction%3DActiveViewTab%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1', '' );return false;" ONMOUSEOVER="hiLight( 'funcMenu1241520\x2e2' );doSubMenu( 'funcMenu1241520\x2e2', 'funcMenu1241520Sub' );" ONMOUSEOUT="loLight( 'funcMenu1241520\x2e2' );">
+
+<A ID="subMenuItem_ActiveView_12415" HREF="%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D12415%26objAction%3DActiveViewTab%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1">ActiveView</A>
+
+</DIV>
+
+<DIV ID="funcMenu1241520.3" CLASS="menuItem" onclick="popup_callback( '%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D12415%26objAction%3Daudit%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1', '' );return false;" ONMOUSEOVER="hiLight( 'funcMenu1241520\x2e3' );doSubMenu( 'funcMenu1241520\x2e3', 'funcMenu1241520Sub' );" ONMOUSEOUT="loLight( 'funcMenu1241520\x2e3' );">
+
+<A ID="subMenuItem_Audit_12415" HREF="%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D12415%26objAction%3Daudit%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1">Audit</A>
+
+</DIV>
+
+<DIV ID="funcMenu1241520.4" CLASS="menuItem" onclick="popup_callback( '%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D12415%26objAction%3Dattrvaluesedit%26version%3D8%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1', '' );return false;" ONMOUSEOVER="hiLight( 'funcMenu1241520\x2e4' );doSubMenu( 'funcMenu1241520\x2e4', 'funcMenu1241520Sub' );" ONMOUSEOUT="loLight( 'funcMenu1241520\x2e4' );">
+
+<A ID="subMenuItem_Categories_12415" HREF="%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D12415%26objAction%3Dattrvaluesedit%26version%3D8%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1">Categories</A>
+
+</DIV>
+
+<DIV ID="funcMenu1241520.5" CLASS="menuItem" onclick="popup_callback( '%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D12415%26objAction%3Dreferences%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1', '' );return false;" ONMOUSEOVER="hiLight( 'funcMenu1241520\x2e5' );doSubMenu( 'funcMenu1241520\x2e5', 'funcMenu1241520Sub' );" ONMOUSEOUT="loLight( 'funcMenu1241520\x2e5' );">
+
+<A ID="subMenuItem_References_12415" HREF="%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D12415%26objAction%3Dreferences%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1">References</A>
+
+</DIV>
+
+<DIV ID="funcMenu1241520.6" CLASS="menuItem" onclick="popup_callback( '%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D12415%26objAction%3Dversions%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1', '' );return false;" ONMOUSEOVER="hiLight( 'funcMenu1241520\x2e6' );doSubMenu( 'funcMenu1241520\x2e6', 'funcMenu1241520Sub' );" ONMOUSEOUT="loLight( 'funcMenu1241520\x2e6' );">
+
+<A ID="subMenuItem_Versions_12415" HREF="%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D12415%26objAction%3Dversions%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1">Versions</A>
+
+</DIV>
+
+<DIV ID="funcMenu1241520.7" CLASS="menuItem" onclick="popup_callback( '%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D12415%26objAction%3Dlistviews%26sort%3Dname%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1', '' );return false;" ONMOUSEOVER="hiLight( 'funcMenu1241520\x2e7' );doSubMenu( 'funcMenu1241520\x2e7', 'funcMenu1241520Sub' );" ONMOUSEOUT="loLight( 'funcMenu1241520\x2e7' );">
+
+<A ID="subMenuItem_Views_12415" HREF="%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D12415%26objAction%3Dlistviews%26sort%3Dname%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1">Views</A>
+
+</DIV>
+
+</SPAN>
+    </SPAN>
+
+    <SCRIPT>
+        var element = document.getElementById( "functionMenus12415" );
+
+parent.insertElementAfter( "z12415", element );
+    </SCRIPT>
+
+</BODY>
+
+</HTML>
+
+

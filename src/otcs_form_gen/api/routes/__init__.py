@@ -1,5 +1,6 @@
 """API router package exports."""
 
+from otcs_form_gen.api.routes.template_form import router as template_form_router
 from otcs_form_gen.api.routes.templates import get_orchestrator, router as templates_router
 
-__all__ = ["get_orchestrator", "templates_router"]
+__all__ = ["get_orchestrator", "template_form_router", "templates_router"]

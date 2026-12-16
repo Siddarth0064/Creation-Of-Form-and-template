@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.8.0] - 2026-12-16
+### Added
+- **End-to-End `/template-form/create` Pipeline & Modular WebReport / Form Services**:
+  - Added `src/otcs_form_gen/parsers/webreport_parser.py` (`parse_list_views_page()`, `parse_create_webreport_form()`) for Custom WebReport Views (`objType=30303`, `00_04`–`00_06`).
+  - Added `src/otcs_form_gen/parsers/form_parser.py` (`parse_functions_menu_for_form()`, `parse_create_form_step2()`) for OTCS Form (`objType=223`) creation wizard parsing (`00_07`–`00_09_02`), plus `folder_name` & `find_row_by_name_and_type()` in `browse_parser.py`, and shared helpers in `common.py` & `attr_form_parser.py`.
+  - Added standalone modular methods `TemplateOrchestrator.create_webreport_view()` and `TemplateOrchestrator.create_form()` (ready for future individual endpoints), plus `TemplateOrchestrator.create_template_form_end_to_end()` executing Phases 1–8 in one authenticated `OtcsSession` and returning `template_obj_id`, `webreport_obj_id`, `form_obj_id`, SQL verification state, and full `template_view` (all fields, types, IDs, and details).
+  - Added `TablePublishConfig`, `WebReportConfig`, `FormObjectConfig`, and `TemplateFormCreateRequest` (with flat key aliases) in `api/schemas.py`, mounted `POST /api/v1/template-form/create` and `POST /template-form/create` in `api/routes/template_form.py`, and updated `GET /health`.
+  - Added `configs/param.template_form.sample.json`, updated `postman/OTCS_Form_Template_API.postman_collection.json`, `README.md`, `docs/API_ENDPOINTS.md`, `00_04`–`00_09_02` HTML captures, and parser/orchestrator/API integration tests (55 tests passing).
+
 ## [0.7.0] - 2026-12-16
 ### Added
 - **Integer: Field (`AttrType=2`) Data Type Support**:

@@ -134,6 +134,27 @@
           "path": ["api", "v1", "templates", "views", "create"]
         }
       }
+    },
+    {
+      "name": "4. Create Template + Table + WebReport + Form (Active)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"connection\": {\n    \"otds_domain\": \"192.168.1.89:8080\",\n    \"otcs_domain\": \"192.168.1.89\",\n    \"scheme\": \"http\",\n    \"cs_path\": \"/otcs/cs.exe\",\n    \"username\": \"${OTCS_USERNAME:Admin}\",\n    \"password\": \"${OTCS_PASSWORD:change_me}\",\n    \"verify_ssl\": true,\n    \"timeout_seconds\": 30\n  },\n  \"template\": {\n    \"name\": \"Sample_Generated_Template8\",\n    \"comment\": \"Generated end-to-end via /template-form/create\",\n    \"parent_folder_id\": \"11391\",\n    \"on_exists\": \"reuse\"\n  },\n  \"fields\": [\n    {\n      \"type\": \"text_field\",\n      \"name\": \"EmployeeName\",\n      \"required\": true,\n      \"options\": {\n        \"length\": 64,\n        \"display_len\": 32\n      }\n    },\n    {\n      \"type\": \"date_field\",\n      \"name\": \"JoiningDate\",\n      \"required\": true,\n      \"order_after\": \"EmployeeName\",\n      \"options\": {\n        \"format\": \"%Y/%m/%d\",\n        \"time_field\": false\n      }\n    }\n  ],\n  \"sets\": [],\n  \"table\": {\n    \"sql_table_name\": \"demo4\",\n    \"verify\": true\n  },\n  \"webreport\": {\n    \"name\": \"testing3\",\n    \"comment\": \"Custom WebReport view\",\n    \"reportview_list\": \"BlankReport\",\n    \"on_exists\": \"reuse\"\n  },\n  \"form\": {\n    \"name\": \"TestingForm\",\n    \"comment\": \"End-user entry form\",\n    \"storage_mechanism\": \"0\",\n    \"submit_mechanism\": \"1\",\n    \"on_exists\": \"reuse\"\n  },\n  \"execution\": {\n    \"dry_run\": false,\n    \"strict_types\": true,\n    \"verify_after_commit\": true,\n    \"save_debug_html\": false\n  }\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/template-form/create",
+          "host": ["{{baseUrl}}"],
+          "path": ["template-form", "create"]
+        }
+      }
     }
   ]
 }

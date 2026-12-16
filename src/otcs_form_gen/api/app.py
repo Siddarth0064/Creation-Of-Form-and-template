@@ -7,7 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from otcs_form_gen import __version__
-from otcs_form_gen.api.routes import templates_router
+from otcs_form_gen.api.routes import template_form_router, templates_router
 from otcs_form_gen.api.schemas import HealthResponse
 from otcs_form_gen.client.exceptions import (
     AuthError,
@@ -64,6 +64,7 @@ def create_app() -> FastAPI:
     )
     _register_exception_handlers(app)
     app.include_router(templates_router)
+    app.include_router(template_form_router)
 
     @app.get("/health", response_model=HealthResponse, tags=["System"])
     def health_check() -> HealthResponse:
@@ -75,6 +76,8 @@ def create_app() -> FastAPI:
                 "POST /api/v1/templates/create",
                 "POST /api/v1/templates/publish",
                 "POST /api/v1/templates/verify",
+                "POST /api/v1/template-form/create",
+                "POST /template-form/create",
             ],
             planned_endpoints=[
                 "POST /api/v1/templates/views/create",

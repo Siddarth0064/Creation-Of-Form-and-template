@@ -117,6 +117,20 @@ def parse_create_attr_form(html_text: str) -> ParsedAttrCreateForm:
         if name:
             text_inputs[name] = ta.text or ""
 
+    selects = extract_select_controls(form)
+
+    return ParsedAttrCreateForm(
+        hidden_inputs=hidden_inputs,
+        text_inputs=text_inputs,
+        checkboxes=checkboxes,
+        selects=selects,
+        secure_request_token=token,
+        cache_id=cache_id,
+    )
+
+
+def extract_select_controls(form) -> dict[str, SelectControl]:
+    """Parse all <select> elements and their <option> items inside an HTML form."""
     selects: dict[str, SelectControl] = {}
     for sel in form.xpath(".//select"):
         name = sel.get("name")
@@ -136,12 +150,4 @@ def parse_create_attr_form(html_text: str) -> ParsedAttrCreateForm:
                 )
             )
         selects[name] = SelectControl(name=name, options=options)
-
-    return ParsedAttrCreateForm(
-        hidden_inputs=hidden_inputs,
-        text_inputs=text_inputs,
-        checkboxes=checkboxes,
-        selects=selects,
-        secure_request_token=token,
-        cache_id=cache_id,
-    )
+    return selects

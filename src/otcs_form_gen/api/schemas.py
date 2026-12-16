@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import (
     AliasChoices,
@@ -16,6 +16,10 @@ from pydantic import (
 from otcs_form_gen.config.models import (
     ConnectionConfig,
     ExecutionConfig,
+    FieldConfig,
+    ParamConfig,
+    SetConfig,
+    TemplateConfig,
     interpolate_env_vars,
 )
 
@@ -122,6 +126,167 @@ class PublishTemplateRequest(TemplateTableRequest):
 
 class VerifyTemplateRequest(TemplateTableRequest):
     """Request schema for Endpoint 2b (verify Form Template relational SQL schema)."""
+
+
+def _normalize_policy(value: Any) -> Any:
+    if isinstance(value, str) and value.strip().lower() == "sync":
+        return "reuse"
+    return value
+
+
+class TablePublishConfig(BaseModel):
+    """Relational SQL table publish/verify options for /template-form/create."""
+
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    sql_table_name: str = Field(
+        ...,
+        min_length=1,
+        max_length=248,
+        validation_alias=AliasChoices("sql_table_name", "table_name", "SQLTableName", "name"),
+        description="Relational SQL table name mapped to the Form Template (e.g. demo4).",
+    )
+    verify: bool = True
+
+    @model_validator(mode="before")
+    @classmethod
+    def _expand_env(cls, data: Any) -> Any:
+        return interpolate_env_vars(dict(data)) if isinstance(data, dict) else data
+
+    @field_validator("sql_table_name", mode="before")
+    @classmethod
+    def _clean_name(cls, value: Any) -> str:
+        if value is None or not str(value).strip():
+            raise ValueError("table.sql_table_name is required and must not be blank.")
+        return str(value).strip()
+
+
+class WebReportConfig(BaseModel):
+    """Custom WebReport (objType=30303) options for /template-form/create."""
+
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    name: str = Field(
+        ...,
+        min_length=1,
+        max_length=248,
+        validation_alias=AliasChoices("name", "webreport_name", "view_name"),
+        description="Name of the Custom WebReport View created inside the Form Template.",
+    )
+    comment: str = ""
+    reportview_list: str = "BlankReport"
+    on_exists: Literal["reuse", "skip", "error"] = "reuse"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _expand_env(cls, data: Any) -> Any:
+        return interpolate_env_vars(dict(data)) if isinstance(data, dict) else data
+
+    @field_validator("on_exists", mode="before")
+    @classmethod
+    def _norm_exists(cls, value: Any) -> Any:
+        return _normalize_policy(value)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _clean_name(cls, value: Any) -> str:
+        if value is None or not str(value).strip():
+            raise ValueError("webreport.name is required and must not be blank.")
+        return str(value).strip()
+
+
+class FormObjectConfig(BaseModel):
+    """OTCS Form (objType=223) creation options for /template-form/create."""
+
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    name: str = Field(
+        ...,
+        min_length=1,
+        max_length=248,
+        validation_alias=AliasChoices("name", "form_name"),
+        description="Name of the created Form object linked to the template and WebReport.",
+    )
+    comment: str = ""
+    parent_folder_id: str | None = Field(
+        default=None,
+        description="Folder ID where the Form is created (defaults to template.parent_folder_id).",
+    )
+    storage_mechanism: str = "0"
+    submit_mechanism: str = "1"
+    on_exists: Literal["reuse", "skip", "error"] = "reuse"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _expand_env(cls, data: Any) -> Any:
+        return interpolate_env_vars(dict(data)) if isinstance(data, dict) else data
+
+    @field_validator("on_exists", mode="before")
+    @classmethod
+    def _norm_exists(cls, value: Any) -> Any:
+        return _normalize_policy(value)
+
+    @field_validator("parent_folder_id", mode="before")
+    @classmethod
+    def _coerce_folder_id(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        text = str(value).strip()
+        return text or None
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _clean_name(cls, value: Any) -> str:
+        if value is None or not str(value).strip():
+            raise ValueError("form.name is required and must not be blank.")
+        return str(value).strip()
+
+
+class TemplateFormCreateRequest(BaseModel):
+    """Root param schema driving end-to-end Template, Table, WebReport, and Form creation."""
+
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    connection: ConnectionConfig
+    template: TemplateConfig
+    fields: list[FieldConfig | SetConfig] = Field(default_factory=list)
+    sets: list[SetConfig] = Field(default_factory=list)
+    table: TablePublishConfig
+    webreport: WebReportConfig
+    form: FormObjectConfig
+    execution: ExecutionConfig = Field(default_factory=ExecutionConfig)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_pipeline_input(cls, data: Any) -> Any:
+        """Promote convenience flat keys (sql_table_name, webreport_name, form_name) and inline sets."""
+        if not isinstance(data, dict):
+            return data
+        payload = ParamConfig._route_inline_sets(dict(data))
+
+        if "table" not in payload:
+            for flat_key in ("sql_table_name", "table_name", "SQLTableName"):
+                if flat_key in payload:
+                    payload["table"] = {"sql_table_name": payload.pop(flat_key)}
+                    break
+        if "webreport" not in payload:
+            for flat_key in ("webreport_name", "view_name"):
+                if flat_key in payload:
+                    payload["webreport"] = {"name": payload.pop(flat_key)}
+                    break
+        if "form" not in payload and "form_name" in payload:
+            payload["form"] = {"name": payload.pop("form_name")}
+        return payload
+
+    def to_param_config(self) -> ParamConfig:
+        """Build the underlying ParamConfig used for Phases 1-4 (Template + Fields + Sets)."""
+        return ParamConfig(
+            connection=self.connection,
+            template=self.template,
+            fields=self.fields,
+            sets=self.sets,
+            execution=self.execution,
+        )
 
 
 class CreateViewRequest(BaseModel):

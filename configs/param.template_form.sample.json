@@ -1,0 +1,120 @@
+{
+  "connection": {
+    "otds_domain": "${OTDS_DOMAIN:192.168.1.89:8080}",
+    "otcs_domain": "${OTCS_DOMAIN:192.168.1.89}",
+    "scheme": "http",
+    "cs_path": "/otcs/cs.exe",
+    "username": "${OTCS_USERNAME:Admin}",
+    "password": "${OTCS_PASSWORD}",
+    "verify_ssl": true,
+    "timeout_seconds": 30
+  },
+  "template": {
+    "name": "Sample_Generated_Template8",
+    "comment": "Generated end-to-end via /template-form/create",
+    "parent_folder_id": "11391",
+    "on_exists": "reuse"
+  },
+  "fields": [
+    {
+      "type": "text_field",
+      "name": "EmployeeName",
+      "comment": "Full name of the employee",
+      "required": true,
+      "show_in_search": true,
+      "fixed_rows": false,
+      "max_rows": 5,
+      "num_rows": 3,
+      "order_after": null,
+      "options": {
+        "length": 64,
+        "display_len": 32,
+        "multilingual": false
+      }
+    },
+    {
+      "type": "date_field",
+      "name": "JoiningDate",
+      "comment": "Employee start date",
+      "required": true,
+      "show_in_search": true,
+      "fixed_rows": false,
+      "max_rows": 5,
+      "num_rows": 2,
+      "order_after": "EmployeeName",
+      "options": {
+        "format": "%Y/%m/%d",
+        "time_field": false
+      }
+    },
+    {
+      "type": "text_multiline",
+      "name": "AddressNotes",
+      "comment": "Multi-line address details",
+      "required": false,
+      "show_in_search": true,
+      "fixed_rows": true,
+      "max_rows": 1,
+      "num_rows": 1,
+      "order_after": "JoiningDate",
+      "options": {
+        "rows": 5,
+        "columns": 40,
+        "multilingual": false
+      }
+    },
+    {
+      "type": "user_field",
+      "name": "AssignedOwner",
+      "comment": "Responsible OTCS user",
+      "required": true,
+      "show_in_search": true,
+      "fixed_rows": true,
+      "max_rows": 1,
+      "num_rows": 1,
+      "order_after": "AddressNotes",
+      "options": {
+        "include_group": false
+      }
+    },
+    {
+      "type": "integer_field",
+      "name": "YearsExperience",
+      "comment": "Total experience in years",
+      "required": true,
+      "show_in_search": true,
+      "fixed_rows": true,
+      "max_rows": 1,
+      "num_rows": 1,
+      "order_after": "AssignedOwner",
+      "options": {}
+    }
+  ],
+  "sets": [],
+  "table": {
+    "sql_table_name": "demo4",
+    "verify": true
+  },
+  "webreport": {
+    "name": "testing3",
+    "comment": "Custom WebReport view for template",
+    "reportview_list": "BlankReport",
+    "on_exists": "reuse"
+  },
+  "form": {
+    "name": "TestingForm",
+    "comment": "End-user entry form",
+    "parent_folder_id": null,
+    "storage_mechanism": "0",
+    "submit_mechanism": "1",
+    "on_exists": "reuse"
+  },
+  "execution": {
+    "dry_run": false,
+    "strict_types": true,
+    "verify_after_commit": true,
+    "retry_attempts": 3,
+    "save_debug_html": false,
+    "debug_dir": "logs/debug_html"
+  }
+}

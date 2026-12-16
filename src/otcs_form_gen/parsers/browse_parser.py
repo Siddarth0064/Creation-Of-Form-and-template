@@ -9,7 +9,9 @@ from typing import Any
 from otcs_form_gen.client.exceptions import FormParseError
 from otcs_form_gen.parsers.common import (
     extract_error_summary,
+    extract_hidden_inputs,
     extract_secure_request_token,
+    find_form,
     parse_html,
 )
 
@@ -37,6 +39,7 @@ class BrowsePageData:
     total_count: int
     rows: list[BrowseRow]
     secure_request_token: str | None
+    folder_name: str = ""
 
 
 def _extract_js_string_arg(text: str, marker: str = "DataStringToVariables") -> str | None:
@@ -112,12 +115,45 @@ def parse_browse_page(html_text: str) -> BrowsePageData:
             )
         )
 
+    folder_name = ""
+    browse_form = find_form(doc, "BrowseViewFrm")
+    if browse_form is not None:
+        folder_name = extract_hidden_inputs(browse_form).get("name", "").strip()
+
     return BrowsePageData(
         current_page=int(payload.get("currentPageNum", 0)),
         total_pages=int(payload.get("totalPages", 1)),
         total_count=int(payload.get("totalCount", len(rows))),
         rows=rows,
         secure_request_token=token,
+        folder_name=folder_name,
+    )
+
+
+def find_row_by_name_and_type(
+    rows: list[BrowseRow],
+    item_name: str,
+    *,
+    obj_type: str,
+    type_name: str | None = None,
+) -> BrowseRow | None:
+    """Find a browse row matching exact name and OTCS subtype, preferring newest if duplicated."""
+    matches = [
+        row
+        for row in rows
+        if row.name == item_name
+        and (
+            row.obj_type == obj_type
+            or (type_name is not None and row.type_name.lower() == type_name.lower())
+        )
+    ]
+    if not matches:
+        return None
+    if len(matches) == 1:
+        return matches[0]
+    return max(
+        matches,
+        key=lambda r: (r.date_real, int(r.data_id) if r.data_id.isdigit() else 0),
     )
 
 
@@ -128,17 +164,9 @@ def find_template_row(
     obj_type: str = "230",
 ) -> BrowseRow | None:
     """Find a Form Template row by name (and type='230'), preferring newest if duplicated."""
-    matches = [
-        row
-        for row in rows
-        if row.name == template_name
-        and (row.obj_type == obj_type or row.type_name.lower() == "form template")
-    ]
-    if not matches:
-        return None
-    if len(matches) == 1:
-        return matches[0]
-    return max(
-        matches,
-        key=lambda r: (r.date_real, int(r.data_id) if r.data_id.isdigit() else 0),
+    return find_row_by_name_and_type(
+        rows,
+        template_name,
+        obj_type=obj_type,
+        type_name="Form Template",
     )

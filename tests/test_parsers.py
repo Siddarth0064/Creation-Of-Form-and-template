@@ -7,9 +7,14 @@ import unittest
 
 from otcs_form_gen.client.exceptions import FormParseError, OtcsServerError
 from otcs_form_gen.parsers import (
+    find_row_by_name_and_type,
     find_template_row,
     parse_browse_page,
     parse_create_attr_form,
+    parse_create_form_step2,
+    parse_create_webreport_form,
+    parse_functions_menu_for_form,
+    parse_list_views_page,
     parse_painter_form,
     parse_publish_table_response,
     parse_verify_table_response,
@@ -422,6 +427,57 @@ class TestParsersOnCaptures(unittest.TestCase):
         self.assertEqual(years.type_label, "Integer: Field")
         self.assertNotIn("length", years.details)
         self.assertNotIn("display_len", years.details)
+
+    def test_parse_00_04_to_00_06_webreport_captures(self) -> None:
+        lv04 = parse_list_views_page(_read_html_response("00_04_List_Custom_Views_Templates.html"))
+        self.assertIn("Test1", lv04.template_title)
+        self.assertIsNotNone(lv04.add_webreport_url)
+        assert lv04.add_webreport_url is not None
+        self.assertIn("objType=30303", lv04.add_webreport_url)
+
+        cw05 = parse_create_webreport_form(
+            _read_html_response("00_05_Create_CustomForm_FormSection.html")
+        )
+        self.assertTrue(cw05.secure_request_token)
+        self.assertEqual(cw05.form_fields["objAction"], "create2")
+
+        lv06 = parse_list_views_page(
+            _read_html_response("00_06_Submit_custom_view_Template.html")
+        )
+        found_wr = lv06.find_view("testing3")
+        self.assertIsNotNone(found_wr)
+        assert found_wr is not None
+        self.assertEqual(found_wr.obj_id, "11569")
+
+    def test_parse_00_07_to_00_09_02_form_captures(self) -> None:
+        fm07 = parse_functions_menu_for_form(
+            _read_html_response("00_07_Funtional_menu_for_Form.html")
+        )
+        self.assertEqual(fm07.aft_id, "12415")
+        self.assertEqual(fm07.parent_id, "11391")
+        self.assertEqual(fm07.folder_name, "Form And Template Creation PlayZone")
+        self.assertIn("Sample_Generated_Template8", fm07.aft_path)
+
+        cw08 = parse_create_webreport_form(_read_html_response("00_08_Make_Form_From.html"))
+        self.assertTrue(cw08.secure_request_token)
+
+        step2 = parse_create_form_step2(_read_html_response("00_09_01_Submit_Form.html"))
+        self.assertEqual(step2.form_fields["AFT_ID"], "12415")
+        self.assertEqual(step2.form_fields["LL_StorageMech"], "0")
+        self.assertEqual(step2.form_fields["LL_SubmitMech"], "1")
+        self.assertTrue(step2.secure_request_token)
+        self.assertIn("testing3", step2.selects["LL_FormView"].values())
+
+        browse92 = parse_browse_page(_read_html_response("00_09_02_Submit_form.html"))
+        self.assertEqual(browse92.folder_name, "Form And Template Creation PlayZone")
+        form_row = find_row_by_name_and_type(
+            browse92.rows,
+            "archival_request_log - form",
+            obj_type="223",
+        )
+        self.assertIsNotNone(form_row)
+        assert form_row is not None
+        self.assertEqual(form_row.data_id, "13553")
 
 
 if __name__ == "__main__":

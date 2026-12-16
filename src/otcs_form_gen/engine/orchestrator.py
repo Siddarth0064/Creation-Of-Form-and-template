@@ -10,6 +10,7 @@ from urllib.parse import quote
 import httpx
 
 from otcs_form_gen.client.exceptions import (
+    ConfigValidationError,
     FormParseError,
     OtcsServerError,
     TemplateExistsError,
@@ -31,11 +32,16 @@ from otcs_form_gen.parsers import (
     ParsedPainterForm,
     VerifyTableResponse,
     extract_secure_request_token,
+    find_row_by_name_and_type,
     find_template_row,
     parse_browse_page,
     parse_create_attr_form,
+    parse_create_form_step2,
     parse_create_template_form,
+    parse_create_webreport_form,
+    parse_functions_menu_for_form,
     parse_html,
+    parse_list_views_page,
     parse_painter_form,
     parse_publish_table_response,
     parse_verify_table_response,
@@ -96,6 +102,70 @@ class TableOperationResult:
         return asdict(self)
 
 
+@dataclass(slots=True)
+class WebReportOperationResult:
+    """Structured summary returned after creating or reusing a Custom WebReport View."""
+
+    status: str
+    template_obj_id: str
+    webreport_name: str
+    webreport_obj_id: str | None = None
+    template_name: str | None = None
+    reportview_list: str = "BlankReport"
+    dry_run: bool = False
+    duration_seconds: float = 0.0
+
+    def to_dict(self) -> dict[str, object]:
+        """Convert WebReport operation result into a JSON-serializable dictionary."""
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class FormOperationResult:
+    """Structured summary returned after creating or reusing an OTCS Form (objType=223)."""
+
+    status: str
+    template_obj_id: str
+    form_name: str
+    parent_folder_id: str
+    form_obj_id: str | None = None
+    webreport_name: str | None = None
+    template_name: str | None = None
+    storage_mechanism: str = "0"
+    submit_mechanism: str = "1"
+    dry_run: bool = False
+    duration_seconds: float = 0.0
+
+    def to_dict(self) -> dict[str, object]:
+        """Convert Form operation result into a JSON-serializable dictionary."""
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class TemplateFormExecutionResult:
+    """Structured end-to-end summary returning all IDs and full Template View details."""
+
+    status: str
+    template_obj_id: str | None
+    template_name: str
+    parent_folder_id: str
+    webreport_obj_id: str | None
+    webreport_name: str
+    form_obj_id: str | None
+    form_name: str
+    sql_table_name: str
+    table_published: bool = False
+    table_verified: bool = False
+    dry_run: bool = False
+    template_view: dict[str, Any] = field(default_factory=dict)
+    steps: dict[str, Any] = field(default_factory=dict)
+    duration_seconds: float = 0.0
+
+    def to_dict(self) -> dict[str, object]:
+        """Convert end-to-end execution result into a JSON-serializable dictionary."""
+        return asdict(self)
+
+
 def pre_flight_validate(param: ParamConfig) -> list[str]:
     """Validate all configured field/set types and options prior to any network call."""
     validated_types: list[str] = []
@@ -132,51 +202,72 @@ class TemplateOrchestrator:
         ) as session:
             # Steps 1 & 2: OTDS Auth + ll.GetRequestToken
             latest_token = session.authenticate()
-
-            # Check whether target template already exists in parent folder
-            existing_row, browse_token = self._find_template_in_folder(
-                session,
-                param.template.parent_folder_id,
-                param.template.name,
-                step_name="precheck_parent_folder",
+            result, _, _ = self._run_template_sync_in_session(
+                session=session,
+                param=param,
+                latest_token=latest_token,
+                start_time=start,
             )
-            if browse_token:
-                latest_token = browse_token
+            return result
 
-            # Handle existing Form Template policy BEFORE mutations
-            if existing_row is not None:
-                if param.template.on_exists == "error":
-                    raise TemplateExistsError(
-                        f"Form Template '{param.template.name}' already exists in folder "
-                        f"{param.template.parent_folder_id} (objId={existing_row.data_id})."
-                    )
-                if param.template.on_exists == "skip":
-                    return ExecutionResult(
+    def _run_template_sync_in_session(
+        self,
+        *,
+        session: OtcsSession,
+        param: ParamConfig,
+        latest_token: str,
+        start_time: float,
+    ) -> tuple[ExecutionResult, str, ParsedPainterForm | None]:
+        """Execute template pre-check/creation/sync inside an open OtcsSession."""
+        # Check whether target template already exists in parent folder
+        existing_row, browse_token = self._find_template_in_folder(
+            session,
+            param.template.parent_folder_id,
+            param.template.name,
+            step_name="precheck_parent_folder",
+        )
+        if browse_token:
+            latest_token = browse_token
+
+        # Handle existing Form Template policy BEFORE mutations
+        if existing_row is not None:
+            if param.template.on_exists == "error":
+                raise TemplateExistsError(
+                    f"Form Template '{param.template.name}' already exists in folder "
+                    f"{param.template.parent_folder_id} (objId={existing_row.data_id})."
+                )
+            if param.template.on_exists == "skip":
+                return (
+                    ExecutionResult(
                         status="would_skip" if param.execution.dry_run else "skipped",
                         template_name=param.template.name,
                         parent_folder_id=param.template.parent_folder_id,
                         template_obj_id=existing_row.data_id,
                         template_ver_num=existing_row.version_num,
                         dry_run=param.execution.dry_run,
-                        duration_seconds=round(time.monotonic() - start, 3),
-                    )
-
-                # View Template (03.2_View_Templates): get full structure + latest token
-                obj_id = existing_row.data_id
-                ver_num = existing_row.version_num
-                existing_painter = self._view_template(
-                    session, param, obj_id, step_name="03.2_view_template"
-                )
-                latest_token = existing_painter.secure_request_token
-                existing_structure = existing_painter.to_structure_summary()
-                comparison, diff_items = self._compare_param_with_existing(
-                    param.iter_root_items(),
-                    existing_painter,
-                    dry_run=param.execution.dry_run,
+                        duration_seconds=round(time.monotonic() - start_time, 3),
+                    ),
+                    latest_token,
+                    None,
                 )
 
-                if param.execution.dry_run:
-                    return ExecutionResult(
+            # View Template (03.2_View_Templates): get full structure + latest token
+            obj_id = existing_row.data_id
+            ver_num = existing_row.version_num
+            existing_painter = self._view_template(
+                session, param, obj_id, step_name="03.2_view_template"
+            )
+            latest_token = existing_painter.secure_request_token
+            existing_structure = existing_painter.to_structure_summary()
+            comparison, diff_items = self._compare_param_with_existing(
+                param.iter_root_items(),
+                existing_painter,
+                dry_run=param.execution.dry_run,
+            )
+
+            if param.execution.dry_run:
+                return (
+                    ExecutionResult(
                         status=(
                             "would_reuse" if comparison["new_fields_present"] else "up_to_date"
                         ),
@@ -185,100 +276,131 @@ class TemplateOrchestrator:
                         template_obj_id=obj_id,
                         template_ver_num=ver_num,
                         dry_run=True,
-                        duration_seconds=round(time.monotonic() - start, 3),
+                        duration_seconds=round(time.monotonic() - start_time, 3),
                         attributes=diff_items,
                         existing_template_fields=existing_structure,
                         comparison=comparison,
-                    )
+                    ),
+                    latest_token,
+                    existing_painter,
+                )
 
-                # If no new fields or sets are needed, skip field creation completely
-                if not comparison["new_fields_present"]:
-                    return ExecutionResult(
+            # If no new fields or sets are needed, skip field creation completely
+            if not comparison["new_fields_present"]:
+                return (
+                    ExecutionResult(
                         status="up_to_date",
                         template_name=param.template.name,
                         parent_folder_id=param.template.parent_folder_id,
                         template_obj_id=obj_id,
                         template_ver_num=ver_num,
                         verified=True,
-                        duration_seconds=round(time.monotonic() - start, 3),
+                        duration_seconds=round(time.monotonic() - start_time, 3),
                         attributes=diff_items,
                         existing_template_fields=existing_structure,
                         comparison=comparison,
-                    )
+                    ),
+                    latest_token,
+                    existing_painter,
+                )
 
-                template_status = "reused"
-            else:
-                if param.execution.dry_run:
-                    return ExecutionResult(
+            template_status = "reused"
+        else:
+            if param.execution.dry_run:
+                return (
+                    ExecutionResult(
                         status="would_create",
                         template_name=param.template.name,
                         parent_folder_id=param.template.parent_folder_id,
                         dry_run=True,
-                        duration_seconds=round(time.monotonic() - start, 3),
-                    )
-
-                # Step 3: Create Form Template (03_Creation_Form)
-                latest_token = self._create_template(
-                    session,
-                    param,
-                    latest_token=latest_token,
+                        duration_seconds=round(time.monotonic() - start_time, 3),
+                    ),
+                    latest_token,
+                    None,
                 )
-                # Step 4: Read Created Form Template ID (04_Read_Created_Form)
-                created_row, browse_token = self._find_template_in_folder(
-                    session,
-                    param.template.parent_folder_id,
-                    param.template.name,
-                    step_name="04_read_created_template",
-                )
-                if created_row is None:
-                    raise TemplateNotFoundError(
-                        f"Created Form Template '{param.template.name}' was not found in "
-                        f"folder {param.template.parent_folder_id}."
-                    )
-                obj_id = created_row.data_id
-                ver_num = created_row.version_num
-                latest_token = browse_token or session.refresh_request_token()
-                existing_painter = None
-                existing_structure = []
-                comparison = None
-                template_status = "created"
 
-            known_parent_ids = (
-                set(existing_painter.parent_menu_ids) if existing_painter else {"1"}
-            )
-            attr_results: list[AttributeExecutionItem] = []
-
-            # Step 5: Execute x.1 -> x.2 -> x.3 ONLY for missing fields/sets
-            latest_token = self._process_items(
-                session=session,
-                param=param,
-                items=param.iter_root_items(),
-                obj_id=obj_id,
-                ver_num=ver_num,
-                attr_parent_id="1",
+            # Step 3: Create Form Template (03_Creation_Form)
+            latest_token = self._create_template(
+                session,
+                param,
                 latest_token=latest_token,
-                known_parent_ids=known_parent_ids,
-                existing_painter=existing_painter,
-                results=attr_results,
             )
+            # Step 4: Read Created Form Template ID (04_Read_Created_Form)
+            created_row, browse_token = self._find_template_in_folder(
+                session,
+                param.template.parent_folder_id,
+                param.template.name,
+                step_name="04_read_created_template",
+            )
+            if created_row is None:
+                raise TemplateNotFoundError(
+                    f"Created Form Template '{param.template.name}' was not found in "
+                    f"folder {param.template.parent_folder_id}."
+                )
+            obj_id = created_row.data_id
+            ver_num = created_row.version_num
+            latest_token = browse_token or session.refresh_request_token()
+            existing_painter = None
+            existing_structure = []
+            comparison = None
+            template_status = "created"
 
-            # Step 6: Optional post-commit verification
-            verified = False
-            if param.execution.verify_after_commit and param.iter_root_items():
-                verified = self._verify_template(session, param, obj_id, attr_results)
+        known_parent_ids = (
+            set(existing_painter.parent_menu_ids) if existing_painter else {"1"}
+        )
+        attr_results: list[AttributeExecutionItem] = []
 
-            return ExecutionResult(
+        # Step 5: Execute x.1 -> x.2 -> x.3 ONLY for missing fields/sets
+        latest_token = self._process_items(
+            session=session,
+            param=param,
+            items=param.iter_root_items(),
+            obj_id=obj_id,
+            ver_num=ver_num,
+            attr_parent_id="1",
+            latest_token=latest_token,
+            known_parent_ids=known_parent_ids,
+            existing_painter=existing_painter,
+            results=attr_results,
+        )
+
+        # Step 6: Optional post-commit verification
+        verified = False
+        final_painter: ParsedPainterForm | None = None
+        if param.execution.verify_after_commit and param.iter_root_items():
+            final_painter = self._view_template(
+                session, param, obj_id, step_name="verify_after_commit"
+            )
+            missing = [
+                item.name
+                for item in attr_results
+                if not final_painter.has_attribute(item.name, parent_id=item.parent_id)
+            ]
+            if missing:
+                raise OtcsServerError(
+                    f"Post-commit verification failed; missing attributes on template {obj_id}: {missing}",
+                    step="verify_after_commit",
+                )
+            verified = True
+            if final_painter.secure_request_token:
+                latest_token = final_painter.secure_request_token
+
+        return (
+            ExecutionResult(
                 status=template_status,
                 template_name=param.template.name,
                 parent_folder_id=param.template.parent_folder_id,
                 template_obj_id=obj_id,
                 template_ver_num=ver_num,
                 verified=verified,
-                duration_seconds=round(time.monotonic() - start, 3),
+                duration_seconds=round(time.monotonic() - start_time, 3),
                 attributes=attr_results,
                 existing_template_fields=existing_structure,
                 comparison=comparison,
-            )
+            ),
+            latest_token,
+            final_painter,
+        )
 
     def _view_template(
         self,
@@ -422,19 +544,27 @@ class TemplateOrchestrator:
         html = session.get_page(params, step_name=step_name)
         return parse_browse_page(html)
 
-    def _find_template_in_folder(
+    def _find_row_in_folder(
         self,
         session: OtcsSession,
         folder_id: str,
-        template_name: str,
+        item_name: str,
         *,
+        obj_type: str,
+        type_name: str | None = None,
         step_name: str,
-    ) -> tuple[BrowseRow | None, str | None]:
+    ) -> tuple[BrowseRow | None, str | None, str]:
         first_page = self._browse_folder_page(session, folder_id, step_name=step_name)
         latest_token = first_page.secure_request_token
-        row = find_template_row(first_page.rows, template_name)
+        folder_name = first_page.folder_name
+        row = find_row_by_name_and_type(
+            first_page.rows,
+            item_name,
+            obj_type=obj_type,
+            type_name=type_name,
+        )
         if row is not None or first_page.total_pages <= 1:
-            return row, latest_token
+            return row, latest_token, folder_name
 
         for page_num in range(2, first_page.total_pages + 1):
             next_page = self._browse_folder_page(
@@ -444,10 +574,34 @@ class TemplateOrchestrator:
                 step_name=f"{step_name}_page_{page_num}",
             )
             latest_token = next_page.secure_request_token or latest_token
-            row = find_template_row(next_page.rows, template_name)
+            folder_name = folder_name or next_page.folder_name
+            row = find_row_by_name_and_type(
+                next_page.rows,
+                item_name,
+                obj_type=obj_type,
+                type_name=type_name,
+            )
             if row is not None:
-                return row, latest_token
-        return None, latest_token
+                return row, latest_token, folder_name
+        return None, latest_token, folder_name
+
+    def _find_template_in_folder(
+        self,
+        session: OtcsSession,
+        folder_id: str,
+        template_name: str,
+        *,
+        step_name: str,
+    ) -> tuple[BrowseRow | None, str | None]:
+        row, latest_token, _ = self._find_row_in_folder(
+            session,
+            folder_id,
+            template_name,
+            obj_type="230",
+            type_name="Form Template",
+            step_name=step_name,
+        )
+        return row, latest_token
 
     def _create_template(
         self,
@@ -721,40 +875,68 @@ class TemplateOrchestrator:
                 parent_folder_id=parent_folder_id,
                 latest_token=latest_token,
             )
+            result, _ = self._publish_and_verify_in_session(
+                session=session,
+                connection=connection,
+                obj_id=obj_id,
+                resolved_name=resolved_name,
+                parent_folder_id=parent_folder_id,
+                sql_table_name=sql_table_name,
+                latest_token=latest_token,
+                verify=verify,
+                start_time=start,
+            )
+            return result
 
-            # Step 3: Publish Template (CreateTable2, SQLTableCreate=1)
-            publish_payload = self._build_create_table2_payload(
+    def _publish_and_verify_in_session(
+        self,
+        *,
+        session: OtcsSession,
+        connection: ConnectionConfig,
+        obj_id: str,
+        resolved_name: str | None,
+        parent_folder_id: str | None,
+        sql_table_name: str,
+        latest_token: str,
+        verify: bool,
+        start_time: float,
+    ) -> tuple[TableOperationResult, str]:
+        """Publish SQL table (SQLTableCreate=1) and optionally verify (SQLTableCreate=3)."""
+        publish_payload = self._build_create_table2_payload(
+            connection=connection,
+            obj_id=obj_id,
+            parent_folder_id=parent_folder_id,
+            sql_table_name=sql_table_name,
+            sql_table_create="1",
+            secure_request_token=latest_token,
+        )
+        publish_html = session.post_form(
+            publish_payload, step_name="00_01_publish_template"
+        )
+        publish_res = parse_publish_table_response(publish_html)
+        latest_token = (
+            publish_res.secure_request_token or session.refresh_request_token()
+        )
+
+        if verify:
+            verify_res = self._execute_verify_table(
+                session=session,
                 connection=connection,
                 obj_id=obj_id,
                 parent_folder_id=parent_folder_id,
                 sql_table_name=sql_table_name,
-                sql_table_create="1",
                 secure_request_token=latest_token,
             )
-            publish_html = session.post_form(
-                publish_payload, step_name="00_01_publish_template"
-            )
-            publish_res = parse_publish_table_response(publish_html)
             latest_token = (
-                publish_res.secure_request_token or session.refresh_request_token()
+                verify_res.secure_request_token or session.refresh_request_token()
             )
-
-            # Step 4: Verify Template Schema (CreateTable2, SQLTableCreate=3)
-            if verify:
-                verify_res = self._execute_verify_table(
-                    session=session,
-                    connection=connection,
-                    obj_id=obj_id,
-                    parent_folder_id=parent_folder_id,
-                    sql_table_name=sql_table_name,
-                    secure_request_token=latest_token,
-                )
-                status = (
-                    "published_and_verified"
-                    if verify_res.verified
-                    else "publish_verification_failed"
-                )
-                return TableOperationResult(
+            status = (
+                "published_and_verified"
+                if verify_res.verified
+                else "publish_verification_failed"
+            )
+            return (
+                TableOperationResult(
                     status=status,
                     template_obj_id=obj_id,
                     template_name=resolved_name,
@@ -764,10 +946,13 @@ class TemplateOrchestrator:
                     verified=verify_res.verified,
                     verify_status=verify_res.status_heading,
                     verify_message=verify_res.message,
-                    duration_seconds=round(time.monotonic() - start, 3),
-                )
+                    duration_seconds=round(time.monotonic() - start_time, 3),
+                ),
+                latest_token,
+            )
 
-            return TableOperationResult(
+        return (
+            TableOperationResult(
                 status="published",
                 template_obj_id=obj_id,
                 template_name=resolved_name,
@@ -777,8 +962,635 @@ class TemplateOrchestrator:
                 verified=False,
                 verify_status=publish_res.status_heading,
                 verify_message=publish_res.message,
+                duration_seconds=round(time.monotonic() - start_time, 3),
+            ),
+            latest_token,
+        )
+
+    def create_webreport_view(
+        self,
+        connection: ConnectionConfig,
+        *,
+        webreport_name: str,
+        template_obj_id: str | None = None,
+        template_name: str | None = None,
+        parent_folder_id: str | None = None,
+        comment: str = "",
+        reportview_list: str = "BlankReport",
+        on_exists: str = "reuse",
+        execution: ExecutionConfig | None = None,
+    ) -> WebReportOperationResult:
+        """Standalone operation: create or reuse a Custom WebReport View (objType=30303) inside a Form Template."""
+        start = time.monotonic()
+        exec_cfg = execution or ExecutionConfig()
+        with OtcsSession(connection, exec_cfg, transport=self._transport) as session:
+            latest_token = session.authenticate()
+            obj_id, resolved_name, latest_token = self._resolve_table_target_template(
+                session,
+                template_obj_id=template_obj_id,
+                template_name=template_name,
+                parent_folder_id=parent_folder_id,
+                latest_token=latest_token,
+            )
+            res, _ = self._create_webreport_view_in_session(
+                session=session,
+                connection=connection,
+                obj_id=obj_id,
+                template_name=resolved_name,
+                parent_folder_id=parent_folder_id,
+                webreport_name=webreport_name,
+                comment=comment,
+                reportview_list=reportview_list,
+                on_exists=on_exists,
+                latest_token=latest_token,
+                start_time=start,
+            )
+            return res
+
+    def create_form(
+        self,
+        connection: ConnectionConfig,
+        *,
+        form_name: str,
+        template_obj_id: str | None = None,
+        template_name: str | None = None,
+        template_parent_folder_id: str | None = None,
+        form_parent_folder_id: str | None = None,
+        webreport_name: str | None = None,
+        comment: str = "",
+        storage_mechanism: str = "0",
+        submit_mechanism: str = "1",
+        on_exists: str = "reuse",
+        execution: ExecutionConfig | None = None,
+    ) -> FormOperationResult:
+        """Standalone operation: create or reuse an OTCS Form (objType=223) from a Form Template."""
+        start = time.monotonic()
+        exec_cfg = execution or ExecutionConfig()
+        lookup_folder = template_parent_folder_id or form_parent_folder_id
+        with OtcsSession(connection, exec_cfg, transport=self._transport) as session:
+            latest_token = session.authenticate()
+            obj_id, resolved_name, latest_token = self._resolve_table_target_template(
+                session,
+                template_obj_id=template_obj_id,
+                template_name=template_name,
+                parent_folder_id=lookup_folder,
+                latest_token=latest_token,
+            )
+            res, _ = self._create_form_in_session(
+                session=session,
+                connection=connection,
+                obj_id=obj_id,
+                template_name=resolved_name,
+                template_parent_folder_id=lookup_folder,
+                form_parent_folder_id=form_parent_folder_id,
+                form_name=form_name,
+                webreport_name=webreport_name,
+                comment=comment,
+                storage_mechanism=storage_mechanism,
+                submit_mechanism=submit_mechanism,
+                on_exists=on_exists,
+                latest_token=latest_token,
+                start_time=start,
+            )
+            return res
+
+    def create_template_form_end_to_end(
+        self,
+        param: ParamConfig,
+        *,
+        sql_table_name: str,
+        verify_table: bool = True,
+        webreport_name: str,
+        webreport_comment: str = "",
+        reportview_list: str = "BlankReport",
+        webreport_on_exists: str = "reuse",
+        form_name: str,
+        form_comment: str = "",
+        form_parent_folder_id: str | None = None,
+        storage_mechanism: str = "0",
+        submit_mechanism: str = "1",
+        form_on_exists: str = "reuse",
+    ) -> TemplateFormExecutionResult:
+        """Execute full 8-phase flow: Auth -> Token -> Template -> Fields -> SQL Table -> Verify -> WebReport -> Form."""
+        start = time.monotonic()
+        pre_flight_validate(param)
+        target_form_folder = form_parent_folder_id or param.template.parent_folder_id
+
+        with OtcsSession(
+            param.connection,
+            param.execution,
+            transport=self._transport,
+        ) as session:
+            # Phases 1 & 2: OTDS auth + fetch_secure_request_token
+            latest_token = session.authenticate()
+
+            # Phases 3 & 4: Create/Sync Form Template & Fields/Sets
+            tpl_res, latest_token, painter_snapshot = self._run_template_sync_in_session(
+                session=session,
+                param=param,
+                latest_token=latest_token,
+                start_time=start,
+            )
+
+            if param.execution.dry_run:
+                template_view = (
+                    {
+                        "template_obj_id": tpl_res.template_obj_id,
+                        "template_name": param.template.name,
+                        "field_count": len(tpl_res.existing_template_fields),
+                        "fields": tpl_res.existing_template_fields,
+                    }
+                    if tpl_res.existing_template_fields
+                    else {}
+                )
+                return TemplateFormExecutionResult(
+                    status="would_execute",
+                    template_obj_id=tpl_res.template_obj_id,
+                    template_name=param.template.name,
+                    parent_folder_id=param.template.parent_folder_id,
+                    webreport_obj_id=None,
+                    webreport_name=webreport_name,
+                    form_obj_id=None,
+                    form_name=form_name,
+                    sql_table_name=sql_table_name,
+                    table_published=False,
+                    table_verified=False,
+                    dry_run=True,
+                    template_view=template_view,
+                    steps={"template": tpl_res.to_dict()},
+                    duration_seconds=round(time.monotonic() - start, 3),
+                )
+
+            obj_id = tpl_res.template_obj_id
+            if not obj_id:
+                raise TemplateNotFoundError(
+                    f"Form Template '{param.template.name}' did not yield a template_obj_id."
+                )
+
+            # Capture full Template View (all fields, types, IDs) via 03.2_View_Templates if not already fetched
+            if painter_snapshot is None:
+                painter_snapshot = self._view_template(
+                    session, param, obj_id, step_name="03.2_view_template_full"
+                )
+                if painter_snapshot.secure_request_token:
+                    latest_token = painter_snapshot.secure_request_token
+
+            template_view: dict[str, Any] = {
+                "template_obj_id": obj_id,
+                "template_name": param.template.name,
+                "field_count": len(painter_snapshot.attributes),
+                "fields": painter_snapshot.to_structure_summary(),
+            }
+
+            # Phases 5 & 6: Publish SQL table & Verify Template Schema
+            table_start = time.monotonic()
+            table_res, latest_token = self._publish_and_verify_in_session(
+                session=session,
+                connection=param.connection,
+                obj_id=obj_id,
+                resolved_name=param.template.name,
+                parent_folder_id=param.template.parent_folder_id,
+                sql_table_name=sql_table_name,
+                latest_token=latest_token,
+                verify=verify_table,
+                start_time=table_start,
+            )
+
+            # Phase 7: Create / Reuse WebReport View inside Template
+            wr_start = time.monotonic()
+            wr_res, latest_token = self._create_webreport_view_in_session(
+                session=session,
+                connection=param.connection,
+                obj_id=obj_id,
+                template_name=param.template.name,
+                parent_folder_id=param.template.parent_folder_id,
+                webreport_name=webreport_name,
+                comment=webreport_comment,
+                reportview_list=reportview_list,
+                on_exists=webreport_on_exists,
+                latest_token=latest_token,
+                start_time=wr_start,
+            )
+
+            # Phase 8: Create / Reuse Form linked to Template & WebReport
+            form_start = time.monotonic()
+            form_res, _ = self._create_form_in_session(
+                session=session,
+                connection=param.connection,
+                obj_id=obj_id,
+                template_name=param.template.name,
+                template_parent_folder_id=param.template.parent_folder_id,
+                form_parent_folder_id=target_form_folder,
+                form_name=form_name,
+                webreport_name=wr_res.webreport_name,
+                comment=form_comment,
+                storage_mechanism=storage_mechanism,
+                submit_mechanism=submit_mechanism,
+                on_exists=form_on_exists,
+                latest_token=latest_token,
+                start_time=form_start,
+            )
+
+            return TemplateFormExecutionResult(
+                status="completed",
+                template_obj_id=obj_id,
+                template_name=param.template.name,
+                parent_folder_id=param.template.parent_folder_id,
+                webreport_obj_id=wr_res.webreport_obj_id,
+                webreport_name=wr_res.webreport_name,
+                form_obj_id=form_res.form_obj_id,
+                form_name=form_res.form_name,
+                sql_table_name=sql_table_name,
+                table_published=table_res.published,
+                table_verified=table_res.verified,
+                dry_run=False,
+                template_view=template_view,
+                steps={
+                    "template": tpl_res.to_dict(),
+                    "table": table_res.to_dict(),
+                    "webreport": wr_res.to_dict(),
+                    "form": form_res.to_dict(),
+                },
                 duration_seconds=round(time.monotonic() - start, 3),
             )
+
+    def _create_webreport_view_in_session(
+        self,
+        *,
+        session: OtcsSession,
+        connection: ConnectionConfig,
+        obj_id: str,
+        template_name: str | None,
+        parent_folder_id: str | None,
+        webreport_name: str,
+        comment: str,
+        reportview_list: str,
+        on_exists: str,
+        latest_token: str,
+        start_time: float,
+    ) -> tuple[WebReportOperationResult, str]:
+        """Execute Steps 7a-7c (00_04 listviews -> 00_05 open create -> 00_06 submit WebReport)."""
+        cs_path = connection.cs_path
+        if parent_folder_id:
+            browse_next_url = (
+                f"{cs_path}?func=ll&objId={parent_folder_id}&objAction=browse&viewType=1"
+            )
+            submit_next_url = (
+                f"{cs_path}?func=ll&objid={parent_folder_id}&objAction=browse&sort=name"
+            )
+        else:
+            browse_next_url = (
+                f"{cs_path}?func=ll&objid={obj_id}&objAction=listviews&sort=name"
+            )
+            submit_next_url = browse_next_url
+
+        # 7a (00_04): List Custom Views inside Form Template
+        list_html = session.get_page(
+            {
+                "func": "ll",
+                "objid": obj_id,
+                "objAction": "listviews",
+                "sort": "name",
+                "nexturl": browse_next_url,
+            },
+            step_name="00_04_list_custom_views",
+        )
+        list_views = parse_list_views_page(list_html)
+        if list_views.secure_request_token:
+            latest_token = list_views.secure_request_token
+
+        resolved_tpl_name = template_name or ""
+        if not resolved_tpl_name and ":" in list_views.template_title:
+            resolved_tpl_name = list_views.template_title.split(":", 1)[1].strip()
+
+        existing = list_views.find_view(webreport_name)
+        if existing is not None:
+            if on_exists == "error":
+                raise TemplateExistsError(
+                    f"WebReport '{webreport_name}' already exists in template {obj_id} "
+                    f"(objId={existing.obj_id})."
+                )
+            return (
+                WebReportOperationResult(
+                    status="reused_existing" if on_exists == "reuse" else "skipped",
+                    template_obj_id=obj_id,
+                    template_name=resolved_tpl_name or None,
+                    webreport_obj_id=existing.obj_id,
+                    webreport_name=existing.name,
+                    reportview_list=reportview_list,
+                    duration_seconds=round(time.monotonic() - start_time, 3),
+                ),
+                latest_token,
+            )
+
+        # 7b (00_05): Open WebReport (objType=30303) Create Form
+        open_html = session.get_page(
+            {
+                "func": "ll",
+                "objType": "30303",
+                "objAction": "create",
+                "parentId": obj_id,
+                "nextURL": browse_next_url,
+            },
+            step_name="00_05_open_create_webreport",
+        )
+        wr_form = parse_create_webreport_form(open_html)
+        wr_token = wr_form.secure_request_token or latest_token
+
+        selected_rv = reportview_list
+        rv_select = wr_form.selects.get("reportviewList")
+        if rv_select is not None and rv_select.options:
+            resolved_rv = rv_select.find_by_text_or_value(reportview_list)
+            if resolved_rv is not None:
+                selected_rv = resolved_rv
+
+        payload = dict(wr_form.form_fields)
+        payload.update(
+            {
+                "func": "ll",
+                "objType": "30303",
+                "objAction": "create2",
+                "parentId": obj_id,
+                "noApplet": payload.get("noApplet", "false") or "false",
+                "secureRequestToken": wr_token,
+                "nextURL": submit_next_url,
+                "name_en": webreport_name,
+                "comment_en": comment,
+                "name": webreport_name,
+                "comment": comment,
+                "createLiveReport": payload.get("createLiveReport", "false") or "false",
+                "reportview-type": payload.get("reportview-type", "all") or "all",
+                "versionFile": "(binary)",
+                "reportviewList": selected_rv,
+                "versionLiveReport": "(binary)",
+                "InheritRequired": payload.get("InheritRequired", "0") or "0",
+                "CREATE_Required": payload.get("CREATE_Required", "1") or "1",
+                "CREATE_Edited": payload.get("CREATE_Edited", "0") or "0",
+                "CREATE_CacheID": payload.get("CREATE_CacheID", "0") or "0",
+                "CREATE_VerNum": payload.get("CREATE_VerNum", "0") or "0",
+                "CatNamesList": payload.get("CatNamesList", "{}") or "{}",
+                "CTT_ID": obj_id,
+                "CTT_PathSaved": resolved_tpl_name or obj_id,
+                "CTT_Path": resolved_tpl_name or obj_id,
+            }
+        )
+
+        # 7c (00_06): Submit WebReport creation and resolve new WebReport ID
+        submit_html = session.post_form(payload, step_name="00_06_submit_webreport")
+        created_view = None
+        next_token = None
+        try:
+            post_views = parse_list_views_page(submit_html)
+            created_view = post_views.find_view(webreport_name)
+            next_token = post_views.secure_request_token
+        except FormParseError:
+            post_views = None
+
+        if created_view is None:
+            verify_views_html = session.get_page(
+                {
+                    "func": "ll",
+                    "objid": obj_id,
+                    "objAction": "listviews",
+                    "sort": "name",
+                    "nexturl": browse_next_url,
+                },
+                step_name="00_06b_read_created_webreport",
+            )
+            post_views = parse_list_views_page(verify_views_html)
+            created_view = post_views.find_view(webreport_name)
+            next_token = post_views.secure_request_token or next_token
+
+        if created_view is None:
+            raise TemplateNotFoundError(
+                f"Created WebReport '{webreport_name}' was not found in template {obj_id} listviews."
+            )
+
+        latest_token = next_token or session.refresh_request_token()
+        return (
+            WebReportOperationResult(
+                status="created",
+                template_obj_id=obj_id,
+                template_name=resolved_tpl_name or None,
+                webreport_obj_id=created_view.obj_id,
+                webreport_name=created_view.name,
+                reportview_list=selected_rv,
+                duration_seconds=round(time.monotonic() - start_time, 3),
+            ),
+            latest_token,
+        )
+
+    def _create_form_in_session(
+        self,
+        *,
+        session: OtcsSession,
+        connection: ConnectionConfig,
+        obj_id: str,
+        template_name: str | None,
+        template_parent_folder_id: str | None,
+        form_parent_folder_id: str | None,
+        form_name: str,
+        webreport_name: str | None,
+        comment: str,
+        storage_mechanism: str,
+        submit_mechanism: str,
+        on_exists: str,
+        latest_token: str,
+        start_time: float,
+    ) -> tuple[FormOperationResult, str]:
+        """Execute Steps 8a-8d (00_07 menu -> 00_08 token -> 00_09_01 create -> 00_09_02 create2)."""
+        cs_path = connection.cs_path
+        target_folder_id = form_parent_folder_id or template_parent_folder_id
+
+        browse_folder_name = ""
+        if target_folder_id:
+            existing_form, browse_tok, browse_folder_name = self._find_row_in_folder(
+                session,
+                target_folder_id,
+                form_name,
+                obj_type="223",
+                type_name="Form",
+                step_name="precheck_form_folder",
+            )
+            if browse_tok:
+                latest_token = browse_tok
+            if existing_form is not None:
+                if on_exists == "error":
+                    raise TemplateExistsError(
+                        f"Form '{form_name}' already exists in folder {target_folder_id} "
+                        f"(objId={existing_form.data_id})."
+                    )
+                return (
+                    FormOperationResult(
+                        status="reused_existing" if on_exists == "reuse" else "skipped",
+                        template_obj_id=obj_id,
+                        template_name=template_name,
+                        form_obj_id=existing_form.data_id,
+                        form_name=existing_form.name,
+                        parent_folder_id=target_folder_id,
+                        webreport_name=webreport_name,
+                        storage_mechanism=storage_mechanism,
+                        submit_mechanism=submit_mechanism,
+                        duration_seconds=round(time.monotonic() - start_time, 3),
+                    ),
+                    latest_token,
+                )
+
+        # 8a (00_07): Template Functions Menu to discover AFT_ID, AFT_PATH & parentid
+        ref_folder = target_folder_id or obj_id
+        menu_next_url = (
+            f"{cs_path}?func=ll&objId={ref_folder}&objAction=browse&viewType=1"
+        )
+        menu_html = session.get_page(
+            {
+                "func": "ll",
+                "objid": obj_id,
+                "objAction": "functionsmenu2",
+                "targetDiv": obj_id,
+                "nexturl": menu_next_url,
+            },
+            step_name="00_07_functions_menu_for_form",
+        )
+        menu_links = parse_functions_menu_for_form(menu_html)
+
+        effective_folder_id = target_folder_id or menu_links.parent_id or obj_id
+        effective_folder_name = browse_folder_name or menu_links.folder_name or effective_folder_id
+        template_browse_url = (
+            f"{cs_path}?func=ll&objid={obj_id}&objAction=browse&sort=name"
+        )
+        folder_browse_url = (
+            f"{cs_path}?func=ll&objid={effective_folder_id}&objAction=browse&sort=name"
+        )
+
+        # 8b (00_08): Fetch fresh CreateForm token before posting Make Form Step 1
+        make_form_html = session.get_page(
+            {
+                "func": "ll",
+                "objid": obj_id,
+                "objAction": "create",
+                "sort": "name",
+                "nexturl": menu_next_url,
+            },
+            step_name="00_08_make_form_token",
+        )
+        try:
+            tok_defaults = parse_create_webreport_form(make_form_html)
+            step1_token = tok_defaults.secure_request_token or latest_token
+        except FormParseError:
+            step1_token = (
+                extract_secure_request_token(parse_html(make_form_html)) or latest_token
+            )
+
+        # 8c (00_09_01): Post Form Step 1 (objType=223, objAction=create) -> LL_FormView & fresh token
+        step1_payload = {
+            "func": "ll",
+            "objType": "223",
+            "objAction": "create",
+            "parentId": obj_id,
+            "nextURL": template_browse_url,
+            "preDone": "Done",
+            "secureRequestToken": step1_token,
+            "AFT_ID": menu_links.aft_id,
+            "AFT_PathSaved": menu_links.aft_path,
+            "AFT_Path": menu_links.aft_path,
+            "LL_StorageMech": storage_mechanism,
+            "LL_SubmitMech": submit_mechanism,
+        }
+        step1_html = session.post_form(step1_payload, step_name="00_09_01_submit_form_step1")
+        step2 = parse_create_form_step2(step1_html)
+
+        form_view_sel = step2.selects.get("LL_FormView")
+        resolved_form_view = webreport_name or "?"
+        if form_view_sel is not None:
+            if webreport_name:
+                found_opt = form_view_sel.find_by_text_or_value(webreport_name)
+                if found_opt is None:
+                    available = ", ".join(o.value for o in form_view_sel.options)
+                    raise ConfigValidationError(
+                        f"WebReport view '{webreport_name}' not listed in LL_FormView options ({available})."
+                    )
+                resolved_form_view = found_opt
+            elif form_view_sel.selected_value is not None:
+                resolved_form_view = form_view_sel.selected_value
+
+        # 8d (00_09_02): Submit Form Step 2 (objType=223, objAction=create2) with Step 8c's token
+        step2_payload = dict(step2.form_fields)
+        step2_payload.update(
+            {
+                "func": "ll",
+                "objType": "223",
+                "objAction": "create2",
+                "parentId": effective_folder_id,
+                "noApplet": step2_payload.get("noApplet", "false") or "false",
+                "secureRequestToken": step2.secure_request_token,
+                "nextURL": folder_browse_url,
+                "name_en": form_name,
+                "comment_en": comment,
+                "name": form_name,
+                "comment": comment,
+                "AFT_ID": menu_links.aft_id,
+                "LL_StorageMech": step2_payload.get("LL_StorageMech", storage_mechanism) or storage_mechanism,
+                "LL_SubmitMech": step2_payload.get("LL_SubmitMech", submit_mechanism) or submit_mechanism,
+                "LL_FormView": resolved_form_view,
+                "InheritRequired": step2_payload.get("InheritRequired", "0") or "0",
+                "CREATE_Required": step2_payload.get("CREATE_Required", "1") or "1",
+                "CREATE_Edited": step2_payload.get("CREATE_Edited", "0") or "0",
+                "CREATE_CacheID": step2_payload.get("CREATE_CacheID", "0") or "0",
+                "CREATE_VerNum": step2_payload.get("CREATE_VerNum", "0") or "0",
+                "CatNamesList": step2_payload.get("CatNamesList", "{}") or "{}",
+                "CTT_ID": effective_folder_id,
+                "CTT_PathSaved": effective_folder_name,
+                "CTT_Path": effective_folder_name,
+            }
+        )
+        step2_html = session.post_form(step2_payload, step_name="00_09_02_submit_form_step2")
+
+        created_row: BrowseRow | None = None
+        next_token: str | None = None
+        try:
+            browse_after = parse_browse_page(step2_html)
+            created_row = find_row_by_name_and_type(
+                browse_after.rows,
+                form_name,
+                obj_type="223",
+                type_name="Form",
+            )
+            next_token = browse_after.secure_request_token
+        except FormParseError:
+            next_token = extract_secure_request_token(parse_html(step2_html))
+
+        if created_row is None:
+            created_row, browse_tok, _ = self._find_row_in_folder(
+                session,
+                effective_folder_id,
+                form_name,
+                obj_type="223",
+                type_name="Form",
+                step_name="00_09_02b_read_created_form",
+            )
+            next_token = browse_tok or next_token
+
+        if created_row is None:
+            raise TemplateNotFoundError(
+                f"Created Form '{form_name}' was not found in folder {effective_folder_id}."
+            )
+
+        latest_token = next_token or session.refresh_request_token()
+        return (
+            FormOperationResult(
+                status="created",
+                template_obj_id=obj_id,
+                template_name=template_name,
+                form_obj_id=created_row.data_id,
+                form_name=created_row.name,
+                parent_folder_id=effective_folder_id,
+                webreport_name=webreport_name,
+                storage_mechanism=storage_mechanism,
+                submit_mechanism=submit_mechanism,
+                duration_seconds=round(time.monotonic() - start_time, 3),
+            ),
+            latest_token,
+        )
 
     def verify_template_schema(
         self,

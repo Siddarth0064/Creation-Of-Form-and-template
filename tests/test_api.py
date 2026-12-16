@@ -68,6 +68,8 @@ class TestFastApiEndpoints(unittest.TestCase):
                 "POST /api/v1/templates/create",
                 "POST /api/v1/templates/publish",
                 "POST /api/v1/templates/verify",
+                "POST /api/v1/template-form/create",
+                "POST /template-form/create",
             ],
         )
         self.assertEqual(
@@ -229,6 +231,70 @@ class TestFastApiEndpoints(unittest.TestCase):
         self.assertEqual(view_resp.json()["endpoint"], "create_view")
         self.assertEqual(view_resp.json()["status"], "planned")
 
+    def test_template_form_end_to_end_routes_and_validation(self) -> None:
+        app = create_app()
+        server = MockOtcsServer()
+        app.dependency_overrides[get_orchestrator] = lambda: TemplateOrchestrator(
+            transport=httpx.MockTransport(server.handler)
+        )
+        client = TestClient(app)
+
+        payload = {
+            "connection": {
+                "otds_domain": "192.168.1.89:8080",
+                "otcs_domain": "192.168.1.89",
+                "username": "Admin",
+                "password": "secret",
+            },
+            "template": {
+                "name": "Pipeline_Template_8",
+                "comment": "Pipeline test",
+                "parent_folder_id": "11391",
+            },
+            "fields": [
+                {"type": "text_field", "name": "EmployeeName"},
+                {"type": "int", "name": "Age"},
+            ],
+            "table": {"sql_table_name": "demo4", "verify": True},
+            "webreport": {"name": "testing3"},
+            "form": {"name": "TestingForm"},
+        }
+
+        # Dry-run on /api/v1/template-form/create makes no POST mutations
+        dry_resp = client.post("/api/v1/template-form/create?dry_run=true", json=payload)
+        self.assertEqual(dry_resp.status_code, 200, msg=dry_resp.text)
+        self.assertEqual(dry_resp.json()["status"], "would_execute")
+        self.assertTrue(dry_resp.json()["dry_run"])
+
+        # Full execution via requested /template-form/create route
+        resp = client.post("/template-form/create", json=payload)
+        self.assertEqual(resp.status_code, 200, msg=resp.text)
+        body = resp.json()
+        self.assertEqual(body["status"], "completed")
+        self.assertEqual(body["template_obj_id"], "12155")
+        self.assertEqual(body["webreport_obj_id"], "11569")
+        self.assertEqual(body["form_obj_id"], "13553")
+        self.assertTrue(body["table_published"])
+        self.assertTrue(body["table_verified"])
+        self.assertEqual(body["template_view"]["field_count"], 2)
+        self.assertEqual(
+            {f["name"] for f in body["template_view"]["fields"]},
+            {"EmployeeName", "Age"},
+        )
+
+        # Flat convenience payload works and 409 Conflict raised if webreport.on_exists='error'
+        conflict_payload = {
+            "connection": payload["connection"],
+            "template": payload["template"],
+            "fields": payload["fields"],
+            "sql_table_name": "demo4",
+            "webreport": {"name": "testing3", "on_exists": "error"},
+            "form_name": "TestingForm2",
+        }
+        conflict_resp = client.post("/api/v1/template-form/create", json=conflict_payload)
+        self.assertEqual(conflict_resp.status_code, 409)
+        self.assertEqual(conflict_resp.json()["error"], "template_already_exists")
+
     def test_postman_collection_json_is_valid_and_has_all_endpoints(self) -> None:
         collection_path = ROOT_DIR / "postman" / "OTCS_Form_Template_API.postman_collection.json"
         data = json.loads(collection_path.read_text(encoding="utf-8"))
@@ -242,6 +308,7 @@ class TestFastApiEndpoints(unittest.TestCase):
                 "2. Publish Template (Active)",
                 "2b. Verify Template Schema (Active)",
                 "3. Create View (Planned)",
+                "4. Create Template + Table + WebReport + Form (Active)",
             ],
         )
         # Ensure raw bodies inside Postman requests are valid JSON

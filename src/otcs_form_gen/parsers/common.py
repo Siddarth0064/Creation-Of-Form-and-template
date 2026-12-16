@@ -6,7 +6,7 @@ import re
 from lxml import html as lxml_html
 from lxml.html import HtmlElement
 
-from otcs_form_gen.client.exceptions import FormParseError
+from otcs_form_gen.client.exceptions import FormParseError, OtcsServerError
 
 
 def parse_html(html_text: str) -> HtmlElement:
@@ -38,6 +38,42 @@ def extract_hidden_inputs(form: HtmlElement) -> dict[str, str]:
         if input_type == "hidden" and name:
             result[name] = inp.get("value") or ""
     return result
+
+
+def extract_non_hidden_inputs(form: HtmlElement) -> dict[str, str]:
+    """Extract text/checkbox default values from non-hidden <input> controls."""
+    result: dict[str, str] = {}
+    for inp in form.xpath(".//input"):
+        name = inp.get("name")
+        inp_type = (inp.get("type") or "text").strip().lower()
+        if not name or inp_type in ("button", "submit", "reset", "hidden"):
+            continue
+        if inp_type == "checkbox":
+            if "checked" in inp.attrib:
+                result[name] = inp.get("value") or "on"
+        else:
+            result.setdefault(name, inp.get("value") or "")
+    return result
+
+
+def raise_if_otcs_error_page(doc: HtmlElement, *, step: str) -> None:
+    """Raise OtcsServerError if doc renders an OTCS Error title or error banner."""
+    title_els = doc.xpath("//title/text()")
+    title = " ".join(t.strip() for t in title_els if t.strip()).lower()
+    if title == "error" or "content server error" in title:
+        raise OtcsServerError(
+            "OTCS returned an error page: " + extract_error_summary(doc),
+            step=step,
+        )
+    err_nodes = doc.xpath(
+        "//*[contains(@class, 'cs-form-message-error') or @id='errMsg' or contains(@class, 'errorMessage')]"
+    )
+    for node in err_nodes:
+        if " ".join(node.text_content().split()):
+            raise OtcsServerError(
+                "OTCS reported an error: " + extract_error_summary(doc),
+                step=step,
+            )
 
 
 def extract_secure_request_token(

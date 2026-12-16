@@ -1,4 +1,4 @@
-# OTCS Form Template Generator — End-to-End API Reference (`v0.7.0`)
+# OTCS Form Template Generator — End-to-End API Reference (`v0.8.0`)
 
 Complete REST API specification, OTCS HTTP flow mapping, request/response schemas, query overrides, error mappings, and Postman / cURL / PowerShell examples.
 
@@ -68,7 +68,8 @@ Client / Postman
 | `POST` | `/api/v1/templates/create` | **Active (`200`)** | Create a new Form Template or sync new fields/sets into an existing one |
 | `POST` | `/api/v1/templates/publish` | **Active (`200`)** | Publish relational SQL table (`SQLTableCreate=1`) and verify schema (`SQLTableCreate=3`) |
 | `POST` | `/api/v1/templates/verify` | **Active (`200`)** | Verify existing relational SQL table compatibility (`SQLTableCreate=3`) |
-| `POST` | `/api/v1/templates/views/create` | **Planned (`501`)** | Scaffolded schema & route for creating Form Views |
+| `POST` | `/api/v1/template-form/create` (alias `/template-form/create`) | **Active (`200`)** | End-to-end Auth → Template → Fields/Sets → SQL Table → Verify → WebReport → Form; returns all IDs & `template_view` |
+| `POST` | `/api/v1/templates/views/create` | **Planned (`501`)** | Scaffolded schema & route for standalone Form Views |
 
 ---
 
@@ -111,7 +112,7 @@ Returns service health, installed version, active field handler keys, and endpoi
 ```json
 {
   "status": "ok",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "active_field_types": [
     "date_field",
     "integer_field",
@@ -123,7 +124,9 @@ Returns service health, installed version, active field handler keys, and endpoi
   "active_endpoints": [
     "POST /api/v1/templates/create",
     "POST /api/v1/templates/publish",
-    "POST /api/v1/templates/verify"
+    "POST /api/v1/templates/verify",
+    "POST /api/v1/template-form/create",
+    "POST /template-form/create"
   ],
   "planned_endpoints": [
     "POST /api/v1/templates/views/create"
@@ -382,7 +385,75 @@ Possible `status` values:
 
 ---
 
-### 4.5 `POST /api/v1/templates/views/create` — Create Form View (Planned, `501`)
+### 4.5 `POST /api/v1/template-form/create` & `POST /template-form/create` — Full End-to-End Pipeline
+
+Executes all 8 OTCS phases in a single authenticated session:
+1. `authenticate_otds` → `2. fetch_secure_request_token`
+3. Create or reuse Form Template (`objType=230`) → `4.` Create/sync missing Fields & Sets (`x.1`→`x.2`→`x.3`)
+4. Inspect `03.2_View_Templates` (`template_view` with all fields, types, and IDs)
+5. Publish SQL table (`SQLTableCreate=1`) → `6.` Verify SQL table schema (`SQLTableCreate=3`)
+6. List custom views (`00_04`) & create/reuse WebReport (`objType=30303`, `00_05`→`00_06`) → `webreport_obj_id`
+7. Open template `functionsmenu2` (`00_07`) → create token (`00_08`) → submit Form step 1 (`00_09_01` `LL_FormView`) → submit Form step 2 (`00_09_02` `objType=223`) → `form_obj_id`
+
+- **URL:** `POST /template-form/create` *(or `POST /api/v1/template-form/create`)*
+- **Optional Query Params:** `?dry_run=true`, `?debug_html=true`, `?verify_table=false`
+- **Sample Param JSON:** [`configs/param.template_form.sample.json`](../configs/param.template_form.sample.json)
+
+#### Request Schema (`TemplateFormCreateRequest`)
+Accepts `connection`, `template`, `fields`, `sets`, `execution`, plus:
+- `table`: `{ "sql_table_name": "demo4", "verify": true }`
+- `webreport`: `{ "name": "testing3", "comment": "", "reportview_list": "BlankReport", "on_exists": "reuse" }`
+- `form`: `{ "name": "TestingForm", "comment": "", "parent_folder_id": null, "storage_mechanism": "0", "submit_mechanism": "1", "on_exists": "reuse" }`
+
+*(Flat aliases `sql_table_name`, `webreport_name`, and `form_name` are also promoted automatically when nested sections are omitted.)*
+
+#### Sample Response (`200 OK`)
+```json
+{
+  "status": "completed",
+  "template_obj_id": "12415",
+  "template_name": "Sample_Generated_Template8",
+  "parent_folder_id": "11391",
+  "webreport_obj_id": "11569",
+  "webreport_name": "testing3",
+  "form_obj_id": "13553",
+  "form_name": "TestingForm",
+  "sql_table_name": "demo4",
+  "table_published": true,
+  "table_verified": true,
+  "dry_run": false,
+  "template_view": {
+    "template_obj_id": "12415",
+    "template_name": "Sample_Generated_Template8",
+    "field_count": 2,
+    "fields": [
+      {
+        "attr_id": "2",
+        "name": "EmployeeName",
+        "label_id": "label_1_1_2",
+        "parent_id": "1",
+        "is_set": false,
+        "set_parent_id": null,
+        "type_label": "Text: Field",
+        "rows_info": "3 (5 max)",
+        "required": true,
+        "details": { "fixed_rows": false, "num_rows": 3, "max_rows": 5, "length": 64, "display_len": 32 }
+      }
+    ]
+  },
+  "steps": {
+    "template": {},
+    "table": {},
+    "webreport": {},
+    "form": {}
+  },
+  "duration_seconds": 2.15
+}
+```
+
+---
+
+### 4.6 `POST /api/v1/templates/views/create` — Create Form View (Planned, `501`)
 
 Scaffolded route reserved for **Endpoint 3** (OTCS Form View generation). Accepts `CreateViewRequest` (`connection`, `template_obj_id` / `template_name` + `parent_folder_id`, `view_name`, `options`) and returns HTTP `501 Not Implemented`:
 

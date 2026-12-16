@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import unittest
+from urllib.parse import quote
 
 import httpx
 
@@ -58,6 +59,10 @@ class MockOtcsServer:
         self.uncommitted_caches: dict[str, list[dict[str, str]]] = {}
         self.published_tables: dict[str, str] = dict(published_tables or {})
         self.fail_next_verify: bool = False
+        self.next_webreport_id = 11569
+        self.next_form_id = 13553
+        self.webreports: dict[str, list[dict[str, str]]] = {}
+        self.forms: list[dict[str, str]] = []
 
     def _next_token(self) -> str:
         self.token_seq += 1
@@ -93,6 +98,8 @@ class MockOtcsServer:
                             "link": f"/otcs/cs.exe?func=ll&objId={self.created_template_id}&objAction=editformtemplate",
                         }
                     )
+                for form_entry in self.forms:
+                    rows.append(dict(form_entry))
                 tok = self._next_token()
                 payload_json = json.dumps(
                     {
@@ -105,6 +112,7 @@ class MockOtcsServer:
                 html = (
                     f"<html><body>"
                     f"<form name='BrowseViewFrm'>"
+                    f"<input type='hidden' name='name' value='Form And Template Creation PlayZone'>"
                     f"<input type='hidden' name='secureRequestToken' value='{tok}'>"
                     f"</form>"
                     f"<script>DataStringToVariables( '{payload_json}' );</script>"
@@ -114,19 +122,64 @@ class MockOtcsServer:
 
             if action == "create":
                 tok = self._next_token()
-                html = (
-                    f"<html><body><form action='/otcs/cs.exe' method='post'>"
-                    f"<input type='hidden' name='func' value='ll'>"
-                    f"<input type='hidden' name='objType' value='230'>"
-                    f"<input type='hidden' name='objAction' value='create2'>"
-                    f"<input type='hidden' name='CTT_ID' value='{params.get('parentId', '')}'>"
-                    f"<input type='hidden' name='CTT_Path' value='Dynamic PlayZone'>"
-                    f"<input type='hidden' name='CTT_PathSaved' value='Dynamic PlayZone'>"
-                    f"<input type='hidden' name='templatetype' value='Standard'>"
-                    f"<input type='hidden' name='secureRequestToken' value='{tok}'>"
-                    f"</form></body></html>"
-                )
+                obj_type = params.get("objType", "230")
+                parent_id = params.get("parentId", params.get("objid", ""))
+                if obj_type == "30303":
+                    html = (
+                        f"<html><body><form name='CreateForm' action='/otcs/cs.exe' method='post'>"
+                        f"<input type='hidden' name='func' value='ll'>"
+                        f"<input type='hidden' name='objType' value='30303'>"
+                        f"<input type='hidden' name='objAction' value='create2'>"
+                        f"<input type='hidden' name='parentId' value='{parent_id}'>"
+                        f"<input type='hidden' name='CTT_ID' value='{parent_id}'>"
+                        f"<input type='hidden' name='CTT_Path' value='{self.template_name or ''}'>"
+                        f"<input type='hidden' name='CTT_PathSaved' value='{self.template_name or ''}'>"
+                        f"<input type='hidden' name='secureRequestToken' value='{tok}'>"
+                        f"<select name='reportviewList'>"
+                        f"<option value='BlankReport' selected>Blank WebReport</option>"
+                        f"</select>"
+                        f"</form></body></html>"
+                    )
+                else:
+                    html = (
+                        f"<html><body><form name='CreateForm' action='/otcs/cs.exe' method='post'>"
+                        f"<input type='hidden' name='func' value='ll'>"
+                        f"<input type='hidden' name='objType' value='230'>"
+                        f"<input type='hidden' name='objAction' value='create2'>"
+                        f"<input type='hidden' name='CTT_ID' value='{parent_id}'>"
+                        f"<input type='hidden' name='CTT_Path' value='Dynamic PlayZone'>"
+                        f"<input type='hidden' name='CTT_PathSaved' value='Dynamic PlayZone'>"
+                        f"<input type='hidden' name='templatetype' value='Standard'>"
+                        f"<input type='hidden' name='secureRequestToken' value='{tok}'>"
+                        f"</form></body></html>"
+                    )
                 return httpx.Response(200, text=html)
+
+            if action == "listviews":
+                obj_id = params.get("objid", self.created_template_id or "12155")
+                return httpx.Response(
+                    200,
+                    text=self._render_listviews_html(obj_id, tok=self._next_token()),
+                )
+
+            if action == "functionsmenu2":
+                obj_id = params.get("objid", self.created_template_id or "12155")
+                tpl_name = self.template_name or "Sample_Generated_Template"
+                aft_path = f"Enterprise:Form And Template Creation PlayZone:{tpl_name}"
+                encoded_url = quote(
+                    f"/otcs/cs.exe?func=ll&objType=223&ObjAction=create&AFT_ID={obj_id}"
+                    f"&AFT_PATH={quote(aft_path, safe='')}&parentid=11391",
+                    safe="",
+                )
+                return httpx.Response(
+                    200,
+                    text=(
+                        f"<html><body><span id='functionMenu{obj_id}'>"
+                        f"<div onclick=\"popup_callback( '{encoded_url}', '' );return false;\">"
+                        f"<a id='menuItem_Make Form_{obj_id}' href='#'>Make Form</a></div>"
+                        f"</span></body></html>"
+                    ),
+                )
 
             if action == "editformtemplate":
                 return httpx.Response(200, text=self._render_painter_html(self.committed_attrs, cache_id="900"))
@@ -155,7 +208,86 @@ class MockOtcsServer:
                 text=f"<html><title>Token Error</title><body>Expected {self.valid_token}, got {sent_token}</body></html>",
             )
 
+        if action == "create" and fields.get("objType") == "223":
+            aft_id = fields["AFT_ID"]
+            tok = self._next_token()
+            view_opts = "".join(
+                f"<option value='{v['name']}'>{v['name']}</option>"
+                for v in self.webreports.get(aft_id, [])
+            )
+            html = (
+                f"<html><head><title>Add: Form</title></head><body>"
+                f"<form name='CreateForm' action='/otcs/cs.exe' method='post'>"
+                f"<input type='hidden' name='func' value='ll'>"
+                f"<input type='hidden' name='objType' value='223'>"
+                f"<input type='hidden' name='objAction' value='create2'>"
+                f"<input type='hidden' name='parentId' value='{aft_id}'>"
+                f"<input type='hidden' name='secureRequestToken' value='{tok}'>"
+                f"<input type='hidden' name='AFT_ID' value='{aft_id}'>"
+                f"<input type='hidden' name='LL_StorageMech' value='{fields.get('LL_StorageMech', '0')}'>"
+                f"<input type='hidden' name='LL_SubmitMech' value='{fields.get('LL_SubmitMech', '1')}'>"
+                f"<input type='hidden' name='LL_RetainMechs' value='An unknown feature was specified'>"
+                f"<select name='LL_FormView'><option value='?' selected>&lt;None&gt;</option>{view_opts}</select>"
+                f"</form></body></html>"
+            )
+            return httpx.Response(200, text=html)
+
         if action == "create2":
+            obj_type = fields.get("objType", "230")
+            if obj_type == "30303":
+                tpl_id = fields["parentId"]
+                wr_id = str(self.next_webreport_id)
+                self.next_webreport_id += 1
+                self.webreports.setdefault(tpl_id, []).append(
+                    {"obj_id": wr_id, "name": fields["name"]}
+                )
+                return httpx.Response(
+                    200,
+                    text=self._render_listviews_html(tpl_id, tok=self._next_token()),
+                )
+
+            if obj_type == "223":
+                fid = str(self.next_form_id)
+                self.next_form_id += 1
+                self.forms.append(
+                    {
+                        "dataId": fid,
+                        "name": fields["name"],
+                        "type": "223",
+                        "typeName": "Form",
+                        "versionNum": "0",
+                        "dateReal": "20261216090000",
+                        "link": f"/otcs/cs.exe?func=ll&objId={fid}&objAction=EditForm",
+                    }
+                )
+                rows = []
+                if self.created_template_id and self.template_name:
+                    rows.append(
+                        {
+                            "dataId": self.created_template_id,
+                            "name": self.template_name,
+                            "type": "230",
+                            "typeName": "Form Template",
+                            "versionNum": "0",
+                            "dateReal": "20261215090000",
+                            "link": f"/otcs/cs.exe?func=ll&objId={self.created_template_id}&objAction=editformtemplate",
+                        }
+                    )
+                rows.extend(self.forms)
+                tok = self._next_token()
+                payload_json = json.dumps(
+                    {"currentPageNum": 0, "totalPages": 1, "totalCount": len(rows), "myRows": rows}
+                )
+                return httpx.Response(
+                    200,
+                    text=(
+                        f"<html><body><form name='BrowseViewFrm'>"
+                        f"<input type='hidden' name='name' value='Form And Template Creation PlayZone'>"
+                        f"<input type='hidden' name='secureRequestToken' value='{tok}'>"
+                        f"</form><script>DataStringToVariables( '{payload_json}' );</script></body></html>"
+                    ),
+                )
+
             self.created_template_id = "12155"
             self.template_name = fields["name"]
             tok = self._next_token()
@@ -255,6 +387,25 @@ class MockOtcsServer:
                 )
 
         return httpx.Response(400, text=f"Unhandled action {action}")
+
+    def _render_listviews_html(self, tpl_id: str, *, tok: str) -> str:
+        tpl_name = self.template_name or "Sample_Generated_Template"
+        rows = "".join(
+            f"<tr class='browseRow1'><td class='browseItemName nowrap'>"
+            f"<a href='/otcs/cs.exe?func=ll&amp;objId={wr['obj_id']}&amp;objAction=RunReport'>{wr['name']}</a>"
+            f"</td></tr>"
+            for wr in self.webreports.get(tpl_id, [])
+        )
+        add_url = quote(
+            f"/otcs/cs.exe?func=ll&objType=30303&objAction=create&parentId={tpl_id}",
+            safe="/:?=&",
+        )
+        return (
+            f"<html><head><title>Form Template Properties: {tpl_name}</title></head><body>"
+            f"<form name='BrowseViewFrm'><input type='hidden' name='secureRequestToken' value='{tok}'></form>"
+            f"<a href=\"javascript:openURL( '{add_url}', '')\">WR Power View</a>"
+            f"<table>{rows}</table></body></html>"
+        )
 
     def _render_attr_create_html(
         self, *, attr_type: str, parent_id: str, cache_id: str, token: str
@@ -750,6 +901,80 @@ class TestOrchestratorMocked(unittest.TestCase):
         self.assertEqual(years_add["AttrType"], "2")
         self.assertEqual(years_add["AttrParentId"], wh_item.assigned_set_parent_id)
         self.assertNotIn("AttrRequired", years_add)
+
+    def test_end_to_end_template_form_pipeline_and_standalone_modular_calls(self) -> None:
+        server = MockOtcsServer()
+        cfg = load_param_dict(self._base_param())
+        orchestrator = TemplateOrchestrator(transport=httpx.MockTransport(server.handler))
+
+        # 1. Full 8-phase end-to-end execution
+        e2e = orchestrator.create_template_form_end_to_end(
+            cfg,
+            sql_table_name="demo4",
+            verify_table=True,
+            webreport_name="testing3",
+            webreport_comment="Custom view",
+            form_name="TestingForm",
+            form_comment="Entry form",
+        )
+        self.assertEqual(e2e.status, "completed")
+        self.assertEqual(e2e.template_obj_id, "12155")
+        self.assertEqual(e2e.webreport_obj_id, "11569")
+        self.assertEqual(e2e.form_obj_id, "13553")
+        self.assertTrue(e2e.table_published)
+        self.assertTrue(e2e.table_verified)
+        self.assertEqual(e2e.template_view["template_obj_id"], "12155")
+        self.assertEqual(e2e.template_view["field_count"], 5)
+        view_names = {f["name"]: f for f in e2e.template_view["fields"]}
+        self.assertIn("EmployeeName", view_names)
+        self.assertIn("WorkHistory", view_names)
+        self.assertTrue(view_names["WorkHistory"]["is_set"])
+        self.assertIn("CompanyName", view_names)
+
+        # Verify strict token chaining across Form Step 1 -> Form Step 2 (00_09_01 -> 00_09_02)
+        form_step2_posts = [
+            c["fields"]
+            for c in server.calls
+            if c["step"] == "POST:create2" and c["fields"].get("objType") == "223"
+        ]
+        self.assertEqual(len(form_step2_posts), 1)
+        self.assertEqual(form_step2_posts[0]["LL_FormView"], "testing3")
+        self.assertEqual(form_step2_posts[0]["CTT_Path"], "Form And Template Creation PlayZone")
+
+        # 2. Re-running with reuse policy reuses template, WebReport, and Form cleanly
+        e2e_reuse = orchestrator.create_template_form_end_to_end(
+            cfg,
+            sql_table_name="demo4",
+            verify_table=True,
+            webreport_name="testing3",
+            form_name="TestingForm",
+        )
+        self.assertEqual(e2e_reuse.steps["template"]["status"], "up_to_date")
+        self.assertEqual(e2e_reuse.steps["webreport"]["status"], "reused_existing")
+        self.assertEqual(e2e_reuse.steps["form"]["status"], "reused_existing")
+        self.assertEqual(e2e_reuse.webreport_obj_id, "11569")
+        self.assertEqual(e2e_reuse.form_obj_id, "13553")
+
+        # 3. Standalone modular methods (ready for future separate endpoints)
+        wr_new = orchestrator.create_webreport_view(
+            cfg.connection,
+            webreport_name="testing4",
+            template_obj_id="12155",
+            template_name=cfg.template.name,
+            parent_folder_id="11391",
+        )
+        self.assertEqual(wr_new.status, "created")
+        self.assertEqual(wr_new.webreport_obj_id, "11570")
+
+        form_new = orchestrator.create_form(
+            cfg.connection,
+            form_name="TestingForm2",
+            template_obj_id="12155",
+            template_parent_folder_id="11391",
+            webreport_name="testing4",
+        )
+        self.assertEqual(form_new.status, "created")
+        self.assertEqual(form_new.form_obj_id, "13554")
 
 
 if __name__ == "__main__":

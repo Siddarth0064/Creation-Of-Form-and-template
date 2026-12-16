@@ -1,9 +1,9 @@
-# Dynamic OTCS Form Template & Field Generator (`v0.7.0`)
+# Dynamic OTCS Form Template & Field Generator (`v0.8.0`)
 
 Python CLI and library for dynamically creating and syncing OpenText Content Server (OTCS) Form Templates (`objType=230`), fields, and nested Sets from a structured `param` JSON configuration—with zero hardcoded tokens, cache IDs, or folder paths.
 
 ## Version
-- **Current Version**: `0.7.0` (`otcs-form-gen --version`)
+- **Current Version**: `0.8.0` (`otcs-form-gen --version`)
 - See [CHANGELOG.md](CHANGELOG.md) for release details.
 
 ## End-to-End API Workflow
@@ -54,7 +54,7 @@ Python CLI and library for dynamically creating and syncing OpenText Content Ser
 
 ### `otcs_form_gen.engine` & `otcs_form_gen.cli`
 - **`orchestrator.pre_flight_validate()`**: Validates all field types and options offline prior to any OTCS call.
-- **`orchestrator.TemplateOrchestrator`**: Executes Endpoint 1 creation/sync (`01` → `02` → `03.2` or `03` → `04` → selective `x.1` → `x.2` → `x.3`), Endpoint 2a publish + verify (`01` → `02` → `00_01` → `00_02`), and Endpoint 2b schema verify (`01` → `02` → `00_02`).
+- **`orchestrator.TemplateOrchestrator`**: Executes Endpoint 1 creation/sync (`01` → `02` → `03.2` or `03` → `04` → selective `x.1` → `x.2` → `x.3`), Endpoint 2a publish + verify (`01` → `02` → `00_01` → `00_02`), Endpoint 2b schema verify (`01` → `02` → `00_02`), modular `create_webreport_view()` (`00_04`–`00_06`), modular `create_form()` (`00_07`–`00_09_02`), and unified `create_template_form_end_to_end()`.
 - **`cli.main`**: Click CLI exposing `--version`, `validate`, `run` (`--dry-run`, `--debug-html`, `--on-exists`), `list-types`, and `serve` (launches FastAPI server).
 
 ### `otcs_form_gen.api` — REST API for Postman
@@ -62,6 +62,7 @@ Python CLI and library for dynamically creating and syncing OpenText Content Ser
 - **`POST /api/v1/templates/create` (Active)**: Accepts the dynamic `param` JSON body (`ParamConfig`), supports optional `?dry_run=true`, `?debug_html=true`, `?on_exists=...` query overrides, and returns `ExecutionResult` JSON.
 - **`POST /api/v1/templates/publish` (Active)**: Accepts `PublishTemplateRequest` (`connection`, `template_obj_id` or `template_name` + `parent_folder_id`, `sql_table_name`, optional `verify=true`), executes `authenticate_otds` → `fetch_secure_request_token` → Publish (`SQLTableCreate=1`) → Verify (`SQLTableCreate=3`), and returns `TableOperationResult` JSON.
 - **`POST /api/v1/templates/verify` (Active)**: Accepts `VerifyTemplateRequest`, executes `authenticate_otds` → `fetch_secure_request_token` → Verify (`SQLTableCreate=3`), and returns `TableOperationResult` JSON.
+- **`POST /template-form/create` & `POST /api/v1/template-form/create` (Active)**: End-to-end 8-phase pipeline (`Auth` → `Token` → `Template` → `Fields/Sets` → `Publish Table` → `Verify Schema` → `WebReport View` → `Form`), returning `template_obj_id`, `webreport_obj_id`, `form_obj_id`, and live `template_view` (all fields, types, and IDs).
 - **`POST /api/v1/templates/views/create` (Planned, `501`)**: Scaffolded route and `CreateViewRequest` schema for creating form views.
 - Import [OTCS_Form_Template_API.postman_collection.json](postman/OTCS_Form_Template_API.postman_collection.json) into Postman or open interactive Swagger docs at `http://127.0.0.1:8000/docs`.
 
