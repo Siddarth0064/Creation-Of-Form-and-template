@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.0] - 2026-12-16
+### Added
+- **Hierarchical Field, Set Index & Child Sub-Index Metadata**:
+  - Added `attr_id`, `index`, `sub_index`, and `index_path` across `PainterAttribute` (`src/otcs_form_gen/parsers/painter_parser.py`) and `AttributeExecutionItem` (`src/otcs_form_gen/engine/orchestrator.py`).
+  - Root fields and `Set` containers expose sequential 1-based `index` (`sub_index=null`, `index_path="1"`, `"2"`, ...), while `Set` child fields expose their parent `Set`'s `index`, 1-based `sub_index`, and dotted `index_path` (e.g., `"6.1"`, `"6.2"`, with recursive support for deeper nested `Set`s).
+  - Added `_sync_indices_from_painter()` in `TemplateOrchestrator` so returned `steps.template.attributes` stay synchronized with live OTCS display order and server `attr_id` values (`verify_after_commit=True` / `03.2_view_template_full`).
+- **Comprehensive Multi-Set Sample Configuration**:
+  - Updated `configs/param.template_form.sample.json` to include all 5 active scalar data types (`text_field`, `date_field`, `text_multiline`, `user_field`, `integer_field`) at root level and inside two `Set` containers (`WorkHistory` and `ProjectAssignments`) for end-to-end testing.
+  - Updated `docs/API_ENDPOINTS.md` and added parser, model, mocked orchestrator, and FastAPI integration tests (`56` tests passing).
+
 ## [0.8.0] - 2026-12-16
 ### Added
 - **End-to-End `/template-form/create` Pipeline & Modular WebReport / Form Services**:

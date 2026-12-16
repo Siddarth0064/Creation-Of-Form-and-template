@@ -167,6 +167,10 @@ class TestParsersOnCaptures(unittest.TestCase):
         emp = painter.get_attribute("EmployeeName", parent_id="1")
         self.assertIsNotNone(emp)
         assert emp is not None
+        self.assertEqual(emp.attr_id, "2")
+        self.assertEqual(emp.index, 1)
+        self.assertIsNone(emp.sub_index)
+        self.assertEqual(emp.index_path, "1")
         self.assertEqual(emp.type_label, "Text: Field")
         self.assertEqual(emp.rows_info, "3 (5 max)")
         self.assertTrue(emp.required)
@@ -176,6 +180,10 @@ class TestParsersOnCaptures(unittest.TestCase):
         joining = painter.get_attribute("JoiningDate", parent_id="1")
         self.assertIsNotNone(joining)
         assert joining is not None
+        self.assertEqual(joining.attr_id, "3")
+        self.assertEqual(joining.index, 2)
+        self.assertIsNone(joining.sub_index)
+        self.assertEqual(joining.index_path, "2")
         self.assertEqual(joining.type_label, "Date: Field")
         self.assertFalse(joining.details["time_field"])
 
@@ -183,6 +191,10 @@ class TestParsersOnCaptures(unittest.TestCase):
         self.assertIsNotNone(wh)
         assert wh is not None
         self.assertTrue(wh.is_set)
+        self.assertEqual(wh.attr_id, "4")
+        self.assertEqual(wh.index, 3)
+        self.assertIsNone(wh.sub_index)
+        self.assertEqual(wh.index_path, "3")
         self.assertEqual(wh.set_parent_id, "4")
         self.assertEqual(wh.details["max_rows"], 10)
 
@@ -190,12 +202,20 @@ class TestParsersOnCaptures(unittest.TestCase):
         self.assertIsNotNone(company)
         assert company is not None
         self.assertFalse(company.is_set)
+        self.assertEqual(company.attr_id, "5")
+        self.assertEqual(company.index, 3)
+        self.assertEqual(company.sub_index, 1)
+        self.assertEqual(company.index_path, "3.1")
         self.assertEqual(company.type_label, "Text: Field")
         self.assertEqual(company.details["length"], 100)
 
         start = painter.get_attribute("StartDate", parent_id="4")
         self.assertIsNotNone(start)
         assert start is not None
+        self.assertEqual(start.attr_id, "6")
+        self.assertEqual(start.index, 3)
+        self.assertEqual(start.sub_index, 2)
+        self.assertEqual(start.index_path, "3.2")
         self.assertFalse(start.is_set)
         self.assertEqual(start.type_label, "Date: Field")
         self.assertFalse(start.details["time_field"])

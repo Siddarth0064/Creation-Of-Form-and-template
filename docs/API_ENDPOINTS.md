@@ -1,4 +1,4 @@
-# OTCS Form Template Generator — End-to-End API Reference (`v0.8.0`)
+# OTCS Form Template Generator — End-to-End API Reference (`v0.9.0`)
 
 Complete REST API specification, OTCS HTTP flow mapping, request/response schemas, query overrides, error mappings, and Postman / cURL / PowerShell examples.
 
@@ -112,7 +112,7 @@ Returns service health, installed version, active field handler keys, and endpoi
 ```json
 {
   "status": "ok",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "active_field_types": [
     "date_field",
     "integer_field",
@@ -267,7 +267,7 @@ Creates a new OTCS Form Template (`objType=230`) or inspects an existing templat
 | `dry_run` | `boolean` | Whether run was non-mutating |
 | `verified` | `boolean` | Post-commit verification outcome |
 | `duration_seconds` | `number` | Elapsed execution time |
-| `attributes` | `array<AttributeExecutionItem>` | Per-field / per-set outcome (`name`, `type_key`, `attr_type_code`, `parent_id`, `status`, `cache_id`, `assigned_set_parent_id`) |
+| `attributes` | `array<AttributeExecutionItem>` | Per-field / per-set outcome (`name`, `type_key`, `attr_type_code`, `parent_id`, `status`, `attr_id`, `index`, `sub_index`, `index_path`, `cache_id`, `assigned_set_parent_id`) |
 | `existing_template_fields` | `array<object>` | Populated when template already existed (`03.2_View_Templates` inspection) |
 | `comparison` | `object \| null` | Diff summary (`new_fields_present`, `matched_existing_count`, `missing_to_create_count`) when synced/reused |
 
@@ -434,6 +434,9 @@ Accepts `connection`, `template`, `fields`, `sets`, `execution`, plus:
         "parent_id": "1",
         "is_set": false,
         "set_parent_id": null,
+        "index": 1,
+        "sub_index": null,
+        "index_path": "1",
         "type_label": "Text: Field",
         "rows_info": "3 (5 max)",
         "required": true,

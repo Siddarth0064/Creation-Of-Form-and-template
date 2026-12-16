@@ -90,7 +90,178 @@
       "options": {}
     }
   ],
-  "sets": [],
+  "sets": [
+    {
+      "name": "WorkHistory",
+      "comment": "Previous employment entries",
+      "required": false,
+      "show_in_search": true,
+      "fixed_rows": false,
+      "max_rows": 10,
+      "num_rows": 1,
+      "order_after": "YearsExperience",
+      "fields": [
+        {
+          "type": "text_field",
+          "name": "CompanyName",
+          "comment": "Employer name",
+          "required": true,
+          "show_in_search": true,
+          "fixed_rows": false,
+          "max_rows": 5,
+          "num_rows": 1,
+          "order_after": null,
+          "options": {
+            "length": 100,
+            "display_len": 32,
+            "multilingual": false
+          }
+        },
+        {
+          "type": "date_field",
+          "name": "StartDate",
+          "comment": "Employment start date",
+          "required": true,
+          "show_in_search": true,
+          "fixed_rows": false,
+          "max_rows": 5,
+          "num_rows": 1,
+          "order_after": "CompanyName",
+          "options": {
+            "format": "%Y/%m/%d",
+            "time_field": false
+          }
+        },
+        {
+          "type": "text_multiline",
+          "name": "Responsibilities",
+          "comment": "Role responsibilities summary",
+          "required": false,
+          "show_in_search": true,
+          "fixed_rows": true,
+          "max_rows": 1,
+          "num_rows": 1,
+          "order_after": "StartDate",
+          "options": {
+            "rows": 4,
+            "columns": 40,
+            "multilingual": false
+          }
+        },
+        {
+          "type": "user_field",
+          "name": "SupervisorOwner",
+          "comment": "Reporting manager OTCS user",
+          "required": false,
+          "show_in_search": true,
+          "fixed_rows": true,
+          "max_rows": 1,
+          "num_rows": 1,
+          "order_after": "Responsibilities",
+          "options": {
+            "include_group": false
+          }
+        },
+        {
+          "type": "integer_field",
+          "name": "TenureYears",
+          "comment": "Years spent at employer",
+          "required": false,
+          "show_in_search": true,
+          "fixed_rows": true,
+          "max_rows": 1,
+          "num_rows": 1,
+          "order_after": "SupervisorOwner",
+          "options": {}
+        }
+      ]
+    },
+    {
+      "name": "ProjectAssignments",
+      "comment": "Project allocation records",
+      "required": false,
+      "show_in_search": true,
+      "fixed_rows": false,
+      "max_rows": 5,
+      "num_rows": 1,
+      "order_after": "WorkHistory",
+      "fields": [
+        {
+          "type": "text_field",
+          "name": "ProjectTitle",
+          "comment": "Project title",
+          "required": true,
+          "show_in_search": true,
+          "fixed_rows": false,
+          "max_rows": 5,
+          "num_rows": 1,
+          "order_after": null,
+          "options": {
+            "length": 120,
+            "display_len": 32,
+            "multilingual": false
+          }
+        },
+        {
+          "type": "date_field",
+          "name": "AssignmentDate",
+          "comment": "Date assigned to project",
+          "required": true,
+          "show_in_search": true,
+          "fixed_rows": false,
+          "max_rows": 5,
+          "num_rows": 1,
+          "order_after": "ProjectTitle",
+          "options": {
+            "format": "%Y/%m/%d",
+            "time_field": false
+          }
+        },
+        {
+          "type": "text_multiline",
+          "name": "ProjectNotes",
+          "comment": "Assignment deliverables and notes",
+          "required": false,
+          "show_in_search": true,
+          "fixed_rows": true,
+          "max_rows": 1,
+          "num_rows": 1,
+          "order_after": "AssignmentDate",
+          "options": {
+            "rows": 4,
+            "columns": 40,
+            "multilingual": false
+          }
+        },
+        {
+          "type": "user_field",
+          "name": "ProjectLead",
+          "comment": "Assigned project lead",
+          "required": false,
+          "show_in_search": true,
+          "fixed_rows": true,
+          "max_rows": 1,
+          "num_rows": 1,
+          "order_after": "ProjectNotes",
+          "options": {
+            "include_group": false
+          }
+        },
+        {
+          "type": "integer_field",
+          "name": "TeamSize",
+          "comment": "Number of team members on project",
+          "required": false,
+          "show_in_search": true,
+          "fixed_rows": true,
+          "max_rows": 1,
+          "num_rows": 1,
+          "order_after": "ProjectLead",
+          "options": {}
+        }
+      ]
+    }
+  ],
   "table": {
     "sql_table_name": "demo4",
     "verify": true

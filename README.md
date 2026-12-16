@@ -1,9 +1,9 @@
-# Dynamic OTCS Form Template & Field Generator (`v0.8.0`)
+# Dynamic OTCS Form Template & Field Generator (`v0.9.0`)
 
 Python CLI and library for dynamically creating and syncing OpenText Content Server (OTCS) Form Templates (`objType=230`), fields, and nested Sets from a structured `param` JSON configuration—with zero hardcoded tokens, cache IDs, or folder paths.
 
 ## Version
-- **Current Version**: `0.8.0` (`otcs-form-gen --version`)
+- **Current Version**: `0.9.0` (`otcs-form-gen --version`)
 - See [CHANGELOG.md](CHANGELOG.md) for release details.
 
 ## End-to-End API Workflow
@@ -38,7 +38,7 @@ Python CLI and library for dynamically creating and syncing OpenText Content Ser
 - **`browse_parser.parse_browse_page()` / `find_template_row()`**: Extracts `DataStringToVariables(...)` JSON `myRows` (handling JS escaped quotes) to locate Form Templates (`type="230"`) and resolve `dataId` (`objId`) + `versionNum`.
 - **`create_form_parser.parse_create_template_form()`**: Extracts dynamic `CTT_ID`, `CTT_Path`, `CTT_PathSaved`, `templatetype`, and `CREATE_*` defaults from `objAction=create`.
 - **`attr_form_parser.parse_create_attr_form()`**: Parses `<form name="CreateAttrForm">` hidden values, `CacheID`, `secureRequestToken`, checkbox `value` metadata, and `<select>` options (`FormatStr`, `AttrMaxRows`, `AttrNumRows`, `AttrOrderSel`).
-- **`painter_parser.parse_painter_form()`**: Parses `<form name="PainterForm">` 13 control fields, full hierarchical field/set metadata (`PainterAttribute` with `parent_id`, `is_set`, `set_parent_id`, `type_label`, `rows_info`, `required`, and widget `details`), `1M` menu `AttrType` codes, `to_structure_summary()`, and `resolve_set_parent_id()`.
+- **`painter_parser.parse_painter_form()`**: Parses `<form name="PainterForm">` 13 control fields, full hierarchical field/set metadata (`PainterAttribute` with `attr_id`, `parent_id`, `is_set`, `set_parent_id`, `index`, `sub_index`, `index_path`, `type_label`, `rows_info`, `required`, and widget `details`), `1M` menu `AttrType` codes, `to_structure_summary()`, and `resolve_set_parent_id()`.
 - **`table_parser.parse_publish_table_response()` / `parse_verify_table_response()`**: Parses `CreateTable2` responses (`00_01_Publish_template` redirect browse page and `00_02_Verify_template` verification heading/message + refreshed `secureRequestToken`).
 
 ### `otcs_form_gen.fields` — Extensible Plugin Registry
@@ -62,7 +62,7 @@ Python CLI and library for dynamically creating and syncing OpenText Content Ser
 - **`POST /api/v1/templates/create` (Active)**: Accepts the dynamic `param` JSON body (`ParamConfig`), supports optional `?dry_run=true`, `?debug_html=true`, `?on_exists=...` query overrides, and returns `ExecutionResult` JSON.
 - **`POST /api/v1/templates/publish` (Active)**: Accepts `PublishTemplateRequest` (`connection`, `template_obj_id` or `template_name` + `parent_folder_id`, `sql_table_name`, optional `verify=true`), executes `authenticate_otds` → `fetch_secure_request_token` → Publish (`SQLTableCreate=1`) → Verify (`SQLTableCreate=3`), and returns `TableOperationResult` JSON.
 - **`POST /api/v1/templates/verify` (Active)**: Accepts `VerifyTemplateRequest`, executes `authenticate_otds` → `fetch_secure_request_token` → Verify (`SQLTableCreate=3`), and returns `TableOperationResult` JSON.
-- **`POST /template-form/create` & `POST /api/v1/template-form/create` (Active)**: End-to-end 8-phase pipeline (`Auth` → `Token` → `Template` → `Fields/Sets` → `Publish Table` → `Verify Schema` → `WebReport View` → `Form`), returning `template_obj_id`, `webreport_obj_id`, `form_obj_id`, and live `template_view` (all fields, types, and IDs).
+- **`POST /template-form/create` & `POST /api/v1/template-form/create` (Active)**: End-to-end 8-phase pipeline (`Auth` → `Token` → `Template` → `Fields/Sets` → `Publish Table` → `Verify Schema` → `WebReport View` → `Form`), returning `template_obj_id`, `webreport_obj_id`, `form_obj_id`, and live `template_view` (all fields, types, IDs, and hierarchical Set/sub-indices).
 - **`POST /api/v1/templates/views/create` (Planned, `501`)**: Scaffolded route and `CreateViewRequest` schema for creating form views.
 - Import [OTCS_Form_Template_API.postman_collection.json](postman/OTCS_Form_Template_API.postman_collection.json) into Postman or open interactive Swagger docs at `http://127.0.0.1:8000/docs`.
 

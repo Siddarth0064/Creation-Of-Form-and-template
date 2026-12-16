@@ -57,6 +57,9 @@ class PainterAttribute:
     rows_info: str = ""
     required: bool = False
     details: dict[str, Any] = field(default_factory=dict)
+    index: int | None = None
+    sub_index: int | None = None
+    index_path: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize attribute structure details into a plain dict."""
@@ -279,6 +282,9 @@ def parse_painter_form(html_text: str) -> ParsedPainterForm:
 
     attributes: list[PainterAttribute] = []
     set_parent_map: dict[str, str] = {}
+    root_index = 0
+    child_counters: dict[str, int] = {}
+    parent_meta_by_set_pid: dict[str, tuple[int, str]] = {}
 
     for link in form.xpath(
         ".//a[contains(@onclick, 'editAttrSubmit') or contains(@onClick, 'editAttrSubmit')]"
@@ -394,6 +400,25 @@ def parse_painter_form(html_text: str) -> ParsedPainterForm:
                 type_label = inferred_type
                 details.update(widget_details)
 
+        if parent_id == "1":
+            root_index += 1
+            item_index = root_index
+            item_sub_index: int | None = None
+            item_index_path = str(root_index)
+        else:
+            pos = child_counters.get(parent_id, 0) + 1
+            child_counters[parent_id] = pos
+            top_idx, parent_path = parent_meta_by_set_pid.get(
+                parent_id,
+                (root_index or 1, str(root_index or 1)),
+            )
+            item_index = top_idx
+            item_sub_index = pos
+            item_index_path = f"{parent_path}.{pos}"
+
+        if is_set and set_parent_id:
+            parent_meta_by_set_pid[set_parent_id] = (item_index, item_index_path)
+
         attributes.append(
             PainterAttribute(
                 attr_id=attr_id,
@@ -406,6 +431,9 @@ def parse_painter_form(html_text: str) -> ParsedPainterForm:
                 rows_info=rows_info,
                 required=required,
                 details=details,
+                index=item_index,
+                sub_index=item_sub_index,
+                index_path=item_index_path,
             )
         )
 

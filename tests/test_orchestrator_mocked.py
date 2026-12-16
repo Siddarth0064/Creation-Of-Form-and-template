@@ -931,6 +931,32 @@ class TestOrchestratorMocked(unittest.TestCase):
         self.assertTrue(view_names["WorkHistory"]["is_set"])
         self.assertIn("CompanyName", view_names)
 
+        # Verify attr_id, index, sub_index, and index_path on both steps.template.attributes & template_view
+        attrs_by_name = {a["name"]: a for a in e2e.steps["template"]["attributes"]}
+        self.assertEqual(attrs_by_name["EmployeeName"]["index"], 1)
+        self.assertIsNone(attrs_by_name["EmployeeName"]["sub_index"])
+        self.assertEqual(attrs_by_name["EmployeeName"]["index_path"], "1")
+        self.assertTrue(attrs_by_name["EmployeeName"]["attr_id"])
+
+        self.assertEqual(attrs_by_name["JoiningDate"]["index"], 2)
+        self.assertIsNone(attrs_by_name["JoiningDate"]["sub_index"])
+        self.assertEqual(attrs_by_name["JoiningDate"]["index_path"], "2")
+
+        self.assertEqual(attrs_by_name["WorkHistory"]["index"], 3)
+        self.assertIsNone(attrs_by_name["WorkHistory"]["sub_index"])
+        self.assertEqual(attrs_by_name["WorkHistory"]["index_path"], "3")
+
+        self.assertEqual(attrs_by_name["CompanyName"]["index"], 3)
+        self.assertEqual(attrs_by_name["CompanyName"]["sub_index"], 1)
+        self.assertEqual(attrs_by_name["CompanyName"]["index_path"], "3.1")
+        self.assertEqual(attrs_by_name["CompanyName"]["attr_id"], view_names["CompanyName"]["attr_id"])
+
+        self.assertEqual(attrs_by_name["StartDate"]["index"], 3)
+        self.assertEqual(attrs_by_name["StartDate"]["sub_index"], 2)
+        self.assertEqual(attrs_by_name["StartDate"]["index_path"], "3.2")
+        self.assertEqual(view_names["StartDate"]["sub_index"], 2)
+        self.assertEqual(view_names["StartDate"]["index_path"], "3.2")
+
         # Verify strict token chaining across Form Step 1 -> Form Step 2 (00_09_01 -> 00_09_02)
         form_step2_posts = [
             c["fields"]

@@ -281,6 +281,13 @@ class TestFastApiEndpoints(unittest.TestCase):
             {f["name"] for f in body["template_view"]["fields"]},
             {"EmployeeName", "Age"},
         )
+        tpl_attrs = {a["name"]: a for a in body["steps"]["template"]["attributes"]}
+        self.assertEqual(tpl_attrs["EmployeeName"]["index"], 1)
+        self.assertIsNone(tpl_attrs["EmployeeName"]["sub_index"])
+        self.assertEqual(tpl_attrs["EmployeeName"]["index_path"], "1")
+        self.assertTrue(tpl_attrs["EmployeeName"]["attr_id"])
+        self.assertEqual(tpl_attrs["Age"]["index"], 2)
+        self.assertEqual(tpl_attrs["Age"]["index_path"], "2")
 
         # Flat convenience payload works and 409 Conflict raised if webreport.on_exists='error'
         conflict_payload = {

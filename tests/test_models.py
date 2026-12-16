@@ -6,8 +6,11 @@ import json
 import os
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 from pydantic import ValidationError
+
+from otcs_form_gen.api.schemas import TemplateFormCreateRequest
 
 from otcs_form_gen.client.exceptions import UnsupportedFieldTypeError
 from otcs_form_gen.config import load_param_dict, load_param_file
@@ -24,6 +27,27 @@ class TestParamModels(unittest.TestCase):
         self.assertTrue(cfg.template.name)
         types = pre_flight_validate(cfg)
         self.assertEqual(types, ["text_field", "date_field", "text_multiline", "set"])
+
+    def test_template_form_sample_json_loads_and_validates(self) -> None:
+        raw = json.loads(
+            (ROOT_DIR / "configs" / "param.template_form.sample.json").read_text(encoding="utf-8")
+        )
+        with patch.dict(os.environ, {"OTCS_PASSWORD": "unit-test-password"}):
+            req = TemplateFormCreateRequest.model_validate(raw)
+        param_cfg = req.to_param_config()
+        types = pre_flight_validate(param_cfg)
+        self.assertEqual(
+            set(types),
+            {"text_field", "date_field", "text_multiline", "user_field", "integer_field", "set"},
+        )
+        self.assertEqual(len(req.fields), 5)
+        self.assertEqual(len(req.sets), 2)
+        for set_cfg in req.sets:
+            child_types = {child.type for child in set_cfg.fields}
+            self.assertEqual(
+                child_types,
+                {"text_field", "date_field", "text_multiline", "user_field", "integer_field"},
+            )
 
     def test_placeholder_password_rejected_before_otds_call(self) -> None:
         for placeholder in ("change_me", "your_password_here"):

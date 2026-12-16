@@ -59,6 +59,10 @@ class AttributeExecutionItem:
     status: str
     cache_id: str | None = None
     assigned_set_parent_id: str | None = None
+    attr_id: str | None = None
+    index: int | None = None
+    sub_index: int | None = None
+    index_path: str | None = None
 
 
 @dataclass(slots=True)
@@ -384,6 +388,7 @@ class TemplateOrchestrator:
             verified = True
             if final_painter.secure_request_token:
                 latest_token = final_painter.secure_request_token
+            self._sync_indices_from_painter(attr_results, final_painter)
 
         return (
             ExecutionResult(
@@ -444,8 +449,19 @@ class TemplateOrchestrator:
             parent_id: str,
             *,
             inside_new_set: bool = False,
+            root_index: int | None = None,
+            parent_index_path: str = "",
         ) -> None:
-            for item in node_items:
+            for pos, item in enumerate(node_items, start=1):
+                if parent_id == "1":
+                    item_idx = pos
+                    item_sub_idx: int | None = None
+                    item_path = str(pos)
+                else:
+                    item_idx = root_index if root_index is not None else pos
+                    item_sub_idx = pos
+                    item_path = f"{parent_index_path}.{pos}" if parent_index_path else str(pos)
+
                 handler = FieldRegistry.get(item.type)
                 existing_attr = (
                     None
@@ -465,12 +481,22 @@ class TemplateOrchestrator:
                                 f"Existing Set '{item.name}' found, but its AttrParentID could not be resolved."
                             )
 
+                    eff_idx = existing_attr.index if existing_attr.index is not None else item_idx
+                    eff_sub_idx = (
+                        existing_attr.sub_index
+                        if existing_attr.sub_index is not None
+                        else item_sub_idx
+                    )
+                    eff_path = existing_attr.index_path or item_path
                     matched_existing.append(
                         {
                             "name": item.name,
                             "type": item.type,
                             "parent_id": parent_id,
                             "attr_id": existing_attr.attr_id,
+                            "index": eff_idx,
+                            "sub_index": eff_sub_idx,
+                            "index_path": eff_path,
                             "type_label": existing_attr.type_label,
                             "rows_info": existing_attr.rows_info,
                             "required": existing_attr.required,
@@ -485,16 +511,29 @@ class TemplateOrchestrator:
                             parent_id=parent_id,
                             status="would_skip_existing" if dry_run else "skipped_existing",
                             assigned_set_parent_id=assigned_pid,
+                            attr_id=existing_attr.attr_id,
+                            index=eff_idx,
+                            sub_index=eff_sub_idx,
+                            index_path=eff_path,
                         )
                     )
                     if isinstance(item, SetConfig) and item.fields and assigned_pid:
-                        _walk(item.fields, assigned_pid, inside_new_set=False)
+                        _walk(
+                            item.fields,
+                            assigned_pid,
+                            inside_new_set=False,
+                            root_index=eff_idx,
+                            parent_index_path=eff_path,
+                        )
                 else:
                     missing_to_create.append(
                         {
                             "name": item.name,
                             "type": item.type,
                             "parent_id": parent_id,
+                            "index": item_idx,
+                            "sub_index": item_sub_idx,
+                            "index_path": item_path,
                         }
                     )
                     planned_items.append(
@@ -504,6 +543,9 @@ class TemplateOrchestrator:
                             attr_type_code=handler.attr_type_code,
                             parent_id=parent_id,
                             status="would_create" if dry_run else "pending",
+                            index=item_idx,
+                            sub_index=item_sub_idx,
+                            index_path=item_path,
                         )
                     )
                     if isinstance(item, SetConfig) and item.fields:
@@ -511,6 +553,8 @@ class TemplateOrchestrator:
                             item.fields,
                             f"<new_set:{item.name}>",
                             inside_new_set=True,
+                            root_index=item_idx,
+                            parent_index_path=item_path,
                         )
 
         _walk(items, "1")
@@ -680,6 +724,8 @@ class TemplateOrchestrator:
         known_parent_ids: set[str],
         existing_painter: ParsedPainterForm | None,
         results: list[AttributeExecutionItem],
+        root_index: int | None = None,
+        parent_index_path: str = "",
     ) -> str:
         cs_path = param.connection.cs_path
         parent_folder_id = param.template.parent_folder_id
@@ -691,7 +737,16 @@ class TemplateOrchestrator:
             f"&nexturl={quote(browse_next_url, safe='')}"
         )
 
-        for item in items:
+        for pos, item in enumerate(items, start=1):
+            if attr_parent_id == "1":
+                item_idx = pos
+                item_sub_idx: int | None = None
+                item_path = str(pos)
+            else:
+                item_idx = root_index if root_index is not None else pos
+                item_sub_idx = pos
+                item_path = f"{parent_index_path}.{pos}" if parent_index_path else str(pos)
+
             handler = FieldRegistry.get(item.type)
 
             # Skip already-present attributes during 'reuse' mode (scoped by parent_id)
@@ -707,6 +762,11 @@ class TemplateOrchestrator:
                         existing_attr.set_parent_id
                         or existing_painter.resolve_set_parent_id(item.name)
                     )
+                eff_idx = existing_attr.index if existing_attr.index is not None else item_idx
+                eff_sub_idx = (
+                    existing_attr.sub_index if existing_attr.sub_index is not None else item_sub_idx
+                )
+                eff_path = existing_attr.index_path or item_path
                 results.append(
                     AttributeExecutionItem(
                         name=item.name,
@@ -715,6 +775,10 @@ class TemplateOrchestrator:
                         parent_id=attr_parent_id,
                         status="skipped_existing",
                         assigned_set_parent_id=assigned_set_pid,
+                        attr_id=existing_attr.attr_id,
+                        index=eff_idx,
+                        sub_index=eff_sub_idx,
+                        index_path=eff_path,
                     )
                 )
                 if isinstance(item, SetConfig) and item.fields:
@@ -733,6 +797,8 @@ class TemplateOrchestrator:
                         known_parent_ids=known_parent_ids,
                         existing_painter=existing_painter,
                         results=results,
+                        root_index=eff_idx,
+                        parent_index_path=eff_path,
                     )
                 continue
 
@@ -769,7 +835,8 @@ class TemplateOrchestrator:
                 step_name=f"x2_add_{item.name}",
             )
             painter = parse_painter_form(step2_html)
-            if not painter.has_attribute(item.name, parent_id=attr_parent_id):
+            created_attr = painter.get_attribute(item.name, parent_id=attr_parent_id)
+            if created_attr is None:
                 raise OtcsServerError(
                     f"Attribute '{item.name}' was not present in PainterForm after attrcreate2.",
                     step=f"x2_add_{item.name}",
@@ -777,7 +844,7 @@ class TemplateOrchestrator:
 
             assigned_set_pid = None
             if isinstance(item, SetConfig):
-                assigned_set_pid = painter.resolve_set_parent_id(
+                assigned_set_pid = created_attr.set_parent_id or painter.resolve_set_parent_id(
                     item.name, previous_parent_ids=known_parent_ids
                 )
                 known_parent_ids.update(painter.parent_menu_ids)
@@ -809,6 +876,10 @@ class TemplateOrchestrator:
                     status="created",
                     cache_id=painter.cache_id,
                     assigned_set_parent_id=assigned_set_pid,
+                    attr_id=created_attr.attr_id,
+                    index=item_idx,
+                    sub_index=item_sub_idx,
+                    index_path=item_path,
                 )
             )
 
@@ -825,9 +896,28 @@ class TemplateOrchestrator:
                     known_parent_ids=known_parent_ids,
                     existing_painter=None,
                     results=results,
+                    root_index=item_idx,
+                    parent_index_path=item_path,
                 )
 
         return latest_token
+
+    @staticmethod
+    def _sync_indices_from_painter(
+        results: list[AttributeExecutionItem],
+        painter: ParsedPainterForm,
+    ) -> None:
+        """Update attr_id, index, sub_index, and index_path from live PainterForm order."""
+        for item in results:
+            live_attr = painter.get_attribute(item.name, parent_id=item.parent_id)
+            if live_attr is None:
+                continue
+            item.attr_id = live_attr.attr_id
+            if live_attr.index is not None:
+                item.index = live_attr.index
+            item.sub_index = live_attr.sub_index
+            if live_attr.index_path:
+                item.index_path = live_attr.index_path
 
     def _verify_template(
         self,
@@ -1134,6 +1224,7 @@ class TemplateOrchestrator:
                 )
                 if painter_snapshot.secure_request_token:
                     latest_token = painter_snapshot.secure_request_token
+                self._sync_indices_from_painter(tpl_res.attributes, painter_snapshot)
 
             template_view: dict[str, Any] = {
                 "template_obj_id": obj_id,
