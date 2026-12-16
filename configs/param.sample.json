@@ -10,12 +10,12 @@
     "timeout_seconds": 30
   },
   "template": {
-    "name": "Sample_Generated_Template2",
+    "name": "Sample_Generated_Template5",
     "comment": "Generated dynamically from JSON param configuration",
     "parent_folder_id": "11391",
     "ctt_path": null,
     "template_type": null,
-    "on_exists": "error"
+    "on_exists": "reuse"
   },
   "fields": [
     {
@@ -24,9 +24,25 @@
       "comment": "Full name of the employee",
       "required": true,
       "show_in_search": true,
-      "fixed_rows": true,
-      "max_rows": 1,
-      "num_rows": 1,
+      "fixed_rows": false,
+      "max_rows": 5,
+      "num_rows": 3,
+      "order_after": null,
+      "options": {
+        "length": 64,
+        "display_len": 32,
+        "multilingual": false
+      }
+    },
+    {
+      "type": "text_field",
+      "name": "EmployeeName1",
+      "comment": "Full name of the employee",
+      "required": true,
+      "show_in_search": true,
+      "fixed_rows": false,
+      "max_rows": 5,
+      "num_rows": 3,
       "order_after": null,
       "options": {
         "length": 64,
@@ -40,9 +56,9 @@
       "comment": "Employee start date",
       "required": true,
       "show_in_search": true,
-      "fixed_rows": true,
-      "max_rows": 1,
-      "num_rows": 1,
+      "fixed_rows": false,
+      "max_rows": 5,
+      "num_rows": 2,
       "order_after": "EmployeeName",
       "options": {
         "format": "%Y/%m/%d",
@@ -50,7 +66,51 @@
       }
     }
   ],
-  "sets": [],
+  "sets": [
+    {
+      "name": "WorkHistory",
+      "comment": "Previous employment entries",
+      "required": false,
+      "show_in_search": true,
+      "fixed_rows": false,
+      "max_rows": 10,
+      "num_rows": 1,
+      "order_after": null,
+      "fields": [
+        {
+          "type": "text_field",
+          "name": "CompanyName",
+          "comment": "Employer name",
+          "required": true,
+          "show_in_search": true,
+          "fixed_rows": false,
+          "max_rows": 5,
+          "num_rows": 1,
+          "order_after": null,
+          "options": {
+            "length": 100,
+            "display_len": 32,
+            "multilingual": false
+          }
+        },
+        {
+          "type": "date_field",
+          "name": "StartDate",
+          "comment": "Employment start date",
+          "required": true,
+          "show_in_search": true,
+          "fixed_rows": false,
+          "max_rows": 5,
+          "num_rows": 1,
+          "order_after": "CompanyName",
+          "options": {
+            "format": "%Y/%m/%d",
+            "time_field": false
+          }
+        }
+      ]
+    }
+  ],
   "execution": {
     "dry_run": false,
     "strict_types": true,

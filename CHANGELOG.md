@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.0] - 2026-12-16
+### Added
+- **Live Template View & Selective Sync (`03.2_View_Templates`)**: Added `_view_template()` and `_compare_param_with_existing()` in `TemplateOrchestrator` to inspect existing templates via `objAction=editformtemplate`, compare root fields, Sets, and Set child fields against the `param` JSON, skip creation (`status="up_to_date"`) when no new items exist, and create only missing root or nested Set fields.
+- **Full `PainterForm` Structure Extraction**: Upgraded `PainterAttribute` and `parse_painter_form()` to extract `parent_id`, `is_set`, `set_parent_id`, `type_label`, `rows_info`, `required`, widget `details` (`length`, `display_len`, `num_rows`, `max_rows`, `fixed_rows`, `time_field`), and `to_structure_summary()`.
+- **Set Support in Sample Config**: Added `WorkHistory` Set containing `text_field` (`CompanyName`) and `date_field` (`StartDate`) in `configs/param.sample.json`.
+- **CLI & Policy Enhancements**: Added `--on-exists [reuse|sync|skip|error]` override on `run`, added `"sync"` alias for `"reuse"`, and set default `TemplateConfig.on_exists` to `"reuse"`.
+- **Tests & Capture**: Added `03.2_View_Templates.html` capture and tests for real `03.2_View_Templates` parsing, multi-Set table isolation, `up_to_date` skip behavior, selective root + Set child creation, and `--dry-run` field diff output.
+
+### Fixed
+- Fixed Set header vs. child row classification (`containerattributeheader` exact CSS class token check vs. substring match on `unlockedContainerAttributeHeaderRow`) and innermost-first table traversal in `painter_parser.py`.
+
 ## [0.1.1] - 2026-12-16
 ### Added
 - Placeholder secret guard (`_PLACEHOLDER_SECRETS`) in `ConnectionConfig` to fail offline before sending unedited placeholder credentials (`change_me`, `your_password_here`, etc.) to OTDS.

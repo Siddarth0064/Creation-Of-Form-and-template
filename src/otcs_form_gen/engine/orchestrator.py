@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 import time
+from typing import Any
 from urllib.parse import quote
 
 import httpx
@@ -26,13 +27,13 @@ from otcs_form_gen.parsers import (
     BrowseRow,
     CreateTemplateDefaults,
     ParsedPainterForm,
+    extract_secure_request_token,
     find_template_row,
     parse_browse_page,
     parse_create_attr_form,
     parse_create_template_form,
     parse_html,
     parse_painter_form,
-    extract_secure_request_token,
 )
 
 
@@ -62,6 +63,8 @@ class ExecutionResult:
     verified: bool = False
     duration_seconds: float = 0.0
     attributes: list[AttributeExecutionItem] = field(default_factory=list)
+    existing_template_fields: list[dict[str, Any]] = field(default_factory=list)
+    comparison: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, object]:
         """Convert result into a JSON-serializable dictionary."""
@@ -87,13 +90,13 @@ def pre_flight_validate(param: ParamConfig) -> list[str]:
 
 
 class TemplateOrchestrator:
-    """Executes the OTDS -> OTCS Form Template -> per-field (x.1->x.2->x.3) workflow."""
+    """Executes the OTDS -> OTCS Form Template -> View/Diff -> per-field (x.1->x.2->x.3) workflow."""
 
     def __init__(self, *, transport: httpx.BaseTransport | None = None) -> None:
         self._transport = transport
 
     def run(self, param: ParamConfig) -> ExecutionResult:
-        """Run pre-flight checks and execute dynamic Form Template & field creation."""
+        """Run pre-flight checks and execute dynamic Form Template & field creation/sync."""
         start = time.monotonic()
         pre_flight_validate(param)
 
@@ -115,25 +118,7 @@ class TemplateOrchestrator:
             if browse_token:
                 latest_token = browse_token
 
-            if param.execution.dry_run:
-                status = "would_reuse" if existing_row else "would_create"
-                if existing_row and param.template.on_exists == "error":
-                    raise TemplateExistsError(
-                        f"Form Template '{param.template.name}' already exists in folder "
-                        f"{param.template.parent_folder_id} (objId={existing_row.data_id})."
-                    )
-                if existing_row and param.template.on_exists == "skip":
-                    status = "would_skip"
-                return ExecutionResult(
-                    status=status,
-                    template_name=param.template.name,
-                    parent_folder_id=param.template.parent_folder_id,
-                    template_obj_id=existing_row.data_id if existing_row else None,
-                    template_ver_num=existing_row.version_num if existing_row else "0",
-                    dry_run=True,
-                    duration_seconds=round(time.monotonic() - start, 3),
-                )
-
+            # Handle existing Form Template policy BEFORE mutations
             if existing_row is not None:
                 if param.template.on_exists == "error":
                     raise TemplateExistsError(
@@ -142,17 +127,71 @@ class TemplateOrchestrator:
                     )
                 if param.template.on_exists == "skip":
                     return ExecutionResult(
-                        status="skipped",
+                        status="would_skip" if param.execution.dry_run else "skipped",
                         template_name=param.template.name,
                         parent_folder_id=param.template.parent_folder_id,
                         template_obj_id=existing_row.data_id,
                         template_ver_num=existing_row.version_num,
+                        dry_run=param.execution.dry_run,
                         duration_seconds=round(time.monotonic() - start, 3),
                     )
+
+                # View Template (03.2_View_Templates): get full structure + latest token
                 obj_id = existing_row.data_id
                 ver_num = existing_row.version_num
+                existing_painter = self._view_template(
+                    session, param, obj_id, step_name="03.2_view_template"
+                )
+                latest_token = existing_painter.secure_request_token
+                existing_structure = existing_painter.to_structure_summary()
+                comparison, diff_items = self._compare_param_with_existing(
+                    param.iter_root_items(),
+                    existing_painter,
+                    dry_run=param.execution.dry_run,
+                )
+
+                if param.execution.dry_run:
+                    return ExecutionResult(
+                        status=(
+                            "would_reuse" if comparison["new_fields_present"] else "up_to_date"
+                        ),
+                        template_name=param.template.name,
+                        parent_folder_id=param.template.parent_folder_id,
+                        template_obj_id=obj_id,
+                        template_ver_num=ver_num,
+                        dry_run=True,
+                        duration_seconds=round(time.monotonic() - start, 3),
+                        attributes=diff_items,
+                        existing_template_fields=existing_structure,
+                        comparison=comparison,
+                    )
+
+                # If no new fields or sets are needed, skip field creation completely
+                if not comparison["new_fields_present"]:
+                    return ExecutionResult(
+                        status="up_to_date",
+                        template_name=param.template.name,
+                        parent_folder_id=param.template.parent_folder_id,
+                        template_obj_id=obj_id,
+                        template_ver_num=ver_num,
+                        verified=True,
+                        duration_seconds=round(time.monotonic() - start, 3),
+                        attributes=diff_items,
+                        existing_template_fields=existing_structure,
+                        comparison=comparison,
+                    )
+
                 template_status = "reused"
             else:
+                if param.execution.dry_run:
+                    return ExecutionResult(
+                        status="would_create",
+                        template_name=param.template.name,
+                        parent_folder_id=param.template.parent_folder_id,
+                        dry_run=True,
+                        duration_seconds=round(time.monotonic() - start, 3),
+                    )
+
                 # Step 3: Create Form Template (03_Creation_Form)
                 latest_token = self._create_template(
                     session,
@@ -174,22 +213,17 @@ class TemplateOrchestrator:
                 obj_id = created_row.data_id
                 ver_num = created_row.version_num
                 latest_token = browse_token or session.refresh_request_token()
+                existing_painter = None
+                existing_structure = []
+                comparison = None
                 template_status = "created"
 
-            # If reusing an existing template, inspect already-present fields/sets first
-            existing_painter: ParsedPainterForm | None = None
-            if existing_row is not None:
-                painter_html = session.get_page(
-                    {"func": "ll", "objId": obj_id, "objAction": "editformtemplate"},
-                    step_name="inspect_existing_template",
-                )
-                existing_painter = parse_painter_form(painter_html)
-                latest_token = existing_painter.secure_request_token
-
-            known_parent_ids = set(existing_painter.parent_menu_ids) if existing_painter else {"1"}
+            known_parent_ids = (
+                set(existing_painter.parent_menu_ids) if existing_painter else {"1"}
+            )
             attr_results: list[AttributeExecutionItem] = []
 
-            # Step 5: Execute x.1 -> x.2 -> x.3 for every field and set dynamically
+            # Step 5: Execute x.1 -> x.2 -> x.3 ONLY for missing fields/sets
             latest_token = self._process_items(
                 session=session,
                 param=param,
@@ -217,7 +251,131 @@ class TemplateOrchestrator:
                 verified=verified,
                 duration_seconds=round(time.monotonic() - start, 3),
                 attributes=attr_results,
+                existing_template_fields=existing_structure,
+                comparison=comparison,
             )
+
+    def _view_template(
+        self,
+        session: OtcsSession,
+        param: ParamConfig,
+        obj_id: str,
+        *,
+        step_name: str,
+    ) -> ParsedPainterForm:
+        """Call 03.2_View_Templates (editformtemplate) and return parsed structure + token."""
+        cs_path = param.connection.cs_path
+        next_url = (
+            f"{cs_path}?func=ll&objId={param.template.parent_folder_id}"
+            f"&objAction=browse&viewType=1"
+        )
+        html = session.get_page(
+            {
+                "func": "ll",
+                "objid": obj_id,
+                "objAction": "editformtemplate",
+                "nexturl": next_url,
+            },
+            step_name=step_name,
+        )
+        return parse_painter_form(html)
+
+    def _compare_param_with_existing(
+        self,
+        items: list[BaseAttributeConfig | SetConfig],
+        existing_painter: ParsedPainterForm,
+        *,
+        dry_run: bool,
+    ) -> tuple[dict[str, Any], list[AttributeExecutionItem]]:
+        """Compare configured param fields/sets against the live template structure."""
+        matched_existing: list[dict[str, Any]] = []
+        missing_to_create: list[dict[str, Any]] = []
+        planned_items: list[AttributeExecutionItem] = []
+
+        def _walk(
+            node_items: list[BaseAttributeConfig | SetConfig],
+            parent_id: str,
+            *,
+            inside_new_set: bool = False,
+        ) -> None:
+            for item in node_items:
+                handler = FieldRegistry.get(item.type)
+                existing_attr = (
+                    None
+                    if inside_new_set
+                    else existing_painter.get_attribute(item.name, parent_id=parent_id)
+                )
+
+                if existing_attr is not None:
+                    assigned_pid = None
+                    if isinstance(item, SetConfig):
+                        assigned_pid = (
+                            existing_attr.set_parent_id
+                            or existing_painter.resolve_set_parent_id(item.name)
+                        )
+                        if item.fields and not assigned_pid:
+                            raise FormParseError(
+                                f"Existing Set '{item.name}' found, but its AttrParentID could not be resolved."
+                            )
+
+                    matched_existing.append(
+                        {
+                            "name": item.name,
+                            "type": item.type,
+                            "parent_id": parent_id,
+                            "attr_id": existing_attr.attr_id,
+                            "type_label": existing_attr.type_label,
+                            "rows_info": existing_attr.rows_info,
+                            "required": existing_attr.required,
+                            "details": existing_attr.details,
+                        }
+                    )
+                    planned_items.append(
+                        AttributeExecutionItem(
+                            name=item.name,
+                            type_key=item.type,
+                            attr_type_code=handler.attr_type_code,
+                            parent_id=parent_id,
+                            status="would_skip_existing" if dry_run else "skipped_existing",
+                            assigned_set_parent_id=assigned_pid,
+                        )
+                    )
+                    if isinstance(item, SetConfig) and item.fields and assigned_pid:
+                        _walk(item.fields, assigned_pid, inside_new_set=False)
+                else:
+                    missing_to_create.append(
+                        {
+                            "name": item.name,
+                            "type": item.type,
+                            "parent_id": parent_id,
+                        }
+                    )
+                    planned_items.append(
+                        AttributeExecutionItem(
+                            name=item.name,
+                            type_key=item.type,
+                            attr_type_code=handler.attr_type_code,
+                            parent_id=parent_id,
+                            status="would_create" if dry_run else "pending",
+                        )
+                    )
+                    if isinstance(item, SetConfig) and item.fields:
+                        _walk(
+                            item.fields,
+                            f"<new_set:{item.name}>",
+                            inside_new_set=True,
+                        )
+
+        _walk(items, "1")
+        comparison = {
+            "new_fields_present": bool(missing_to_create),
+            "existing_count": len(existing_painter.attributes),
+            "matched_existing_count": len(matched_existing),
+            "missing_to_create_count": len(missing_to_create),
+            "matched_existing": matched_existing,
+            "missing_to_create": missing_to_create,
+        }
+        return comparison, planned_items
 
     def _browse_folder_page(
         self,
@@ -357,11 +515,19 @@ class TemplateOrchestrator:
         for item in items:
             handler = FieldRegistry.get(item.type)
 
-            # Skip already-present attributes during 'reuse' mode
-            if existing_painter is not None and existing_painter.has_attribute(item.name):
+            # Skip already-present attributes during 'reuse' mode (scoped by parent_id)
+            existing_attr = (
+                existing_painter.get_attribute(item.name, parent_id=attr_parent_id)
+                if existing_painter is not None
+                else None
+            )
+            if existing_attr is not None:
                 assigned_set_pid: str | None = None
                 if isinstance(item, SetConfig):
-                    assigned_set_pid = existing_painter.resolve_set_parent_id(item.name)
+                    assigned_set_pid = (
+                        existing_attr.set_parent_id
+                        or existing_painter.resolve_set_parent_id(item.name)
+                    )
                 results.append(
                     AttributeExecutionItem(
                         name=item.name,
@@ -424,7 +590,7 @@ class TemplateOrchestrator:
                 step_name=f"x2_add_{item.name}",
             )
             painter = parse_painter_form(step2_html)
-            if not painter.has_attribute(item.name):
+            if not painter.has_attribute(item.name, parent_id=attr_parent_id):
                 raise OtcsServerError(
                     f"Attribute '{item.name}' was not present in PainterForm after attrcreate2.",
                     step=f"x2_add_{item.name}",
@@ -468,6 +634,7 @@ class TemplateOrchestrator:
             )
 
             if isinstance(item, SetConfig) and item.fields and assigned_set_pid:
+                # Newly created Set has no existing children in existing_painter
                 latest_token = self._process_items(
                     session=session,
                     param=param,
@@ -477,7 +644,7 @@ class TemplateOrchestrator:
                     attr_parent_id=assigned_set_pid,
                     latest_token=latest_token,
                     known_parent_ids=known_parent_ids,
-                    existing_painter=existing_painter,
+                    existing_painter=None,
                     results=results,
                 )
 
@@ -490,12 +657,14 @@ class TemplateOrchestrator:
         obj_id: str,
         results: list[AttributeExecutionItem],
     ) -> bool:
-        html = session.get_page(
-            {"func": "ll", "objId": obj_id, "objAction": "editformtemplate"},
-            step_name="verify_after_commit",
+        painter = self._view_template(
+            session, param, obj_id, step_name="verify_after_commit"
         )
-        painter = parse_painter_form(html)
-        missing = [item.name for item in results if not painter.has_attribute(item.name)]
+        missing = [
+            item.name
+            for item in results
+            if not painter.has_attribute(item.name, parent_id=item.parent_id)
+        ]
         if missing:
             raise OtcsServerError(
                 f"Post-commit verification failed; missing attributes on template {obj_id}: {missing}",

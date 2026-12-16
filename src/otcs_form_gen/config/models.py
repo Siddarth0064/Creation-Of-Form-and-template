@@ -170,7 +170,14 @@ class TemplateConfig(BaseModel):
     ctt_path: str | None = None
     template_type: str | None = None
     auto_discover_create_defaults: bool = True
-    on_exists: Literal["error", "skip", "reuse"] = "error"
+    on_exists: Literal["error", "skip", "reuse"] = "reuse"
+
+    @field_validator("on_exists", mode="before")
+    @classmethod
+    def _normalize_on_exists(cls, value: Any) -> Any:
+        if isinstance(value, str) and value.strip().lower() == "sync":
+            return "reuse"
+        return value
 
     @field_validator("parent_folder_id", "ctt_id", mode="before")
     @classmethod

@@ -21,7 +21,7 @@ class TestCliAndCreateFormParser(unittest.TestCase):
         result = runner.invoke(main, ["--version"])
         self.assertEqual(result.exit_code, 0, msg=result.output)
         self.assertIn(__version__, result.output)
-        self.assertIn("0.1.1", result.output)
+        self.assertIn("0.2.0", result.output)
 
     def test_cli_validate_sample_param_succeeds(self) -> None:
         runner = CliRunner()
@@ -32,7 +32,7 @@ class TestCliAndCreateFormParser(unittest.TestCase):
         self.assertEqual(result.exit_code, 0, msg=result.output)
         data = json.loads(result.output)
         self.assertTrue(data["valid"])
-        self.assertEqual(data["types_used"], ["text_field", "date_field"])
+        self.assertEqual(data["types_used"], ["text_field", "date_field", "set"])
 
     def test_cli_validate_legacy_sample_rejects_future_types(self) -> None:
         runner = CliRunner()

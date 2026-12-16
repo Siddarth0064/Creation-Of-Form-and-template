@@ -1,17 +1,17 @@
-# Dynamic OTCS Form Template & Field Generator (`v0.1.1`)
+# Dynamic OTCS Form Template & Field Generator (`v0.2.0`)
 
-Python CLI and library for dynamically creating OpenText Content Server (OTCS) Form Templates (`objType=230`), fields, and nested Sets from a structured `param` JSON configuration—with zero hardcoded tokens, cache IDs, or folder paths.
+Python CLI and library for dynamically creating and syncing OpenText Content Server (OTCS) Form Templates (`objType=230`), fields, and nested Sets from a structured `param` JSON configuration—with zero hardcoded tokens, cache IDs, or folder paths.
 
 ## Version
-- **Current Version**: `0.1.1` (`otcs-form-gen --version`)
+- **Current Version**: `0.2.0` (`otcs-form-gen --version`)
 - See [CHANGELOG.md](CHANGELOG.md) for release details.
 
 ## End-to-End API Workflow
 1. **OTDS Authentication (`01_OTDS_Auth`)**: `POST /otdsws/rest/authentication/credentials` → obtains `otdsTicket`.
 2. **Secure Request Token (`02_Secure_token`)**: `POST /otcs/cs.exe` (`func=ll.GetRequestToken`) → establishes session cookies (`LLCookie`, etc.) and returns initial `secureRequestToken`.
-3. **Form Template Creation (`03_Creation_Form`)**: Dynamically fetches `objAction=create` defaults when `ctt_path`/`template_type` are omitted, then submits `objType=230`, `objAction=create2` using the latest `secureRequestToken`.
-4. **Template ID Resolution (`04_Read_Created_Form`)**: Browses `parent_folder_id` (`objAction=browse`), parses `DataStringToVariables(...).myRows` to resolve `dataId` (`objId`) and `versionNum`, and extracts the refreshed `BrowseViewFrm` `secureRequestToken`.
-5. **Per-Field / Per-Set 3-Step Creation (`x.1` → `x.2` → `x.3`)**:
+3. **Existing Template Check & View (`03.2_View_Templates`)**: Browses `parent_folder_id`. If the target template already exists (default `on_exists="reuse"` / `"sync"`), calls `GET /otcs/cs.exe?func=ll&objid={objId}&objAction=editformtemplate&nexturl=...` to extract the full live structure (`PainterAttribute` details for root fields, Sets, and Set child fields), compares against the `param` JSON, skips matching fields/sets, and returns `status="up_to_date"` if nothing new needs to be created.
+4. **Form Template Creation (`03_Creation_Form`) & ID Resolution (`04_Read_Created_Form`)**: When creating a new template, fetches `objAction=create` defaults dynamically if `ctt_path`/`template_type` are omitted, submits `objType=230` (`create2`), and parses `DataStringToVariables(...).myRows` to resolve `dataId` (`objId`) and `versionNum`.
+5. **Per-Field / Per-Set 3-Step Creation (`x.1` → `x.2` → `x.3`)**: Executed **only** for new/missing fields and sets:
    - `x.1` (`AttrCreate`): Opens `CreateAttrForm` with `CacheID=0`, `AttrType`, `AttrParentID`, and the latest `secureRequestToken`, parsing all hidden inputs, `<select>` options, and checkbox definitions.
    - `x.2` (`attrcreate2`): Builds multipart `FormData` using `x.1`'s `CacheID` and `secureRequestToken` (omitting unchecked checkboxes such as `TimeField` and normalizing date formats like `yyyy/MM/dd` → `%Y/%m/%d`), then parses `PainterForm` for the refreshed `secureRequestToken` and any newly assigned Set `AttrParentID`.
    - `x.3` (`EditTemplate2`): Submits the 13 `PainterForm` control fields using `x.2`'s `CacheID` and `secureRequestToken`, extracting the refreshed token from the browse response for the next field or nested Set child.
@@ -23,7 +23,7 @@ Python CLI and library for dynamically creating OpenText Content Server (OTCS) F
 ### `otcs_form_gen.config` — Param Schema & Loader
 - **`models.ParamConfig`**: Root Pydantic configuration model (`connection`, `template`, `fields`, `sets`, `execution`), supporting inline `type="set"` inside `fields[]` as well as top-level `sets[]`, duplicate name validation, `iter_root_items()`, and `collect_all_types()`.
 - **`models.ConnectionConfig`**: Validates OTDS/OTCS domains (accepting `otdsdomain`/`otds_domain` aliases), HTTP/HTTPS schemes, masked `SecretStr` credentials, and `${VAR}` / `${VAR:default}` environment variable expansion via `interpolate_env_vars()`.
-- **`models.TemplateConfig`**: Validates `name`, `parent_folder_id`, optional `ctt_path` / `template_type`, auto-discovery toggle, and `on_exists` policy (`error` | `skip` | `reuse`).
+- **`models.TemplateConfig`**: Validates `name`, `parent_folder_id`, optional `ctt_path` / `template_type`, auto-discovery toggle, and `on_exists` policy (`reuse` [default, alias `sync`] | `skip` | `error`).
 - **`models.FieldConfig` / `models.SetConfig`**: Normalizes shorthand types (`text` → `text_field`, `date` → `date_field`), lifts flat legacy keys (`length`, `format`, `valid_values`) into `options`, and enforces OTCS row constraints (`num_rows <= max_rows`; `num_rows == max_rows` when `fixed_rows=True`).
 - **`loader.load_param_file()` / `loader.load_param_dict()`**: Loads `.env` overrides and validates JSON files or dictionaries into `ParamConfig`.
 
@@ -38,7 +38,7 @@ Python CLI and library for dynamically creating OpenText Content Server (OTCS) F
 - **`browse_parser.parse_browse_page()` / `find_template_row()`**: Extracts `DataStringToVariables(...)` JSON `myRows` (handling JS escaped quotes) to locate Form Templates (`type="230"`) and resolve `dataId` (`objId`) + `versionNum`.
 - **`create_form_parser.parse_create_template_form()`**: Extracts dynamic `CTT_ID`, `CTT_Path`, `CTT_PathSaved`, `templatetype`, and `CREATE_*` defaults from `objAction=create`.
 - **`attr_form_parser.parse_create_attr_form()`**: Parses `<form name="CreateAttrForm">` hidden values, `CacheID`, `secureRequestToken`, checkbox `value` metadata, and `<select>` options (`FormatStr`, `AttrMaxRows`, `AttrNumRows`, `AttrOrderSel`).
-- **`painter_parser.parse_painter_form()`**: Parses `<form name="PainterForm">` 13 control fields, existing attributes, `1M` menu `AttrType` codes, and dynamically resolves a newly added Set's `AttrParentID` (`resolve_set_parent_id()`).
+- **`painter_parser.parse_painter_form()`**: Parses `<form name="PainterForm">` 13 control fields, full hierarchical field/set metadata (`PainterAttribute` with `parent_id`, `is_set`, `set_parent_id`, `type_label`, `rows_info`, `required`, and widget `details`), `1M` menu `AttrType` codes, `to_structure_summary()`, and `resolve_set_parent_id()`.
 
 ### `otcs_form_gen.fields` — Extensible Plugin Registry
 - **`base.FieldRegistry`**: Decorator-based plugin registry (`@FieldRegistry.register(...)`, `get()`, `is_supported()`, `active_handlers()`).
@@ -50,8 +50,8 @@ Python CLI and library for dynamically creating OpenText Content Server (OTCS) F
 
 ### `otcs_form_gen.engine` & `otcs_form_gen.cli`
 - **`orchestrator.pre_flight_validate()`**: Validates all field types and options offline prior to any OTCS call.
-- **`orchestrator.TemplateOrchestrator`**: Executes Steps `01` → `02` → `03` → `04` → (`x.1` → `x.2` → `x.3`)* recursively across root fields and nested sets, plus optional post-commit verification (`verify_after_commit`).
-- **`cli.main`**: Click CLI exposing `--version`, `validate`, `run` (`--dry-run`, `--debug-html`), and `list-types`.
+- **`orchestrator.TemplateOrchestrator`**: Executes Steps `01` → `02` → `03.2` (`_view_template()` & `_compare_param_with_existing()` when template exists) or `03` → `04` → selective (`x.1` → `x.2` → `x.3`)* recursively across root fields and nested sets, plus optional post-commit verification (`verify_after_commit`).
+- **`cli.main`**: Click CLI exposing `--version`, `validate`, `run` (`--dry-run`, `--debug-html`, `--on-exists`), and `list-types`.
 
 ---
 

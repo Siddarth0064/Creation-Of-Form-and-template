@@ -245,19 +245,43 @@ class MockOtcsServer:
     def _render_painter_html(self, attrs: list[dict[str, str]], *, cache_id: str) -> str:
         tok = self._next_token()
         rows_html = []
+        children_by_parent: dict[str, list[dict[str, str]]] = {}
         for attr in attrs:
-            set_menu = ""
+            parent = attr.get("parent", "1")
+            if parent != "1":
+                children_by_parent.setdefault(parent, []).append(attr)
+
+        for attr in attrs:
+            if attr.get("parent", "1") != "1":
+                continue
+            aid = attr["id"]
             if attr.get("type") == "-18":
-                aid = attr["id"]
-                set_menu = (
-                    f"<div id='{aid}M' class='menu'>"
-                    f"<a href='#' onClick=\"goNewAttr( -1, '{aid}' )\">Text: Field</a>"
-                    f"</div>"
+                child_cells = "".join(
+                    f"<td><a id='{c['name']}__1_1_{aid}' href='#' "
+                    f"onClick=\"editAttrSubmit( '{c['id']}' )\">{c['name']}</a></td>"
+                    for c in children_by_parent.get(aid, [])
                 )
-            rows_html.append(
-                f"<tr><td><a id='label_1_1_{attr['id']}' href='#' "
-                f"onClick=\"editAttrSubmit( '{attr['id']}' )\">{attr['name']}</a>{set_menu}</td></tr>"
-            )
+                rows_html.append(
+                    f"<tr>"
+                    f"<td class='attrLabel'>Set</td>"
+                    f"<td class='attrLabel'>1 (10 max)</td>"
+                    f"<td><table class='specificAttrTable tightTable'>"
+                    f"<tr class='containerAttributeHeader'>"
+                    f"<td><a href='#' onClick=\"editAttrSubmit( '{aid}' )\">{attr['name']}</a></td>"
+                    f"<td><div id='{aid}M' class='menu'>"
+                    f"<a href='#' onClick=\"goNewAttr( -1, '{aid}' )\">Text: Field</a>"
+                    f"</div></td></tr>"
+                    f"<tr class='unlockedContainerAttributeHeaderRow'>{child_cells}</tr>"
+                    f"</table></td></tr>"
+                )
+            else:
+                rows_html.append(
+                    f"<tr>"
+                    f"<td class='attrLabel'>Field</td>"
+                    f"<td class='attrLabel'>1 (locked)</td>"
+                    f"<td><a id='label_1_1_{aid}' href='#' "
+                    f"onClick=\"editAttrSubmit( '{aid}' )\">{attr['name']}</a></td></tr>"
+                )
         return (
             f"<html><body><form name='PainterForm' method='POST' action='/otcs/cs.exe'>"
             f"<input type='hidden' name='func' value='ll'>"
@@ -274,7 +298,7 @@ class MockOtcsServer:
             f"<input type='hidden' name='AttrFieldIndex' value=''>"
             f"<input type='hidden' name='secureRequestToken' value='{tok}'>"
             f"<div id='1M' class='menu'><a href='#' onClick=\"goNewAttr( -1, '1' )\">Text</a></div>"
-            f"<table>{''.join(rows_html)}</table>"
+            f"<table class='attrTable'>{''.join(rows_html)}</table>"
             f"</form></body></html>"
         )
 
@@ -315,6 +339,11 @@ class TestOrchestratorMocked(unittest.TestCase):
                     "num_rows": 1,
                     "fields": [
                         {"type": "text_field", "name": "CompanyName", "length": 100},
+                        {
+                            "type": "date_field",
+                            "name": "StartDate",
+                            "options": {"format": "yyyy/MM/dd", "time_field": False},
+                        },
                     ],
                 }
             ],
@@ -336,6 +365,7 @@ class TestOrchestratorMocked(unittest.TestCase):
                 ("JoiningDate", "1", "created"),
                 ("WorkHistory", "1", "created"),
                 ("CompanyName", "5", "created"),
+                ("StartDate", "5", "created"),
             ],
         )
 
@@ -349,13 +379,14 @@ class TestOrchestratorMocked(unittest.TestCase):
         self.assertNotIn("TimeField", date_add)
         self.assertEqual(date_add["FormatStr"], "%Y/%m/%d")
 
-        # Verify Set child field used dynamically discovered parent ID ("5")
-        company_create = next(
+        # Verify Set child fields (text + date) used dynamically discovered parent ID ("5")
+        child_creates = [
             c["fields"]
             for c in server.calls
             if c["step"] == "POST:AttrCreate" and c["fields"]["AttrParentID"] != "1"
-        )
-        self.assertEqual(company_create["AttrParentID"], "5")
+        ]
+        self.assertEqual(len(child_creates), 2)
+        self.assertTrue(all(f["AttrParentID"] == "5" for f in child_creates))
 
     def test_on_exists_policies(self) -> None:
         # 1. error policy
@@ -378,6 +409,85 @@ class TestOrchestratorMocked(unittest.TestCase):
         self.assertEqual(res_reuse.status, "reused")
         self.assertEqual(res_reuse.attributes[0].status, "skipped_existing")
         self.assertEqual(res_reuse.attributes[1].status, "created")
+        self.assertIsNotNone(res_reuse.comparison)
+        assert res_reuse.comparison is not None
+        self.assertTrue(res_reuse.comparison["new_fields_present"])
+
+    def test_existing_template_up_to_date_skips_all_creation(self) -> None:
+        server = MockOtcsServer(pre_existing_template=True)
+        server.committed_attrs = [
+            {"id": "2", "name": "EmployeeName", "parent": "1", "type": "-1"},
+            {"id": "3", "name": "JoiningDate", "parent": "1", "type": "301"},
+            {"id": "4", "name": "WorkHistory", "parent": "1", "type": "-18"},
+            {"id": "5", "name": "CompanyName", "parent": "4", "type": "-1"},
+            {"id": "6", "name": "StartDate", "parent": "4", "type": "301"},
+        ]
+        cfg = load_param_dict(self._base_param())  # default on_exists='reuse'
+        res = TemplateOrchestrator(transport=httpx.MockTransport(server.handler)).run(cfg)
+
+        self.assertEqual(res.status, "up_to_date")
+        self.assertTrue(res.verified)
+        self.assertIsNotNone(res.comparison)
+        assert res.comparison is not None
+        self.assertFalse(res.comparison["new_fields_present"])
+        self.assertEqual(res.comparison["matched_existing_count"], 5)
+        self.assertEqual(res.comparison["missing_to_create_count"], 0)
+        self.assertTrue(all(a.status == "skipped_existing" for a in res.attributes))
+        # No AttrCreate / attrcreate2 / EditTemplate2 / create2 mutations allowed
+        mutation_posts = [
+            c["step"]
+            for c in server.calls
+            if str(c["step"]).startswith("POST:")
+        ]
+        self.assertEqual(mutation_posts, [])
+
+    def test_existing_template_adds_only_new_root_and_new_set_child_fields(self) -> None:
+        server = MockOtcsServer(pre_existing_template=True)
+        server.committed_attrs = [
+            {"id": "2", "name": "EmployeeName", "parent": "1", "type": "-1"},
+            {"id": "3", "name": "JoiningDate", "parent": "1", "type": "301"},
+            {"id": "4", "name": "WorkHistory", "parent": "1", "type": "-18"},
+            {"id": "5", "name": "CompanyName", "parent": "4", "type": "-1"},
+            {"id": "6", "name": "StartDate", "parent": "4", "type": "301"},
+        ]
+        raw = self._base_param()
+        raw["fields"].append({"type": "text_field", "name": "Department"})
+        raw["sets"][0]["fields"].append({"type": "text_field", "name": "RoleTitle"})
+        cfg = load_param_dict(raw)
+
+        res = TemplateOrchestrator(transport=httpx.MockTransport(server.handler)).run(cfg)
+        self.assertEqual(res.status, "reused")
+        self.assertTrue(res.verified)
+        created = [(a.name, a.parent_id) for a in res.attributes if a.status == "created"]
+        skipped = [(a.name, a.parent_id) for a in res.attributes if a.status == "skipped_existing"]
+        self.assertEqual(created, [("Department", "1"), ("RoleTitle", "4")])
+        self.assertEqual(
+            skipped,
+            [
+                ("EmployeeName", "1"),
+                ("JoiningDate", "1"),
+                ("WorkHistory", "1"),
+                ("CompanyName", "4"),
+                ("StartDate", "4"),
+            ],
+        )
+
+    def test_dry_run_on_existing_template_returns_diff_without_mutations(self) -> None:
+        server = MockOtcsServer(pre_existing_template=True)
+        raw = self._base_param()
+        raw["execution"] = {"dry_run": True}
+        cfg = load_param_dict(raw)
+
+        res = TemplateOrchestrator(transport=httpx.MockTransport(server.handler)).run(cfg)
+        self.assertTrue(res.dry_run)
+        self.assertEqual(res.status, "would_reuse")
+        self.assertEqual(len(res.existing_template_fields), 1)
+        self.assertIsNotNone(res.comparison)
+        assert res.comparison is not None
+        self.assertEqual(res.comparison["matched_existing_count"], 1)
+        self.assertEqual(res.comparison["missing_to_create_count"], 4)
+        post_actions = [c["step"] for c in server.calls if str(c["step"]).startswith("POST:")]
+        self.assertEqual(post_actions, [])
 
     def test_dry_run_makes_no_mutations(self) -> None:
         server = MockOtcsServer()

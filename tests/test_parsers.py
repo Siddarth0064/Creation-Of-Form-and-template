@@ -114,6 +114,84 @@ class TestParsersOnCaptures(unittest.TestCase):
         self.assertTrue(painter_text.has_attribute("NewTextField"))
         self.assertTrue(painter_text.has_attribute("NewDateField"))
 
+    def test_parse_painter_form_resolves_multiple_nested_sets_innermost_first(self) -> None:
+        html = """
+        <html><body>
+        <form name="PainterForm" method="POST" action="/otcs/cs.exe">
+          <input type="hidden" name="func" value="ll">
+          <input type="hidden" name="objId" value="12155">
+          <input type="hidden" name="CacheID" value="777">
+          <input type="hidden" name="secureRequestToken" value="TOK_SET">
+          <div id="1M" class="menu"><a href="#" onClick="goNewAttr(-18, '1')">Set</a></div>
+          <table>
+            <tr><td>
+              <table>
+                <tr><td><a id="label_1_1_3" href="#" onClick="editAttrSubmit('3')">RootText</a></td></tr>
+                <tr><td>
+                  <a id="label_1_1_4" href="#" onClick="editAttrSubmit('4')">WorkHistory</a>
+                  <div id="4M" class="menu"><a href="#" onClick="goNewAttr(-1, '4')">Text: Field</a></div>
+                </td></tr>
+                <tr><td>
+                  <a id="label_1_1_7" href="#" onClick="editAttrSubmit('7')">Projects</a>
+                  <div id="7M" class="menu"><a href="#" onClick="goNewAttr(301, '7')">Date: Field</a></div>
+                </td></tr>
+              </table>
+            </td></tr>
+          </table>
+        </form>
+        </body></html>
+        """
+        painter = parse_painter_form(html)
+        self.assertEqual(painter.resolve_set_parent_id("WorkHistory"), "4")
+        self.assertEqual(painter.resolve_set_parent_id("Projects"), "7")
+        self.assertNotIn("RootText", painter.set_parent_map)
+
+    def test_parse_03_2_view_templates_real_structure(self) -> None:
+        html = _read_html_response("03.2_View_Templates.html")
+        painter = parse_painter_form(html)
+
+        self.assertEqual(
+            painter.secure_request_token,
+            "KYGnk1qNJPL+KSWHX4m7Kphc+wcrQL5ln2XgEuHuF7gP/kR0bafm2okV/IYebja5T/I98PAkGRo=",
+        )
+        self.assertEqual(painter.set_parent_map, {"WorkHistory": "4"})
+
+        emp = painter.get_attribute("EmployeeName", parent_id="1")
+        self.assertIsNotNone(emp)
+        assert emp is not None
+        self.assertEqual(emp.type_label, "Text: Field")
+        self.assertEqual(emp.rows_info, "3 (5 max)")
+        self.assertTrue(emp.required)
+        self.assertEqual(emp.details["length"], 64)
+        self.assertEqual(emp.details["display_len"], 32)
+
+        joining = painter.get_attribute("JoiningDate", parent_id="1")
+        self.assertIsNotNone(joining)
+        assert joining is not None
+        self.assertEqual(joining.type_label, "Date: Field")
+        self.assertFalse(joining.details["time_field"])
+
+        wh = painter.get_attribute("WorkHistory", parent_id="1")
+        self.assertIsNotNone(wh)
+        assert wh is not None
+        self.assertTrue(wh.is_set)
+        self.assertEqual(wh.set_parent_id, "4")
+        self.assertEqual(wh.details["max_rows"], 10)
+
+        company = painter.get_attribute("CompanyName", parent_id="4")
+        self.assertIsNotNone(company)
+        assert company is not None
+        self.assertFalse(company.is_set)
+        self.assertEqual(company.type_label, "Text: Field")
+        self.assertEqual(company.details["length"], 100)
+
+        start = painter.get_attribute("StartDate", parent_id="4")
+        self.assertIsNotNone(start)
+        assert start is not None
+        self.assertFalse(start.is_set)
+        self.assertEqual(start.type_label, "Date: Field")
+        self.assertFalse(start.details["time_field"])
+
 
 if __name__ == "__main__":
     unittest.main()

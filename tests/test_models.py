@@ -23,7 +23,7 @@ class TestParamModels(unittest.TestCase):
         self.assertEqual(cfg.connection.otcs_domain, "192.168.1.89")
         self.assertTrue(cfg.template.name)
         types = pre_flight_validate(cfg)
-        self.assertEqual(types, ["text_field", "date_field"])
+        self.assertEqual(types, ["text_field", "date_field", "set"])
 
     def test_placeholder_password_rejected_before_otds_call(self) -> None:
         for placeholder in ("change_me", "your_password_here"):

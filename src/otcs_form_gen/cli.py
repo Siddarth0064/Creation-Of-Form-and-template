@@ -80,11 +80,18 @@ def validate_cmd(param_path: Path, env_file: Path | None) -> None:
     default=False,
     help="Save HTML responses for every step into execution.debug_dir.",
 )
+@click.option(
+    "--on-exists",
+    type=click.Choice(["reuse", "sync", "skip", "error"], case_sensitive=False),
+    default=None,
+    help="Override template.on_exists policy (default from param JSON, 'reuse' syncs new fields).",
+)
 def run_cmd(
     param_path: Path,
     env_file: Path | None,
     dry_run: bool,
     debug_html: bool,
+    on_exists: str | None,
 ) -> None:
     """Execute dynamic Form Template, Field, and Set creation against OTCS."""
     try:
@@ -93,6 +100,9 @@ def run_cmd(
             cfg.execution.dry_run = True
         if debug_html:
             cfg.execution.save_debug_html = True
+        if on_exists is not None:
+            normalized = "reuse" if on_exists.lower() == "sync" else on_exists.lower()
+            cfg.template.on_exists = normalized  # type: ignore[assignment]
         result = TemplateOrchestrator().run(cfg)
     except (Exception, OtcsFormGenError) as exc:
         click.echo(f"EXECUTION FAILED: {exc}", err=True)
