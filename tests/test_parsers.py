@@ -279,6 +279,77 @@ class TestParsersOnCaptures(unittest.TestCase):
         with self.assertRaises(OtcsServerError):
             parse_verify_table_response(error_html)
 
+    def test_parse_08_1_create_user_08_2_painter_and_08_3_submit(self) -> None:
+        html_81 = _read_html_response("08.1_creating_User_Field.html")
+        form = parse_create_attr_form(html_81)
+        self.assertEqual(form.cache_id, "1366089417")
+        self.assertEqual(form.hidden_inputs["AttrType"], "14")
+        self.assertEqual(form.checkboxes["SelectGroup"].checked_value, "1")
+        self.assertFalse(form.checkboxes["SelectGroup"].default_checked)
+        self.assertEqual(
+            [o.text for o in form.selects["AttrOrderSel"].options],
+            ["<None>", "EmployeeName", "JoiningDate", "WorkHistory"],
+        )
+
+        html_82 = _read_html_response("08.2_Adding_User_Field.html")
+        painter = parse_painter_form(html_82)
+        self.assertEqual(painter.cache_id, "1827877610")
+        user_attr = painter.get_attribute("NewUserField", parent_id="1")
+        self.assertIsNotNone(user_attr)
+        assert user_attr is not None
+        self.assertEqual(user_attr.attr_id, "11")
+        self.assertEqual(user_attr.type_label, "User: Field")
+        self.assertTrue(user_attr.required)
+        self.assertTrue(user_attr.details["include_group"])
+        self.assertNotIn("display_len", user_attr.details)
+
+        html_83 = _read_html_response("08.3_Submitting_user_Field.html")
+        browse = parse_browse_page(html_83)
+        self.assertGreater(browse.total_count, 0)
+        self.assertTrue(browse.secure_request_token)
+
+    def test_parse_painter_form_user_field_inside_set_not_misclassified_as_text(self) -> None:
+        html = """
+        <html><body><form name="PainterForm" method="POST" action="/otcs/cs.exe">
+          <input type="hidden" name="func" value="ll">
+          <input type="hidden" name="objId" value="10723">
+          <input type="hidden" name="CacheID" value="0">
+          <input type="hidden" name="secureRequestToken" value="TOK_USER_SET">
+          <table class="attrTable">
+            <tr>
+              <td class="attrLabel">Set</td>
+              <td class="attrLabel">1 (5 max)</td>
+              <td>
+                <table class="specificAttrTable">
+                  <tr class="containerAttributeHeader">
+                    <td><a id="label_1_1_4" href="#" onClick="editAttrSubmit('4')">Approvals</a></td>
+                    <td><a href="#" onClick="goNewAttr(14, '4')">User: Field</a></td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <script>
+                        url = '/otcs/cs.exe?func=user.SelectUserDlg&formname=PainterForm&fieldprefix=_1_1_4_1_5_1&title=Select%20User&DisplayUserName&NoGroups=TRUE';
+                      </script>
+                      <a id="Approver__1_1_4" href="#" onClick="editAttrSubmit('5')">Approver</a>
+                      <input type="hidden" name="_1_1_4_1_5_1_ID" value="">
+                      <input type="hidden" name="_1_1_4_1_5_1_SavedName" value="">
+                      <input type="text" name="_1_1_4_1_5_1_Name" alt="Select User" size="23">
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        </form></body></html>
+        """
+        painter = parse_painter_form(html)
+        approver = painter.get_attribute("Approver", parent_id="4")
+        self.assertIsNotNone(approver)
+        assert approver is not None
+        self.assertEqual(approver.type_label, "User: Field")
+        self.assertFalse(approver.details["include_group"])
+        self.assertNotIn("display_len", approver.details)
+
 
 if __name__ == "__main__":
     unittest.main()

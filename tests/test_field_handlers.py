@@ -133,6 +133,58 @@ class TestFieldHandlers(unittest.TestCase):
         self.assertEqual(payload_ml["AttrRows"], "4")
         self.assertEqual(payload_ml["AttrColumns"], "50")
 
+    def test_user_field_payload_and_select_group_omission(self) -> None:
+        form = _load_attr_form("08.1_creating_User_Field.html")
+        handler = FieldRegistry.get("user_field")
+        self.assertEqual(handler.attr_type_code, 14)
+
+        # Default include_group=False must omit SelectGroup completely
+        cfg_user_only = FieldConfig(
+            type="user",
+            name="AssignedOwner",
+            comment="Primary owner",
+            required=True,
+            show_in_search=True,
+            order_after="EmployeeName",
+            options={"include_group": False},
+        )
+        payload = handler.build_attrcreate2_payload(
+            cfg_user_only,
+            form,
+            next_url="/otcs/cs.exe?func=ll&objid=11391&objAction=browse&sort=name",
+        )
+        self.assertEqual(payload["AttrType"], "14")
+        self.assertEqual(payload["AttrDisplayName"], "AssignedOwner")
+        self.assertEqual(payload["AttrRequired"], "on")
+        self.assertEqual(payload["AttrShowInSearch"], "on")
+        self.assertEqual(payload["AttrOrderSel"], "1")
+        self.assertNotIn("SelectGroup", payload)
+        self.assertEqual(payload["CacheID"], "1366089417")
+        self.assertEqual(payload["secureRequestToken"], form.secure_request_token)
+
+        # include_group=True sends checked SelectGroup value '1'
+        cfg_with_group = FieldConfig(
+            type="user_field",
+            name="ApproverGroupOrUser",
+            options={"include_group": True},
+        )
+        payload_grp = handler.build_attrcreate2_payload(
+            cfg_with_group,
+            form,
+            next_url="/otcs/cs.exe",
+        )
+        self.assertEqual(payload_grp["SelectGroup"], "1")
+        self.assertEqual(payload_grp["AttrOrderSel"], "3")  # WorkHistory pre-selected
+
+        # Invalid option must raise ConfigValidationError
+        cfg_bad = FieldConfig(
+            type="user_field",
+            name="BadUserField",
+            options={"unknown_flag": True},
+        )
+        with self.assertRaises(ConfigValidationError):
+            handler.validate_options(cfg_bad)
+
     def test_unimplemented_future_type_raises_helpful_error(self) -> None:
         with self.assertRaises(UnsupportedFieldTypeError) as ctx:
             FieldRegistry.get("integer_field")

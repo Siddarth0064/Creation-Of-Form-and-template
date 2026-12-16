@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.0] - 2026-12-16
+### Added
+- **User: Field (`AttrType=14`) Data Type Support**:
+  - Added `UserFieldHandler` and `UserFieldOptions` (`include_group`, aliases `select_group`, `include_groups`, `SelectGroup`) in `src/otcs_form_gen/fields/user_field.py` and exported in `fields/__init__.py`.
+  - Uses `apply_checkbox(..., "SelectGroup", ...)` so `SelectGroup="1"` is sent only when `include_group=True` and omitted completely when `False`.
+  - Added `"user"`, `"user_field"`, and `"userfield"` aliases in `src/otcs_form_gen/config/models.py`.
+  - Updated `_extract_widget_details()` in `src/otcs_form_gen/parsers/painter_parser.py` to detect `User: Field` (`_ID` / `_SavedName` / `_Name` + `SelectUserDlg` `NoGroups`) before the generic `Text: Field` fallback—preventing misclassification inside root and nested `Set` tables.
+  - Added `08.1_creating_User_Field.html`, `08.2_Adding_User_Field.html`, and `08.3_Submitting_user_Field.html` captures plus unit, parser, and mocked integration tests across `tests/test_models.py`, `tests/test_field_handlers.py`, `tests/test_parsers.py`, and `tests/test_orchestrator_mocked.py`.
+- **Production Build, VM Service Deployment & API Reference**:
+  - Added end-to-end API reference in `docs/API_ENDPOINTS.md` and VM build/service deployment guide in `docs/BUILD_AND_DEPLOY_VM.md`.
+  - Added Linux `systemd` service unit (`deploy/systemd/otcs-form-gen.service`), Windows Server NSSM service installer (`deploy/windows/install-service.ps1`), and container image assets (`Dockerfile`, `.dockerignore`).
+
 ## [0.5.0] - 2026-12-16
 ### Added
 - **Relational Table Publish & Schema Verify Parsers (`src/otcs_form_gen/parsers/table_parser.py`)**:

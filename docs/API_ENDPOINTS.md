@@ -1,0 +1,532 @@
+# OTCS Form Template Generator — End-to-End API Reference (`v0.6.0`)
+
+Complete REST API specification, OTCS HTTP flow mapping, request/response schemas, query overrides, error mappings, and Postman / cURL / PowerShell examples.
+
+> **Interactive OpenAPI Docs (when server is running):**
+> - Swagger UI: `http://<host>:<port>/docs`
+> - ReDoc: `http://<host>:<port>/redoc`
+> - OpenAPI JSON: `http://<host>:<port>/openapi.json`
+> - Postman Collection: [`postman/OTCS_Form_Template_API.postman_collection.json`](../postman/OTCS_Form_Template_API.postman_collection.json)
+
+---
+
+## Table of Contents
+1. [Service Architecture & End-to-End OTCS Lifecycle](#1-service-architecture--end-to-end-otcs-lifecycle)
+2. [Endpoints Overview](#2-endpoints-overview)
+3. [Common Request Concepts (`connection`, `${VAR}`, Query Overrides)](#3-common-request-concepts-connection-var-query-overrides)
+4. [Endpoint Specifications](#4-endpoint-specifications)
+   - [4.1 `GET /health` — Service Health & Capabilities](#41-get-health--service-health--capabilities)
+   - [4.2 `POST /api/v1/templates/create` — Create or Sync Form Template, Fields & Sets](#42-post-apiv1templatescreate--create-or-sync-form-template-fields--sets)
+   - [4.3 `POST /api/v1/templates/publish` — Publish Relational Table & Verify Schema](#43-post-apiv1templatespublish--publish-relational-table--verify-schema)
+   - [4.4 `POST /api/v1/templates/verify` — Verify Relational Table Schema](#44-post-apiv1templatesverify--verify-relational-table-schema)
+   - [4.5 `POST /api/v1/templates/views/create` — Create Form View (Planned, `501`)](#45-post-apiv1templatesviewscreate--create-form-view-planned-501)
+5. [Dynamic Field & Set Reference (`fields[]` & `sets[]`)](#5-dynamic-field--set-reference-fields--sets)
+6. [Error Handling & HTTP Status Codes](#6-error-handling--http-status-codes)
+7. [End-to-End Execution Sequence Example](#7-end-to-end-execution-sequence-example)
+
+---
+
+## 1. Service Architecture & End-to-End OTCS Lifecycle
+
+Every active endpoint is **stateless per HTTP call** and dynamically drives OTDS + OpenText Content Server (`cs.exe`) with zero hardcoded `secureRequestToken`, `CacheID`, `CTT_ID`, or `objId` values.
+
+```text
+Client / Postman
+   │
+   ├─── 1. POST /api/v1/templates/create ────────────────────────────────────────┐
+   │       ├── (01) POST /otdsws/rest/authentication/credentials -> otdsTicket   │
+   │       ├── (02) POST /otcs/cs.exe?func=ll.GetRequestToken -> cookies + token │
+   │       ├── GET  browse parent_folder_id (check if template exists)           │
+   │       │     ├── If exists & on_exists="reuse":                              │
+   │       │     │     └── (03.2) GET editformtemplate -> compare fields/sets    │
+   │       │     └── If new:                                                     │
+   │       │           └── (03) create2 -> (04) browse -> resolve objId          │
+   │       └── Per new field/set recursively:                                    │
+   │             (x.1) AttrCreate -> (x.2) attrcreate2 -> (x.3) EditTemplate2    │
+   │                                                                             │
+   ├─── 2. POST /api/v1/templates/publish ───────────────────────────────────────┤
+   │       ├── (01) authenticate_otds -> (02) fetch_secure_request_token         │
+   │       ├── Resolve objID dynamically (if template_name + parent_folder_id)   │
+   │       ├── (00_01) POST objAction=CreateTable2 (SQLTableCreate=1) -> token   │
+   │       └── (00_02) POST objAction=CreateTable2 (SQLTableCreate=3) -> verify  │
+   │                                                                             │
+   ├─── 2b. POST /api/v1/templates/verify ───────────────────────────────────────┤
+   │       ├── (01) authenticate_otds -> (02) fetch_secure_request_token         │
+   │       ├── Resolve objID dynamically (if template_name + parent_folder_id)   │
+   │       └── (00_02) POST objAction=CreateTable2 (SQLTableCreate=3) -> verify  │
+   │                                                                             │
+   └─── 3. POST /api/v1/templates/views/create (Planned — HTTP 501) ─────────────┘
+```
+
+---
+
+## 2. Endpoints Overview
+
+| Method | Path | Status | Summary |
+|---|---|---|---|
+| `GET` | `/health` | **Active (`200`)** | Service version, active field types, active/planned endpoint lists |
+| `POST` | `/api/v1/templates/create` | **Active (`200`)** | Create a new Form Template or sync new fields/sets into an existing one |
+| `POST` | `/api/v1/templates/publish` | **Active (`200`)** | Publish relational SQL table (`SQLTableCreate=1`) and verify schema (`SQLTableCreate=3`) |
+| `POST` | `/api/v1/templates/verify` | **Active (`200`)** | Verify existing relational SQL table compatibility (`SQLTableCreate=3`) |
+| `POST` | `/api/v1/templates/views/create` | **Planned (`501`)** | Scaffolded schema & route for creating Form Views |
+
+---
+
+## 3. Common Request Concepts (`connection`, `${VAR}`, Query Overrides)
+
+### `connection` Object
+Required on every `/api/v1/templates/*` request:
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `otds_domain` | `string` | *(required)* | OTDS host[:port] or full URL (`otdsdomain` alias accepted) |
+| `otcs_domain` | `string` | *(required)* | OTCS host[:port] or full URL hosting `cs.exe` (`otcsdomain` alias accepted) |
+| `scheme` | `"http"` \| `"https"` | `"http"` | Automatically inferred if `otds_domain`/`otcs_domain` includes `http://` or `https://` |
+| `cs_path` | `string` | `"/otcs/cs.exe"` | Relative path to OTCS CGI executable |
+| `otds_auth_path` | `string` | `"/otdsws/rest/authentication/credentials"` | Relative path to OTDS credential endpoint |
+| `username` | `string` | *(required)* | OTDS username (`${VAR}` supported) |
+| `password` | `string` | *(required)* | OTDS password (`${VAR}` supported; placeholder values rejected offline) |
+| `verify_ssl` | `boolean` | `true` | Enable/disable TLS certificate verification for OTDS/OTCS calls |
+| `timeout_seconds` | `number` | `30.0` | HTTP request timeout (`> 0`) |
+
+### `${VAR}` Environment Variable Interpolation
+All string config values (including `connection`, `template`, `fields`, `sets`, and table operation fields) support environment substitution resolved by the running server's `.env` or OS environment:
+- `${OTCS_USERNAME:Admin}` — uses `OTCS_USERNAME` if set, otherwise falls back to `"Admin"`
+- `${OTCS_PASSWORD}` — requires `OTCS_PASSWORD` to be set in environment/`.env` (returns HTTP `422` if unset)
+
+> **Security Guard:** Placeholder secrets (`change_me`, `changeme`, `your_password_here`, `your_username_here`, `<password>`, `<username>`) are rejected offline with HTTP `422` before contacting OTDS (preventing account lockout).
+
+---
+
+## 4. Endpoint Specifications
+
+### 4.1 `GET /health` — Service Health & Capabilities
+
+Returns service health, installed version, active field handler keys, and endpoint availability.
+
+- **URL:** `GET /health`
+- **Auth / Body:** None
+
+#### Sample Response (`200 OK`)
+```json
+{
+  "status": "ok",
+  "version": "0.6.0",
+  "active_field_types": [
+    "date_field",
+    "set",
+    "text_field",
+    "text_multiline",
+    "user_field"
+  ],
+  "active_endpoints": [
+    "POST /api/v1/templates/create",
+    "POST /api/v1/templates/publish",
+    "POST /api/v1/templates/verify"
+  ],
+  "planned_endpoints": [
+    "POST /api/v1/templates/views/create"
+  ]
+}
+```
+
+---
+
+### 4.2 `POST /api/v1/templates/create` — Create or Sync Form Template, Fields & Sets
+
+Creates a new OTCS Form Template (`objType=230`) or inspects an existing template (`03.2_View_Templates`) and incrementally creates only missing fields/sets.
+
+- **URL:** `POST /api/v1/templates/create`
+- **Content-Type:** `application/json`
+
+#### Optional Query Parameters
+| Query Param | Type | Values | Description |
+|---|---|---|---|
+| `dry_run` | `boolean` | `true` / `false` | Overrides `execution.dry_run`; authenticates & diffs without mutating OTCS |
+| `debug_html` | `boolean` | `true` / `false` | Overrides `execution.save_debug_html`; saves step HTML snapshots to `execution.debug_dir` |
+| `on_exists` | `string` | `reuse`, `sync`, `skip`, `error` | Overrides `template.on_exists` (`sync` normalizes to `reuse`) |
+
+#### Request Body (`ParamConfig`)
+| Section | Type | Required | Description |
+|---|---|---|---|
+| `connection` | `ConnectionConfig` | Yes | OTDS & OTCS connection credentials and endpoints |
+| `template` | `TemplateConfig` | Yes | Target Form Template metadata & existence policy |
+| `fields` | `array<FieldConfig \| SetConfig>` | No (`[]`) | Root attributes (can include inline `type="set"` blocks) |
+| `sets` | `array<SetConfig>` | No (`[]`) | Dedicated root Set containers executed after `fields[]` |
+| `execution` | `ExecutionConfig` | No | `dry_run` (`false`), `strict_types` (`true`), `verify_after_commit` (`true`), `retry_attempts` (`3`), `save_debug_html` (`false`), `debug_dir` (`"logs/debug_html"`) |
+
+##### `template` Object
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `name` | `string` | *(required)* | Form Template name (`1..248` chars) |
+| `comment` | `string` | `""` | Template description |
+| `parent_folder_id` | `string \| int` | *(required)* | Target OTCS folder `objId` (coerced to string) |
+| `ctt_id` | `string \| null` | `null` | Optional `CTT_ID`; auto-discovered if omitted |
+| `ctt_path` | `string \| null` | `null` | Optional template path; auto-discovered from `objAction=create` |
+| `template_type` | `string \| null` | `null` | Optional template type; auto-discovered from `objAction=create` |
+| `auto_discover_create_defaults` | `boolean` | `true` | Fetch `objAction=create` defaults automatically |
+| `on_exists` | `"reuse"` \| `"skip"` \| `"error"` | `"reuse"` | Behavior if `name` already exists in `parent_folder_id` (`"sync"` accepted) |
+
+#### Sample Request
+```json
+{
+  "connection": {
+    "otds_domain": "${OTDS_DOMAIN:192.168.1.89:8080}",
+    "otcs_domain": "${OTCS_DOMAIN:192.168.1.89}",
+    "scheme": "http",
+    "cs_path": "/otcs/cs.exe",
+    "username": "${OTCS_USERNAME}",
+    "password": "${OTCS_PASSWORD}",
+    "verify_ssl": true,
+    "timeout_seconds": 30
+  },
+  "template": {
+    "name": "Sample_Generated_Template5",
+    "comment": "Generated dynamically via API",
+    "parent_folder_id": "11391",
+    "on_exists": "reuse"
+  },
+  "fields": [
+    {
+      "type": "text_field",
+      "name": "EmployeeName",
+      "comment": "Full name",
+      "required": true,
+      "show_in_search": true,
+      "fixed_rows": false,
+      "max_rows": 5,
+      "num_rows": 3,
+      "order_after": null,
+      "options": { "length": 64, "display_len": 32, "multilingual": false }
+    },
+    {
+      "type": "date_field",
+      "name": "JoiningDate",
+      "required": true,
+      "max_rows": 5,
+      "num_rows": 2,
+      "order_after": "EmployeeName",
+      "options": { "format": "%Y/%m/%d", "time_field": false }
+    },
+    {
+      "type": "text_multiline",
+      "name": "AddressNotes",
+      "required": false,
+      "fixed_rows": true,
+      "max_rows": 1,
+      "num_rows": 1,
+      "order_after": "JoiningDate",
+      "options": { "rows": 5, "columns": 40, "multilingual": false }
+    }
+  ],
+  "sets": [
+    {
+      "name": "WorkHistory",
+      "fixed_rows": false,
+      "max_rows": 10,
+      "num_rows": 1,
+      "fields": [
+        {
+          "type": "text_field",
+          "name": "CompanyName",
+          "required": true,
+          "options": { "length": 100, "display_len": 32 }
+        },
+        {
+          "type": "date_field",
+          "name": "StartDate",
+          "required": true,
+          "order_after": "CompanyName",
+          "options": { "format": "%Y/%m/%d", "time_field": false }
+        }
+      ]
+    }
+  ],
+  "execution": {
+    "dry_run": false,
+    "strict_types": true,
+    "verify_after_commit": true,
+    "retry_attempts": 3,
+    "save_debug_html": false
+  }
+}
+```
+
+#### Response Schema (`ExecutionResult`)
+| Field | Type | Description |
+|---|---|---|
+| `status` | `string` | `"created"`, `"reused"`, `"up_to_date"`, `"skipped"`, `"would_create"`, `"would_reuse"`, or `"would_skip"` |
+| `template_name` | `string` | Target template name |
+| `parent_folder_id` | `string` | Target OTCS folder ID |
+| `template_obj_id` | `string \| null` | Resolved OTCS `objId` (`null` on dry-run creation) |
+| `template_ver_num` | `string` | OTCS template version number (e.g. `"0"`) |
+| `dry_run` | `boolean` | Whether run was non-mutating |
+| `verified` | `boolean` | Post-commit verification outcome |
+| `duration_seconds` | `number` | Elapsed execution time |
+| `attributes` | `array<AttributeExecutionItem>` | Per-field / per-set outcome (`name`, `type_key`, `attr_type_code`, `parent_id`, `status`, `cache_id`, `assigned_set_parent_id`) |
+| `existing_template_fields` | `array<object>` | Populated when template already existed (`03.2_View_Templates` inspection) |
+| `comparison` | `object \| null` | Diff summary (`new_fields_present`, `matched_existing_count`, `missing_to_create_count`) when synced/reused |
+
+---
+
+### 4.3 `POST /api/v1/templates/publish` — Publish Relational Table & Verify Schema
+
+Publishes a Form Template's relational SQL table (`objAction=CreateTable2`, `SQLTableCreate="1"`) and automatically runs verification (`SQLTableCreate="3"`) with the refreshed `secureRequestToken`.
+
+- **URL:** `POST /api/v1/templates/publish`
+- **Content-Type:** `application/json`
+
+#### Optional Query Parameters
+| Query Param | Type | Default | Description |
+|---|---|---|---|
+| `verify` | `boolean` | `null` | Overrides `body.verify` (`true` by default) to enable/skip post-publish Step 4 verify |
+| `debug_html` | `boolean` | `null` | Overrides `execution.save_debug_html` |
+
+#### Request Body (`PublishTemplateRequest`)
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `connection` | `ConnectionConfig` | Yes | OTDS & OTCS connection configuration |
+| `template_obj_id` | `string \| int \| null` | Conditional | OTCS template object ID (aliases: `obj_id`, `objID`). Required if `template_name` + `parent_folder_id` omitted |
+| `template_name` | `string \| null` | Conditional | Template name to look up dynamically inside `parent_folder_id` |
+| `parent_folder_id` | `string \| int \| null` | Conditional | Folder `objId` containing the template (also used for OTCS `nextURL` return path) |
+| `sql_table_name` | `string` | Yes | Target SQL table name in OTCS (`1..248` chars; aliases: `table_name`, `SQLTableName`) |
+| `verify` | `boolean` | No (`true`) | Execute verification (`SQLTableCreate="3"`) immediately after publishing |
+| `execution` | `ExecutionConfig` | No | Runtime retry & `save_debug_html` settings |
+| `options` | `object` | No (`{}`) | Reserved extension options |
+
+> **Target Rule:** Provide **either** `template_obj_id` **or both** `template_name` + `parent_folder_id`. Omitting both returns `422`.
+
+#### Sample Request
+```json
+{
+  "connection": {
+    "otds_domain": "${OTDS_DOMAIN:192.168.1.89:8080}",
+    "otcs_domain": "${OTCS_DOMAIN:192.168.1.89}",
+    "username": "${OTCS_USERNAME}",
+    "password": "${OTCS_PASSWORD}"
+  },
+  "template_obj_id": "12196",
+  "parent_folder_id": "11391",
+  "sql_table_name": "demo4",
+  "verify": true
+}
+```
+
+#### Sample Response (`200 OK` — `TableOperationResult`)
+```json
+{
+  "status": "published_and_verified",
+  "template_obj_id": "12196",
+  "sql_table_name": "demo4",
+  "template_name": "Sample_Generated_Template5",
+  "parent_folder_id": "11391",
+  "published": true,
+  "verified": true,
+  "verify_status": "Verify Successful",
+  "verify_message": "The schema(s) for table(s) named demo4(*) are compatible with this template.",
+  "duration_seconds": 0.421
+}
+```
+Possible `status` values:
+- `"published_and_verified"` (`published=true`, `verified=true`)
+- `"publish_verification_failed"` (`published=true`, `verified=false`)
+- `"published"` (when `verify=false`)
+
+---
+
+### 4.4 `POST /api/v1/templates/verify` — Verify Relational Table Schema
+
+Standalone verification of an OTCS Form Template's relational SQL table (`authenticate_otds` → `fetch_secure_request_token` → optional `objId` lookup → `CreateTable2` with `SQLTableCreate="3"`).
+
+- **URL:** `POST /api/v1/templates/verify`
+- **Content-Type:** `application/json`
+- **Optional Query Parameter:** `debug_html` (`boolean`) — overrides `execution.save_debug_html`
+
+#### Request Body (`VerifyTemplateRequest`)
+Identical to `PublishTemplateRequest` without the `verify` flag (`connection`, `template_obj_id` or `template_name` + `parent_folder_id`, `sql_table_name`, optional `execution`, `options`).
+
+#### Sample Request (Resolving `objId` by Template Name)
+```json
+{
+  "connection": {
+    "otds_domain": "${OTDS_DOMAIN:192.168.1.89:8080}",
+    "otcs_domain": "${OTCS_DOMAIN:192.168.1.89}",
+    "username": "${OTCS_USERNAME}",
+    "password": "${OTCS_PASSWORD}"
+  },
+  "template_name": "Sample_Generated_Template5",
+  "parent_folder_id": "11391",
+  "sql_table_name": "demo4"
+}
+```
+
+#### Sample Response (`200 OK` — `TableOperationResult`)
+```json
+{
+  "status": "verified",
+  "template_obj_id": "12196",
+  "sql_table_name": "demo4",
+  "template_name": "Sample_Generated_Template5",
+  "parent_folder_id": "11391",
+  "published": false,
+  "verified": true,
+  "verify_status": "Verify Successful",
+  "verify_message": "The schema(s) for table(s) named demo4(*) are compatible with this template.",
+  "duration_seconds": 0.285
+}
+```
+Possible `status` values:
+- `"verified"` (`verified=true`)
+- `"not_verified"` (`verified=false`, includes OTCS `verify_status` & `verify_message`)
+
+---
+
+### 4.5 `POST /api/v1/templates/views/create` — Create Form View (Planned, `501`)
+
+Scaffolded route reserved for **Endpoint 3** (OTCS Form View generation). Accepts `CreateViewRequest` (`connection`, `template_obj_id` / `template_name` + `parent_folder_id`, `view_name`, `options`) and returns HTTP `501 Not Implemented`:
+
+```json
+{
+  "status": "planned",
+  "endpoint": "create_view",
+  "detail": "Endpoint '/api/v1/templates/views/create' is planned for a future release."
+}
+```
+
+---
+
+## 5. Dynamic Field & Set Reference (`fields[]` & `sets[]`)
+
+### Common Attribute Properties
+| Key | Type | Default | Constraint |
+|---|---|---|---|
+| `type` | `string` | *(required)* | Accepts canonical keys & aliases below |
+| `name` | `string` | *(required)* | Unique within its scope (`1..248` chars) |
+| `comment` | `string` | `""` | Field/Set description |
+| `required` | `boolean` | `false` | Required flag |
+| `show_in_search` | `boolean` | `true` | Searchable flag |
+| `fixed_rows` | `boolean` | `true` | Auto-unlocked (`false`) if omitted and `max_rows != num_rows`; if `true`, `num_rows` must equal `max_rows` |
+| `max_rows` | `integer` | `1` | `1..50` (`num_rows <= max_rows`) |
+| `num_rows` | `integer` | `1` | `1..50` |
+| `order_after` | `string \| null` | `null` | Places attribute after an existing sibling name |
+| `options` | `object` | `{}` | Type-specific options (legacy flat keys are also promoted into `options` automatically) |
+
+### Supported Field Types
+| Canonical `type` | Accepted Aliases | OTCS `AttrType` | `options` Keys & Defaults |
+|---|---|---|---|
+| `text_field` | `text` | `-1` (`Text: Field`) | `length` (`32`, `1..9999`), `display_len` (`32`, `1..9999`), `multilingual` (`false`) |
+| `text_multiline` | `textarea`, `text_area`, `multiline`, `multiline_text` | `11` (`Text: MultiLine`) | `rows` (`3`, `1..9999`), `columns` / `cols` (`32`, `1..9999`), `multilingual` (`false`) |
+| `date_field` | `date` | `301` (`Date: Field`) | `format` (`"%Y/%m/%d"`, accepts aliases like `"yyyy/MM/dd"`, `"mm/dd/yyyy"`, `"dd-mmm-yyyy"`, etc.), `time_field` (`false`) |
+| `user_field` | `user`, `userfield` | `14` (`User: Field`) | `include_group` (`false`; aliases `select_group`, `include_groups`, `SelectGroup` — omits `SelectGroup` when `false`, sends `"1"` when `true`) |
+| `set` | — | `-18` (`Set`) | Uses nested `fields: [...]` child items (supports recursive fields & nested Sets) |
+
+> **Future Types Guard:** When `execution.strict_types` is `true` (default), unimplemented types listed in OTCS `1M` catalog (e.g. `integer_field`, `popup_text`, `user_field`) fail pre-flight validation with HTTP `422` (`unsupported_field_type`) before making any OTCS requests.
+
+---
+
+## 6. Error Handling & HTTP Status Codes
+
+All domain exceptions return structured JSON:
+
+```json
+{
+  "error": "<error_code>",
+  "detail": "<human-readable explanation>"
+}
+```
+
+| HTTP Status | `error` Code | Trigger Condition |
+|---|---|---|
+| `401` | `authentication_failed` | OTDS HTTP 401/failure (invalid credentials, account lock risk, OTDS unreachable) |
+| `401` | `session_expired` | OTCS returned login screen mid-workflow (`LLCookie` invalid/expired) |
+| `404` | `template_not_found` | Target template not found in `parent_folder_id` during publish/verify resolution |
+| `409` | `template_already_exists` | Template exists and `on_exists="error"` |
+| `422` | `unsupported_field_type` | Unknown or not-yet-implemented attribute `type` |
+| `422` | `config_validation_error` | Config/pre-flight option validation error or placeholder credential |
+| `422` | *(FastAPI validation)* | Pydantic schema validation failure (e.g. missing `sql_table_name`, missing env var, row constraint mismatch) |
+| `501` | *(Planned response)* | Endpoint not yet active (`/api/v1/templates/views/create`) |
+| `502` | `otcs_parse_error` | Unexpected OTCS HTML markup (`FormParseError`) |
+| `502` | `otcs_server_error` | OTCS rendered an error page (`CreateAttrForm`/`CreateTable2`/verification mismatch error) |
+
+---
+
+## 7. End-to-End Execution Sequence Example
+
+### cURL Sequence (Bash / Linux)
+
+```bash
+BASE_URL="http://127.0.0.1:8000"
+
+# 1. Check service health
+curl -s "$BASE_URL/health" | jq .
+
+# 2. Dry-run create/sync template check
+curl -s -X POST "$BASE_URL/api/v1/templates/create?dry_run=true" \
+  -H "Content-Type: application/json" \
+  -d @configs/param.sample.json | jq .
+
+# 3. Create or sync template + fields + sets
+curl -s -X POST "$BASE_URL/api/v1/templates/create" \
+  -H "Content-Type: application/json" \
+  -d @configs/param.sample.json | jq .
+
+# 4. Publish relational table + verify schema automatically
+curl -s -X POST "$BASE_URL/api/v1/templates/publish" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "connection": {
+      "otds_domain": "${OTDS_DOMAIN}",
+      "otcs_domain": "${OTCS_DOMAIN}",
+      "username": "${OTCS_USERNAME}",
+      "password": "${OTCS_PASSWORD}"
+    },
+    "template_name": "Sample_Generated_Template5",
+    "parent_folder_id": "11391",
+    "sql_table_name": "demo4",
+    "verify": true
+  }' | jq .
+
+# 5. Re-verify relational table schema standalone
+curl -s -X POST "$BASE_URL/api/v1/templates/verify" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "connection": {
+      "otds_domain": "${OTDS_DOMAIN}",
+      "otcs_domain": "${OTCS_DOMAIN}",
+      "username": "${OTCS_USERNAME}",
+      "password": "${OTCS_PASSWORD}"
+    },
+    "template_name": "Sample_Generated_Template5",
+    "parent_folder_id": "11391",
+    "sql_table_name": "demo4"
+  }' | jq .
+```
+
+### PowerShell (`Invoke-RestMethod`)
+
+```powershell
+$BaseUrl = "http://127.0.0.1:8000"
+
+# Health Check
+Invoke-RestMethod -Method Get -Uri "$BaseUrl/health"
+
+# Create / Sync Template from param file
+$CreateBody = Get-Content -Raw "configs/param.sample.json"
+Invoke-RestMethod -Method Post -Uri "$BaseUrl/api/v1/templates/create" -ContentType "application/json" -Body $CreateBody
+
+# Publish + Verify Template Table
+$PublishBody = @{
+    connection = @{
+        otds_domain = "`${OTDS_DOMAIN}"
+        otcs_domain = "`${OTCS_DOMAIN}"
+        username    = "`${OTCS_USERNAME}"
+        password    = "`${OTCS_PASSWORD}"
+    }
+    template_name    = "Sample_Generated_Template5"
+    parent_folder_id = "11391"
+    sql_table_name   = "demo4"
+    verify           = $true
+} | ConvertTo-Json -Depth 4
+
+Invoke-RestMethod -Method Post -Uri "$BaseUrl/api/v1/templates/publish" -ContentType "application/json" -Body $PublishBody
+```

@@ -11,6 +11,7 @@ from otcs_form_gen.fields.registry_catalog import OTCS_ATTR_TYPE_CATALOG, OtcsAt
 from otcs_form_gen.fields.set_field import SetFieldHandler, SetFieldOptions
 from otcs_form_gen.fields.text_field import TextFieldHandler, TextFieldOptions
 from otcs_form_gen.fields.text_multiline import TextMultilineHandler, TextMultilineOptions
+from otcs_form_gen.fields.user_field import UserFieldHandler, UserFieldOptions
 
 __all__ = [
     "BaseFieldHandler",
@@ -26,6 +27,8 @@ __all__ = [
     "TextFieldOptions",
     "TextMultilineHandler",
     "TextMultilineOptions",
+    "UserFieldHandler",
+    "UserFieldOptions",
     "apply_checkbox",
     "resolve_select_value",
 ]

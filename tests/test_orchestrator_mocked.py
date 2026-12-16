@@ -264,6 +264,8 @@ class MockOtcsServer:
             html = _extract_response_html("05.1_creating_Date_field.html")
         elif attr_type == "11":
             html = _extract_response_html("07.1_creating_TextArea_Field.html")
+        elif attr_type == "14":
+            html = _extract_response_html("08.1_creating_User_Field.html")
         elif attr_type == "-1":
             html = _extract_response_html("06.1_creating_text_field.html")
         else:
@@ -274,6 +276,7 @@ class MockOtcsServer:
             html.replace('NAME="CacheID" VALUE="753810334"', f'NAME="CacheID" VALUE="{cache_id}"')
             .replace('NAME="CacheID" VALUE="1402168905"', f'NAME="CacheID" VALUE="{cache_id}"')
             .replace('NAME="CacheID" VALUE="814971075"', f'NAME="CacheID" VALUE="{cache_id}"')
+            .replace('NAME="CacheID" VALUE="1366089417"', f'NAME="CacheID" VALUE="{cache_id}"')
         )
         html = html.replace(
             'NAME="AttrParentId" VALUE="1"', f'NAME="AttrParentId" VALUE="{parent_id}"'
@@ -281,6 +284,7 @@ class MockOtcsServer:
         html = (
             html.replace('NAME="AttrType" VALUE="301"', f'NAME="AttrType" VALUE="{attr_type}"')
             .replace('NAME="AttrType" VALUE="11"', f'NAME="AttrType" VALUE="{attr_type}"')
+            .replace('NAME="AttrType" VALUE="14"', f'NAME="AttrType" VALUE="{attr_type}"')
             .replace('NAME="AttrType" VALUE="-1"', f'NAME="AttrType" VALUE="{attr_type}"')
         )
         html = (
@@ -294,6 +298,10 @@ class MockOtcsServer:
             )
             .replace(
                 'value="UcRmpokgj7Dm7eL5rmpeC/GHbl0KtRMI1UbC68QCy/fKxXvb9+T1vUSP4nPKEvIfMkO9BGyZq/U="',
+                f'value="{token}"',
+            )
+            .replace(
+                'value="pfH9s3n4L2GfCHWEyyBnK44zkZMDIPwt3P8g6jNxLMJAYJGKxGByA8QSB9XeBb2h2ovvNjeuEoA="',
                 f'value="{token}"',
             )
         )
@@ -663,6 +671,42 @@ class TestOrchestratorMocked(unittest.TestCase):
         self.assertEqual(bad_res.status, "not_verified")
         self.assertFalse(bad_res.verified)
         self.assertEqual(bad_res.verify_status, "Verify Failed")
+
+    def test_full_end_to_end_flow_with_user_field_root_and_in_set(self) -> None:
+        server = MockOtcsServer()
+        raw = self._base_param()
+        raw["fields"].append(
+            {
+                "type": "user",
+                "name": "AssignedOwner",
+                "required": True,
+                "options": {"include_group": True},
+            }
+        )
+        raw["sets"][0]["fields"].append(
+            {
+                "type": "user_field",
+                "name": "Supervisor",
+                "options": {"include_group": False},
+            }
+        )
+        cfg = load_param_dict(raw)
+
+        res = TemplateOrchestrator(transport=httpx.MockTransport(server.handler)).run(cfg)
+        self.assertEqual(res.status, "created")
+        self.assertTrue(res.verified)
+
+        add_calls = [c["fields"] for c in server.calls if c["step"] == "POST:attrcreate2"]
+        owner_add = next(f for f in add_calls if f["AttrDisplayName"] == "AssignedOwner")
+        self.assertEqual(owner_add["AttrType"], "14")
+        self.assertEqual(owner_add["AttrParentId"], "1")
+        self.assertEqual(owner_add["SelectGroup"], "1")
+
+        wh_item = next(a for a in res.attributes if a.name == "WorkHistory")
+        sup_add = next(f for f in add_calls if f["AttrDisplayName"] == "Supervisor")
+        self.assertEqual(sup_add["AttrType"], "14")
+        self.assertEqual(sup_add["AttrParentId"], wh_item.assigned_set_parent_id)
+        self.assertNotIn("SelectGroup", sup_add)
 
 
 if __name__ == "__main__":

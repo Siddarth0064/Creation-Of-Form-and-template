@@ -1,0 +1,26 @@
+[Unit]
+Description=OTCS Dynamic Form Template & Field Generator REST API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=otcsgen
+Group=otcsgen
+WorkingDirectory=/opt/otcs-form-gen
+EnvironmentFile=/opt/otcs-form-gen/.env
+ExecStart=/opt/otcs-form-gen/venv/bin/uvicorn otcs_form_gen.api.app:app --host 0.0.0.0 --port 8000 --workers 2
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+StandardOutput=journal
+StandardError=journal
+
+# Basic hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/opt/otcs-form-gen/logs
+
+[Install]
+WantedBy=multi-user.target

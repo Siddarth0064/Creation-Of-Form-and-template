@@ -171,31 +171,55 @@ def _extract_widget_details(
         ]
         details["time_field"] = bool(hour_select)
     else:
-        textareas = [
-            ta
-            for ta in container_el.xpath(".//textarea")
-            if (ta.get("name") or "").startswith(prefix)
+        user_id_inputs = [
+            inp
+            for inp in matching_inputs
+            if (inp.get("name") or "").endswith(("_ID", "_SavedName"))
         ]
-        if textareas:
-            inferred_type = "Text: MultiLine"
-            ta = textareas[0]
-            if (ta.get("rows") or "").isdigit():
-                details["rows"] = int(ta.get("rows"))
-            if (ta.get("cols") or "").isdigit():
-                details["columns"] = int(ta.get("cols"))
+        user_name_inputs = [
+            inp
+            for inp in matching_inputs
+            if (inp.get("name") or "").endswith("_Name")
+            and "select user" in (inp.get("alt") or "").lower()
+        ]
+        if user_id_inputs or user_name_inputs:
+            inferred_type = "User: Field"
+            dlg_pattern = re.compile(
+                rf"fieldprefix={re.escape(prefix)}\d+[^'\"]*?NoGroups=(TRUE|FALSE)",
+                re.IGNORECASE,
+            )
+            for script_el in container_el.xpath(".//script"):
+                script_text = script_el.text_content() or ""
+                m_dlg = dlg_pattern.search(script_text)
+                if m_dlg:
+                    details["include_group"] = m_dlg.group(1).upper() == "FALSE"
+                    break
         else:
-            text_inputs = [
-                inp
-                for inp in matching_inputs
-                if (inp.get("type") or "text").strip().lower() == "text"
+            textareas = [
+                ta
+                for ta in container_el.xpath(".//textarea")
+                if (ta.get("name") or "").startswith(prefix)
             ]
-            if text_inputs:
-                inferred_type = "Text: Field"
-                sample = text_inputs[0]
-                if (sample.get("maxlength") or "").isdigit():
-                    details["length"] = int(sample.get("maxlength"))
-                if (sample.get("size") or "").isdigit():
-                    details["display_len"] = int(sample.get("size"))
+            if textareas:
+                inferred_type = "Text: MultiLine"
+                ta = textareas[0]
+                if (ta.get("rows") or "").isdigit():
+                    details["rows"] = int(ta.get("rows"))
+                if (ta.get("cols") or "").isdigit():
+                    details["columns"] = int(ta.get("cols"))
+            else:
+                text_inputs = [
+                    inp
+                    for inp in matching_inputs
+                    if (inp.get("type") or "text").strip().lower() == "text"
+                ]
+                if text_inputs:
+                    inferred_type = "Text: Field"
+                    sample = text_inputs[0]
+                    if (sample.get("maxlength") or "").isdigit():
+                        details["length"] = int(sample.get("maxlength"))
+                    if (sample.get("size") or "").isdigit():
+                        details["display_len"] = int(sample.get("size"))
 
     return inferred_type, details
 

@@ -158,6 +158,28 @@ class TestParamModels(unittest.TestCase):
                 }
             )
 
+    def test_user_field_aliases_and_flat_include_group_normalization(self) -> None:
+        cfg = load_param_dict(
+            {
+                "connection": {
+                    "otds_domain": "192.168.1.89:8080",
+                    "otcs_domain": "192.168.1.89",
+                    "username": "Admin",
+                    "password": "secret",
+                },
+                "template": {"name": "UserFieldTest", "parent_folder_id": "11391"},
+                "fields": [
+                    {"type": "user", "name": "AssignedOwner", "include_group": True},
+                    {"type": "UserField", "name": "Reviewer", "options": {"select_group": False}},
+                ],
+            }
+        )
+        self.assertEqual(cfg.fields[0].type, "user_field")
+        self.assertEqual(cfg.fields[1].type, "user_field")
+        self.assertTrue(cfg.fields[0].options["include_group"])
+        self.assertFalse(cfg.fields[1].options["select_group"])
+        self.assertEqual(pre_flight_validate(cfg), ["user_field"])
+
 
 if __name__ == "__main__":
     unittest.main()

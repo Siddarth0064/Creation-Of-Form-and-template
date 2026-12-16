@@ -1,9 +1,9 @@
-# Dynamic OTCS Form Template & Field Generator (`v0.5.0`)
+# Dynamic OTCS Form Template & Field Generator (`v0.6.0`)
 
 Python CLI and library for dynamically creating and syncing OpenText Content Server (OTCS) Form Templates (`objType=230`), fields, and nested Sets from a structured `param` JSON configuration—with zero hardcoded tokens, cache IDs, or folder paths.
 
 ## Version
-- **Current Version**: `0.5.0` (`otcs-form-gen --version`)
+- **Current Version**: `0.6.0` (`otcs-form-gen --version`)
 - See [CHANGELOG.md](CHANGELOG.md) for release details.
 
 ## End-to-End API Workflow
@@ -47,6 +47,7 @@ Python CLI and library for dynamically creating and syncing OpenText Content Ser
 - **`text_field.TextFieldHandler`**: Handles `text_field` (`AttrType=-1`, alias `text`) with `length`, `display_len`, and `multilingual`.
 - **`text_multiline.TextMultilineHandler`**: Handles `text_multiline` (`AttrType=11`, aliases `textarea`, `text_area`, `multiline`, `multiline_text`) with `rows`, `columns` (alias `cols`), and `multilingual`.
 - **`date_field.DateFieldHandler`**: Handles `date_field` (`AttrType=301`, alias `date`) with `format` normalization (`yyyy/MM/dd` → `%Y/%m/%d`) and safe `TimeField` checkbox omission when `false`.
+- **`user_field.UserFieldHandler`**: Handles `user_field` (`AttrType=14`, aliases `user`, `userfield`) with `include_group` (aliases `select_group`, `include_groups`, `SelectGroup`) and safe `SelectGroup` checkbox omission when `false`.
 - **`set_field.SetFieldHandler`**: Handles `set` (`AttrType=-18`) containers with recursive child field wiring.
 - **`registry_catalog.OTCS_ATTR_TYPE_CATALOG`**: Complete catalog of all 16 OTCS `AttrType` codes discovered from the `1M` Add Attribute menu.
 
@@ -96,6 +97,10 @@ python -m otcs_form_gen.cli run --param configs/param.sample.json --debug-html
 # 5. Start REST API server for Postman (Swagger UI at http://127.0.0.1:8000/docs)
 python -m otcs_form_gen.cli serve --host 127.0.0.1 --port 8000 --env-file .env
 ```
+
+## Documentation & Deployment Guides
+- **[End-to-End API Endpoints Reference](docs/API_ENDPOINTS.md)**: Full request/response schemas, query overrides, field options, OTCS flow mapping, and Postman / cURL / PowerShell examples.
+- **[Build, VM Server Deploy & Service Guide](docs/BUILD_AND_DEPLOY_VM.md)**: Building wheels/offline bundles and running as a service on Linux (`systemd`), Windows Server (`NSSM` / Task Scheduler), or Docker (`Dockerfile`).
 
 ## Adding Future Field Types
 1. Look up the `AttrType` code in `src/otcs_form_gen/fields/registry_catalog.py`.
