@@ -58,7 +58,8 @@ def create_app() -> FastAPI:
         version=__version__,
         description=(
             "REST API exposing dynamic OTCS Form Template creation/sync "
-            "(Endpoint 1 active) and planned publish/view endpoints (Endpoints 2 & 3)."
+            "(Endpoint 1), template publishing and schema verification "
+            "(Endpoint 2), and planned view endpoint (Endpoint 3)."
         ),
     )
     _register_exception_handlers(app)
@@ -70,8 +71,12 @@ def create_app() -> FastAPI:
         return HealthResponse(
             version=__version__,
             active_field_types=sorted(FieldRegistry.active_handlers()),
-            planned_endpoints=[
+            active_endpoints=[
+                "POST /api/v1/templates/create",
                 "POST /api/v1/templates/publish",
+                "POST /api/v1/templates/verify",
+            ],
+            planned_endpoints=[
                 "POST /api/v1/templates/views/create",
             ],
         )

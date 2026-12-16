@@ -5,12 +5,14 @@ from __future__ import annotations
 from pathlib import Path
 import unittest
 
-from otcs_form_gen.client.exceptions import FormParseError
+from otcs_form_gen.client.exceptions import FormParseError, OtcsServerError
 from otcs_form_gen.parsers import (
     find_template_row,
     parse_browse_page,
     parse_create_attr_form,
     parse_painter_form,
+    parse_publish_table_response,
+    parse_verify_table_response,
 )
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -237,6 +239,45 @@ class TestParsersOnCaptures(unittest.TestCase):
         self.assertEqual(notes.type_label, "Text: MultiLine")
         self.assertEqual(notes.details["rows"], 5)
         self.assertEqual(notes.details["columns"], 40)
+
+    def test_parse_00_01_publish_and_00_02_verify_template_captures(self) -> None:
+        publish_html = _read_html_response("00_01_Publish_template.html")
+        pub_res = parse_publish_table_response(publish_html)
+        self.assertTrue(pub_res.published)
+        self.assertTrue(pub_res.secure_request_token)
+
+        verify_html = _read_html_response("00_02_Verify_template.html")
+        ver_res = parse_verify_table_response(verify_html)
+        self.assertTrue(ver_res.verified)
+        self.assertEqual(ver_res.status_heading, "Verify Successful")
+        self.assertIn("demo4(*) are compatible with this template", ver_res.message)
+        self.assertTrue(ver_res.secure_request_token)
+
+    def test_parse_verify_table_response_handles_incompatible_and_error(self) -> None:
+        mismatch_html = """
+        <html><head><title>Manage Relational Tables for Sample</title></head><body>
+        <form name="CreateTableForm">
+          <input type="hidden" name="secureRequestToken" value="TOK_MISMATCH">
+          <table>
+            <tr><td class="important">Verify Failed</td></tr>
+            <tr><td class="explanatoryText">The schema(s) for table(s) named missing_tbl(*) does not exist.</td></tr>
+          </table>
+        </form></body></html>
+        """
+        ver_res = parse_verify_table_response(mismatch_html)
+        self.assertFalse(ver_res.verified)
+        self.assertEqual(ver_res.status_heading, "Verify Failed")
+        self.assertEqual(ver_res.secure_request_token, "TOK_MISMATCH")
+
+        error_html = """
+        <html><head><title>Content Server Error</title></head><body>
+          <div class="cs-form-message-error">Table creation failed due to permissions.</div>
+        </body></html>
+        """
+        with self.assertRaises(OtcsServerError):
+            parse_publish_table_response(error_html)
+        with self.assertRaises(OtcsServerError):
+            parse_verify_table_response(error_html)
 
 
 if __name__ == "__main__":

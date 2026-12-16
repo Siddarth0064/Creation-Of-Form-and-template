@@ -1,9 +1,9 @@
-# Dynamic OTCS Form Template & Field Generator (`v0.4.0`)
+# Dynamic OTCS Form Template & Field Generator (`v0.5.0`)
 
 Python CLI and library for dynamically creating and syncing OpenText Content Server (OTCS) Form Templates (`objType=230`), fields, and nested Sets from a structured `param` JSON configuration—with zero hardcoded tokens, cache IDs, or folder paths.
 
 ## Version
-- **Current Version**: `0.4.0` (`otcs-form-gen --version`)
+- **Current Version**: `0.5.0` (`otcs-form-gen --version`)
 - See [CHANGELOG.md](CHANGELOG.md) for release details.
 
 ## End-to-End API Workflow
@@ -39,6 +39,7 @@ Python CLI and library for dynamically creating and syncing OpenText Content Ser
 - **`create_form_parser.parse_create_template_form()`**: Extracts dynamic `CTT_ID`, `CTT_Path`, `CTT_PathSaved`, `templatetype`, and `CREATE_*` defaults from `objAction=create`.
 - **`attr_form_parser.parse_create_attr_form()`**: Parses `<form name="CreateAttrForm">` hidden values, `CacheID`, `secureRequestToken`, checkbox `value` metadata, and `<select>` options (`FormatStr`, `AttrMaxRows`, `AttrNumRows`, `AttrOrderSel`).
 - **`painter_parser.parse_painter_form()`**: Parses `<form name="PainterForm">` 13 control fields, full hierarchical field/set metadata (`PainterAttribute` with `parent_id`, `is_set`, `set_parent_id`, `type_label`, `rows_info`, `required`, and widget `details`), `1M` menu `AttrType` codes, `to_structure_summary()`, and `resolve_set_parent_id()`.
+- **`table_parser.parse_publish_table_response()` / `parse_verify_table_response()`**: Parses `CreateTable2` responses (`00_01_Publish_template` redirect browse page and `00_02_Verify_template` verification heading/message + refreshed `secureRequestToken`).
 
 ### `otcs_form_gen.fields` — Extensible Plugin Registry
 - **`base.FieldRegistry`**: Decorator-based plugin registry (`@FieldRegistry.register(...)`, `get()`, `is_supported()`, `active_handlers()`).
@@ -51,13 +52,14 @@ Python CLI and library for dynamically creating and syncing OpenText Content Ser
 
 ### `otcs_form_gen.engine` & `otcs_form_gen.cli`
 - **`orchestrator.pre_flight_validate()`**: Validates all field types and options offline prior to any OTCS call.
-- **`orchestrator.TemplateOrchestrator`**: Executes Steps `01` → `02` → `03.2` (`_view_template()` & `_compare_param_with_existing()` when template exists) or `03` → `04` → selective (`x.1` → `x.2` → `x.3`)* recursively across root fields and nested sets, plus optional post-commit verification (`verify_after_commit`).
+- **`orchestrator.TemplateOrchestrator`**: Executes Endpoint 1 creation/sync (`01` → `02` → `03.2` or `03` → `04` → selective `x.1` → `x.2` → `x.3`), Endpoint 2a publish + verify (`01` → `02` → `00_01` → `00_02`), and Endpoint 2b schema verify (`01` → `02` → `00_02`).
 - **`cli.main`**: Click CLI exposing `--version`, `validate`, `run` (`--dry-run`, `--debug-html`, `--on-exists`), `list-types`, and `serve` (launches FastAPI server).
 
-### `otcs_form_gen.api` — REST API for Postman (3 Endpoints)
-- **`GET /health`**: Service health, version, active field types, and planned endpoints.
+### `otcs_form_gen.api` — REST API for Postman
+- **`GET /health`**: Service health, version, active field types, active endpoints, and planned endpoints.
 - **`POST /api/v1/templates/create` (Active)**: Accepts the dynamic `param` JSON body (`ParamConfig`), supports optional `?dry_run=true`, `?debug_html=true`, `?on_exists=...` query overrides, and returns `ExecutionResult` JSON.
-- **`POST /api/v1/templates/publish` (Planned, `501`)**: Scaffolded route and `PublishTemplateRequest` schema for publishing templates.
+- **`POST /api/v1/templates/publish` (Active)**: Accepts `PublishTemplateRequest` (`connection`, `template_obj_id` or `template_name` + `parent_folder_id`, `sql_table_name`, optional `verify=true`), executes `authenticate_otds` → `fetch_secure_request_token` → Publish (`SQLTableCreate=1`) → Verify (`SQLTableCreate=3`), and returns `TableOperationResult` JSON.
+- **`POST /api/v1/templates/verify` (Active)**: Accepts `VerifyTemplateRequest`, executes `authenticate_otds` → `fetch_secure_request_token` → Verify (`SQLTableCreate=3`), and returns `TableOperationResult` JSON.
 - **`POST /api/v1/templates/views/create` (Planned, `501`)**: Scaffolded route and `CreateViewRequest` schema for creating form views.
 - Import [OTCS_Form_Template_API.postman_collection.json](postman/OTCS_Form_Template_API.postman_collection.json) into Postman or open interactive Swagger docs at `http://127.0.0.1:8000/docs`.
 

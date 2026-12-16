@@ -3,6 +3,7 @@
 from otcs_form_gen.engine.orchestrator import (
     AttributeExecutionItem,
     ExecutionResult,
+    TableOperationResult,
     TemplateOrchestrator,
     pre_flight_validate,
 )
@@ -10,6 +11,7 @@ from otcs_form_gen.engine.orchestrator import (
 __all__ = [
     "AttributeExecutionItem",
     "ExecutionResult",
+    "TableOperationResult",
     "TemplateOrchestrator",
     "pre_flight_validate",
 ]

@@ -28,6 +28,12 @@ from otcs_form_gen.parsers.painter_parser import (
     ParsedPainterForm,
     parse_painter_form,
 )
+from otcs_form_gen.parsers.table_parser import (
+    PublishTableResponse,
+    VerifyTableResponse,
+    parse_publish_table_response,
+    parse_verify_table_response,
+)
 
 __all__ = [
     "BrowsePageData",
@@ -38,8 +44,10 @@ __all__ = [
     "PainterAttribute",
     "ParsedAttrCreateForm",
     "ParsedPainterForm",
+    "PublishTableResponse",
     "SelectControl",
     "SelectOption",
+    "VerifyTableResponse",
     "extract_error_summary",
     "extract_secure_request_token",
     "find_template_row",
@@ -48,4 +56,6 @@ __all__ = [
     "parse_create_template_form",
     "parse_html",
     "parse_painter_form",
+    "parse_publish_table_response",
+    "parse_verify_table_response",
 ]

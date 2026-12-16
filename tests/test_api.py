@@ -61,8 +61,16 @@ class TestFastApiEndpoints(unittest.TestCase):
         self.assertEqual(body["version"], __version__)
         self.assertIn("text_multiline", body["active_field_types"])
         self.assertEqual(
+            body["active_endpoints"],
+            [
+                "POST /api/v1/templates/create",
+                "POST /api/v1/templates/publish",
+                "POST /api/v1/templates/verify",
+            ],
+        )
+        self.assertEqual(
             body["planned_endpoints"],
-            ["POST /api/v1/templates/publish", "POST /api/v1/templates/views/create"],
+            ["POST /api/v1/templates/views/create"],
         )
 
     def test_create_template_endpoint_success_and_query_overrides(self) -> None:
@@ -117,8 +125,12 @@ class TestFastApiEndpoints(unittest.TestCase):
         self.assertEqual(unsupported_resp.status_code, 422)
         self.assertEqual(unsupported_resp.json()["error"], "unsupported_field_type")
 
-    def test_planned_publish_and_create_view_endpoints_return_501(self) -> None:
+    def test_publish_and_verify_endpoints_success_and_validation(self) -> None:
         app = create_app()
+        server = MockOtcsServer(pre_existing_template=True)
+        app.dependency_overrides[get_orchestrator] = lambda: TemplateOrchestrator(
+            transport=httpx.MockTransport(server.handler)
+        )
         client = TestClient(app)
         conn = {
             "otds_domain": "192.168.1.89:8080",
@@ -127,13 +139,81 @@ class TestFastApiEndpoints(unittest.TestCase):
             "password": "secret",
         }
 
+        # 1. Publish + verify continuous flow
         pub_resp = client.post(
             "/api/v1/templates/publish",
-            json={"connection": conn, "template_obj_id": "12196"},
+            json={
+                "connection": conn,
+                "template_obj_id": "12155",
+                "parent_folder_id": "11391",
+                "sql_table_name": "demo4",
+            },
         )
-        self.assertEqual(pub_resp.status_code, 501)
-        self.assertEqual(pub_resp.json()["endpoint"], "publish_template")
-        self.assertEqual(pub_resp.json()["status"], "planned")
+        self.assertEqual(pub_resp.status_code, 200, msg=pub_resp.text)
+        pub_body = pub_resp.json()
+        self.assertEqual(pub_body["status"], "published_and_verified")
+        self.assertTrue(pub_body["published"])
+        self.assertTrue(pub_body["verified"])
+        self.assertEqual(pub_body["sql_table_name"], "demo4")
+
+        # 2. Verify schema standalone endpoint (resolving by template_name + parent_folder_id)
+        ver_resp = client.post(
+            "/api/v1/templates/verify",
+            json={
+                "connection": conn,
+                "template_name": "Sample_Generated_Template",
+                "parent_folder_id": "11391",
+                "sql_table_name": "demo4",
+            },
+        )
+        self.assertEqual(ver_resp.status_code, 200, msg=ver_resp.text)
+        ver_body = ver_resp.json()
+        self.assertEqual(ver_body["status"], "verified")
+        self.assertFalse(ver_body["published"])
+        self.assertTrue(ver_body["verified"])
+
+        # 3. Publish with ?verify=false skips step 4
+        pub_no_verify = client.post(
+            "/api/v1/templates/publish?verify=false",
+            json={
+                "connection": conn,
+                "template_obj_id": "12155",
+                "sql_table_name": "demo4_noverify",
+            },
+        )
+        self.assertEqual(pub_no_verify.status_code, 200)
+        self.assertEqual(pub_no_verify.json()["status"], "published")
+        self.assertFalse(pub_no_verify.json()["verified"])
+
+        # 4. 404 when template_name cannot be found
+        missing_resp = client.post(
+            "/api/v1/templates/verify",
+            json={
+                "connection": conn,
+                "template_name": "Does_Not_Exist",
+                "parent_folder_id": "11391",
+                "sql_table_name": "demo4",
+            },
+        )
+        self.assertEqual(missing_resp.status_code, 404)
+        self.assertEqual(missing_resp.json()["error"], "template_not_found")
+
+        # 5. 422 when neither template_obj_id nor template_name + parent_folder_id is given
+        invalid_resp = client.post(
+            "/api/v1/templates/publish",
+            json={"connection": conn, "sql_table_name": "demo4"},
+        )
+        self.assertEqual(invalid_resp.status_code, 422)
+
+    def test_planned_create_view_endpoint_returns_501(self) -> None:
+        app = create_app()
+        client = TestClient(app)
+        conn = {
+            "otds_domain": "192.168.1.89:8080",
+            "otcs_domain": "192.168.1.89",
+            "username": "Admin",
+            "password": "secret",
+        }
 
         view_resp = client.post(
             "/api/v1/templates/views/create",
@@ -157,7 +237,8 @@ class TestFastApiEndpoints(unittest.TestCase):
                 "Health Check",
                 "1. Create Template (Active)",
                 "1b. Create Template (Dry Run)",
-                "2. Publish Template (Planned)",
+                "2. Publish Template (Active)",
+                "2b. Verify Template Schema (Active)",
                 "3. Create View (Planned)",
             ],
         )

@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.0] - 2026-12-16
+### Added
+- **Relational Table Publish & Schema Verify Parsers (`src/otcs_form_gen/parsers/table_parser.py`)**:
+  - Added `parse_publish_table_response()` and `PublishTableResponse` for `CreateTable2` (`SQLTableCreate="1"`, `00_01_Publish_template`).
+  - Added `parse_verify_table_response()` and `VerifyTableResponse` for `CreateTable2` (`SQLTableCreate="3"`, `00_02_Verify_template`) to extract verification heading, compatibility message, and refreshed `secureRequestToken`.
+- **Orchestrator Publish & Verify Flows (`src/otcs_form_gen/engine/orchestrator.py`)**:
+  - Added `TemplateOrchestrator.publish_template()` executing `authenticate_otds` → `fetch_secure_request_token` → Publish (`SQLTableCreate=1`) → Verify (`SQLTableCreate=3`, optional via `verify=True`), returning `TableOperationResult`.
+  - Added `TemplateOrchestrator.verify_template_schema()` executing `authenticate_otds` → `fetch_secure_request_token` → Verify (`SQLTableCreate=3`).
+  - Added `_resolve_table_target_template()` to dynamically target templates by either `template_obj_id` or `template_name` + `parent_folder_id`.
+- **Active REST Endpoints & Schemas (`src/otcs_form_gen/api/`)**:
+  - Activated `POST /api/v1/templates/publish` (`PublishTemplateRequest`, optional `?verify=` & `?debug_html=` query overrides) and added `POST /api/v1/templates/verify` (`VerifyTemplateRequest`, optional `?debug_html=`).
+  - Added shared `TemplateTableRequest` schema supporting `obj_id`/`objID`/`table_name`/`SQLTableName` aliases, `${VAR}` interpolation, and target validation.
+  - Updated `GET /health` (`HealthResponse.active_endpoints`) to list active endpoints while keeping `POST /api/v1/templates/views/create` (`501`) planned.
+- **Postman Collection, Captures & Tests**:
+  - Updated `postman/OTCS_Form_Template_API.postman_collection.json` with `2. Publish Template (Active)` and `2b. Verify Template Schema (Active)`.
+  - Added `00_01_Publish_template.html` and `00_02_Verify_template.html` captures plus unit/integration tests across `tests/test_parsers.py`, `tests/test_orchestrator_mocked.py`, and `tests/test_api.py`.
+
 ## [0.4.0] - 2026-12-16
 ### Added
 - **FastAPI REST API Layer (`src/otcs_form_gen/api/`)**:

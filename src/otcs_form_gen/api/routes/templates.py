@@ -11,6 +11,7 @@ from otcs_form_gen.api.schemas import (
     CreateViewRequest,
     PlannedEndpointResponse,
     PublishTemplateRequest,
+    VerifyTemplateRequest,
 )
 from otcs_form_gen.config.models import ParamConfig
 from otcs_form_gen.engine import TemplateOrchestrator, pre_flight_validate
@@ -56,18 +57,62 @@ def create_template_endpoint(
 
 @router.post(
     "/publish",
-    status_code=501,
-    response_model=PlannedEndpointResponse,
-    summary="Publish Form Template (Planned)",
+    summary="Publish Form Template relational table (and verify schema)",
 )
-def publish_template_endpoint(payload: PublishTemplateRequest) -> JSONResponse:
-    """Endpoint 2 (Planned): Scaffolded route for publishing an OTCS Form Template."""
-    _ = payload
-    body = PlannedEndpointResponse(
-        endpoint="publish_template",
-        detail="Endpoint '/api/v1/templates/publish' is planned for a future release.",
+def publish_template_endpoint(
+    payload: PublishTemplateRequest,
+    debug_html: bool | None = Query(
+        default=None,
+        description="Override execution.save_debug_html to dump step HTML snapshots.",
+    ),
+    verify: bool | None = Query(
+        default=None,
+        description="Override payload.verify (defaults to true) to run post-publish schema verification.",
+    ),
+    orchestrator: TemplateOrchestrator = Depends(get_orchestrator),
+) -> dict[str, object]:
+    """Endpoint 2a (Active): Publish Form Template table (SQLTableCreate=1) and verify schema (SQLTableCreate=3)."""
+    if debug_html is not None:
+        payload.execution.save_debug_html = debug_html
+    run_verify = payload.verify if verify is None else verify
+
+    result = orchestrator.publish_template(
+        payload.connection,
+        sql_table_name=payload.sql_table_name,
+        template_obj_id=payload.template_obj_id,
+        template_name=payload.template_name,
+        parent_folder_id=payload.parent_folder_id,
+        verify=run_verify,
+        execution=payload.execution,
     )
-    return JSONResponse(status_code=501, content=body.model_dump())
+    return result.to_dict()
+
+
+@router.post(
+    "/verify",
+    summary="Verify Form Template relational table schema",
+)
+def verify_template_endpoint(
+    payload: VerifyTemplateRequest,
+    debug_html: bool | None = Query(
+        default=None,
+        description="Override execution.save_debug_html to dump step HTML snapshots.",
+    ),
+    orchestrator: TemplateOrchestrator = Depends(get_orchestrator),
+) -> dict[str, object]:
+    """Endpoint 2b (Active): Verify Form Template relational schema (SQLTableCreate=3)."""
+    if debug_html is not None:
+        payload.execution.save_debug_html = debug_html
+
+    result = orchestrator.verify_template_schema(
+        payload.connection,
+        sql_table_name=payload.sql_table_name,
+        template_obj_id=payload.template_obj_id,
+        template_name=payload.template_name,
+        parent_folder_id=payload.parent_folder_id,
+        execution=payload.execution,
+    )
+    return result.to_dict()
 
 
 @router.post(

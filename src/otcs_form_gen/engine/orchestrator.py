@@ -18,6 +18,8 @@ from otcs_form_gen.client.exceptions import (
 from otcs_form_gen.client.session import OtcsSession
 from otcs_form_gen.config.models import (
     BaseAttributeConfig,
+    ConnectionConfig,
+    ExecutionConfig,
     ParamConfig,
     SetConfig,
 )
@@ -27,6 +29,7 @@ from otcs_form_gen.parsers import (
     BrowseRow,
     CreateTemplateDefaults,
     ParsedPainterForm,
+    VerifyTableResponse,
     extract_secure_request_token,
     find_template_row,
     parse_browse_page,
@@ -34,6 +37,8 @@ from otcs_form_gen.parsers import (
     parse_create_template_form,
     parse_html,
     parse_painter_form,
+    parse_publish_table_response,
+    parse_verify_table_response,
 )
 
 
@@ -68,6 +73,26 @@ class ExecutionResult:
 
     def to_dict(self) -> dict[str, object]:
         """Convert result into a JSON-serializable dictionary."""
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class TableOperationResult:
+    """Structured summary returned after publishing or verifying a template SQL table."""
+
+    status: str
+    template_obj_id: str
+    sql_table_name: str
+    template_name: str | None = None
+    parent_folder_id: str | None = None
+    published: bool = False
+    verified: bool = False
+    verify_status: str = ""
+    verify_message: str = ""
+    duration_seconds: float = 0.0
+
+    def to_dict(self) -> dict[str, object]:
+        """Convert table operation result into a JSON-serializable dictionary."""
         return asdict(self)
 
 
@@ -671,3 +696,209 @@ class TemplateOrchestrator:
                 step="verify_after_commit",
             )
         return True
+
+    def publish_template(
+        self,
+        connection: ConnectionConfig,
+        *,
+        sql_table_name: str,
+        template_obj_id: str | None = None,
+        template_name: str | None = None,
+        parent_folder_id: str | None = None,
+        verify: bool = True,
+        execution: ExecutionConfig | None = None,
+    ) -> TableOperationResult:
+        """Execute 1. authenticate_otds -> 2. fetch_secure_request_token -> 3. Publish -> 4. Verify."""
+        start = time.monotonic()
+        exec_cfg = execution or ExecutionConfig()
+        with OtcsSession(connection, exec_cfg, transport=self._transport) as session:
+            # Steps 1 & 2: OTDS auth + GetRequestToken
+            latest_token = session.authenticate()
+            obj_id, resolved_name, latest_token = self._resolve_table_target_template(
+                session,
+                template_obj_id=template_obj_id,
+                template_name=template_name,
+                parent_folder_id=parent_folder_id,
+                latest_token=latest_token,
+            )
+
+            # Step 3: Publish Template (CreateTable2, SQLTableCreate=1)
+            publish_payload = self._build_create_table2_payload(
+                connection=connection,
+                obj_id=obj_id,
+                parent_folder_id=parent_folder_id,
+                sql_table_name=sql_table_name,
+                sql_table_create="1",
+                secure_request_token=latest_token,
+            )
+            publish_html = session.post_form(
+                publish_payload, step_name="00_01_publish_template"
+            )
+            publish_res = parse_publish_table_response(publish_html)
+            latest_token = (
+                publish_res.secure_request_token or session.refresh_request_token()
+            )
+
+            # Step 4: Verify Template Schema (CreateTable2, SQLTableCreate=3)
+            if verify:
+                verify_res = self._execute_verify_table(
+                    session=session,
+                    connection=connection,
+                    obj_id=obj_id,
+                    parent_folder_id=parent_folder_id,
+                    sql_table_name=sql_table_name,
+                    secure_request_token=latest_token,
+                )
+                status = (
+                    "published_and_verified"
+                    if verify_res.verified
+                    else "publish_verification_failed"
+                )
+                return TableOperationResult(
+                    status=status,
+                    template_obj_id=obj_id,
+                    template_name=resolved_name,
+                    parent_folder_id=parent_folder_id,
+                    sql_table_name=sql_table_name,
+                    published=True,
+                    verified=verify_res.verified,
+                    verify_status=verify_res.status_heading,
+                    verify_message=verify_res.message,
+                    duration_seconds=round(time.monotonic() - start, 3),
+                )
+
+            return TableOperationResult(
+                status="published",
+                template_obj_id=obj_id,
+                template_name=resolved_name,
+                parent_folder_id=parent_folder_id,
+                sql_table_name=sql_table_name,
+                published=True,
+                verified=False,
+                verify_status=publish_res.status_heading,
+                verify_message=publish_res.message,
+                duration_seconds=round(time.monotonic() - start, 3),
+            )
+
+    def verify_template_schema(
+        self,
+        connection: ConnectionConfig,
+        *,
+        sql_table_name: str,
+        template_obj_id: str | None = None,
+        template_name: str | None = None,
+        parent_folder_id: str | None = None,
+        execution: ExecutionConfig | None = None,
+    ) -> TableOperationResult:
+        """Execute 1. authenticate_otds -> 2. fetch_secure_request_token -> 3. Verify (SQLTableCreate=3)."""
+        start = time.monotonic()
+        exec_cfg = execution or ExecutionConfig()
+        with OtcsSession(connection, exec_cfg, transport=self._transport) as session:
+            # Steps 1 & 2: OTDS auth + GetRequestToken
+            latest_token = session.authenticate()
+            obj_id, resolved_name, latest_token = self._resolve_table_target_template(
+                session,
+                template_obj_id=template_obj_id,
+                template_name=template_name,
+                parent_folder_id=parent_folder_id,
+                latest_token=latest_token,
+            )
+
+            # Step 3: Verify Template Schema (CreateTable2, SQLTableCreate=3)
+            verify_res = self._execute_verify_table(
+                session=session,
+                connection=connection,
+                obj_id=obj_id,
+                parent_folder_id=parent_folder_id,
+                sql_table_name=sql_table_name,
+                secure_request_token=latest_token,
+            )
+            return TableOperationResult(
+                status="verified" if verify_res.verified else "not_verified",
+                template_obj_id=obj_id,
+                template_name=resolved_name,
+                parent_folder_id=parent_folder_id,
+                sql_table_name=sql_table_name,
+                published=False,
+                verified=verify_res.verified,
+                verify_status=verify_res.status_heading,
+                verify_message=verify_res.message,
+                duration_seconds=round(time.monotonic() - start, 3),
+            )
+
+    def _resolve_table_target_template(
+        self,
+        session: OtcsSession,
+        *,
+        template_obj_id: str | None,
+        template_name: str | None,
+        parent_folder_id: str | None,
+        latest_token: str,
+    ) -> tuple[str, str | None, str]:
+        if template_obj_id:
+            return template_obj_id, template_name, latest_token
+        if not template_name or not parent_folder_id:
+            raise ValueError(
+                "Either template_obj_id or both template_name and parent_folder_id must be provided."
+            )
+        row, browse_token = self._find_template_in_folder(
+            session,
+            parent_folder_id,
+            template_name,
+            step_name="resolve_template_for_table_op",
+        )
+        if row is None:
+            raise TemplateNotFoundError(
+                f"Form Template '{template_name}' was not found in folder {parent_folder_id}."
+            )
+        return row.data_id, row.name, (browse_token or latest_token)
+
+    def _build_create_table2_payload(
+        self,
+        *,
+        connection: ConnectionConfig,
+        obj_id: str,
+        parent_folder_id: str | None,
+        sql_table_name: str,
+        sql_table_create: str,
+        secure_request_token: str,
+    ) -> dict[str, str]:
+        cs_path = connection.cs_path
+        if parent_folder_id:
+            raw_next_url = (
+                f"{cs_path}?func=ll&objId={parent_folder_id}&objAction=browse&viewType=1"
+            )
+        else:
+            raw_next_url = f"{cs_path}?func=ll&objId={obj_id}&objAction=CreateTable"
+        return {
+            "func": "ll",
+            "objID": obj_id,
+            "objAction": "CreateTable2",
+            "nextURL": quote(raw_next_url, safe=""),
+            "secureRequestToken": secure_request_token,
+            "SQLTableName": sql_table_name,
+            "SQLTableCreate": sql_table_create,
+        }
+
+    def _execute_verify_table(
+        self,
+        *,
+        session: OtcsSession,
+        connection: ConnectionConfig,
+        obj_id: str,
+        parent_folder_id: str | None,
+        sql_table_name: str,
+        secure_request_token: str,
+    ) -> VerifyTableResponse:
+        verify_payload = self._build_create_table2_payload(
+            connection=connection,
+            obj_id=obj_id,
+            parent_folder_id=parent_folder_id,
+            sql_table_name=sql_table_name,
+            sql_table_create="3",
+            secure_request_token=secure_request_token,
+        )
+        verify_html = session.post_form(
+            verify_payload, step_name="00_02_verify_template"
+        )
+        return parse_verify_table_response(verify_html)

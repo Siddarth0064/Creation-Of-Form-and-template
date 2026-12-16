@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "a7a3e6b2-7b4d-4c8d-9d4e-1b2c3d4e5f01",
     "name": "OTCS Dynamic Form Template API",
-    "description": "Postman collection for calling OTCS Dynamic Form Template Generator endpoints (Endpoint 1 active; Endpoints 2 & 3 scaffolded).",
+    "description": "Postman collection for calling OTCS Dynamic Form Template Generator endpoints (Endpoints 1 & 2 active; Endpoint 3 scaffolded).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -73,7 +73,7 @@
       }
     },
     {
-      "name": "2. Publish Template (Planned)",
+      "name": "2. Publish Template (Active)",
       "request": {
         "method": "POST",
         "header": [
@@ -84,12 +84,33 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"connection\": {\n    \"otds_domain\": \"192.168.1.89:8080\",\n    \"otcs_domain\": \"192.168.1.89\",\n    \"username\": \"${OTCS_USERNAME:Admin}\",\n    \"password\": \"${OTCS_PASSWORD:change_me}\"\n  },\n  \"template_obj_id\": \"12196\",\n  \"template_name\": \"Sample_Generated_Template5\",\n  \"parent_folder_id\": \"11391\",\n  \"options\": {}\n}"
+          "raw": "{\n  \"connection\": {\n    \"otds_domain\": \"192.168.1.89:8080\",\n    \"otcs_domain\": \"192.168.1.89\",\n    \"scheme\": \"http\",\n    \"cs_path\": \"/otcs/cs.exe\",\n    \"username\": \"${OTCS_USERNAME:Admin}\",\n    \"password\": \"${OTCS_PASSWORD:change_me}\",\n    \"verify_ssl\": true,\n    \"timeout_seconds\": 30\n  },\n  \"template_obj_id\": \"12196\",\n  \"template_name\": \"Sample_Generated_Template5\",\n  \"parent_folder_id\": \"11391\",\n  \"sql_table_name\": \"demo4\",\n  \"verify\": true,\n  \"execution\": {\n    \"save_debug_html\": false,\n    \"debug_dir\": \"logs/debug_html\"\n  }\n}"
         },
         "url": {
           "raw": "{{baseUrl}}/api/v1/templates/publish",
           "host": ["{{baseUrl}}"],
           "path": ["api", "v1", "templates", "publish"]
+        }
+      }
+    },
+    {
+      "name": "2b. Verify Template Schema (Active)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"connection\": {\n    \"otds_domain\": \"192.168.1.89:8080\",\n    \"otcs_domain\": \"192.168.1.89\",\n    \"scheme\": \"http\",\n    \"cs_path\": \"/otcs/cs.exe\",\n    \"username\": \"${OTCS_USERNAME:Admin}\",\n    \"password\": \"${OTCS_PASSWORD:change_me}\",\n    \"verify_ssl\": true,\n    \"timeout_seconds\": 30\n  },\n  \"template_obj_id\": \"12196\",\n  \"template_name\": \"Sample_Generated_Template5\",\n  \"parent_folder_id\": \"11391\",\n  \"sql_table_name\": \"demo4\",\n  \"execution\": {\n    \"save_debug_html\": false,\n    \"debug_dir\": \"logs/debug_html\"\n  }\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/templates/verify",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "templates", "verify"]
         }
       }
     },

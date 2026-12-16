@@ -38,7 +38,12 @@ def _parse_multipart_fields(request: httpx.Request) -> dict[str, str]:
 class MockOtcsServer:
     """Stateful fake OTDS + OTCS server enforcing strict token & CacheID chaining."""
 
-    def __init__(self, *, pre_existing_template: bool = False) -> None:
+    def __init__(
+        self,
+        *,
+        pre_existing_template: bool = False,
+        published_tables: dict[str, str] | None = None,
+    ) -> None:
         self.calls: list[dict[str, object]] = []
         self.expected_ticket = "*OTDSSSO*MOCK_TICKET_1"
         self.valid_token = "TOKEN_001"
@@ -51,6 +56,8 @@ class MockOtcsServer:
             [{"id": "3", "name": "EmployeeName", "parent": "1"}] if pre_existing_template else []
         )
         self.uncommitted_caches: dict[str, list[dict[str, str]]] = {}
+        self.published_tables: dict[str, str] = dict(published_tables or {})
+        self.fail_next_verify: bool = False
 
     def _next_token(self) -> str:
         self.token_seq += 1
@@ -205,6 +212,47 @@ class MockOtcsServer:
                     f"</form></body></html>"
                 ),
             )
+
+        if action == "CreateTable2":
+            obj_id = fields["objID"]
+            table_name = fields["SQLTableName"]
+            sql_create = fields.get("SQLTableCreate", "")
+            tok = self._next_token()
+
+            if sql_create == "1":
+                self.published_tables[obj_id] = table_name
+                return httpx.Response(
+                    200,
+                    text=(
+                        f"<html><body><form name='BrowseViewFrm'>"
+                        f"<input type='hidden' name='secureRequestToken' value='{tok}'>"
+                        f"</form></body></html>"
+                    ),
+                )
+
+            if sql_create == "3":
+                is_match = (
+                    not self.fail_next_verify
+                    and self.published_tables.get(obj_id) == table_name
+                )
+                self.fail_next_verify = False
+                heading = "Verify Successful" if is_match else "Verify Failed"
+                message = (
+                    f"The schema(s) for table(s) named {table_name}(*) are compatible with this template."
+                    if is_match
+                    else f"The schema(s) for table(s) named {table_name}(*) does not exist or is incompatible."
+                )
+                return httpx.Response(
+                    200,
+                    text=(
+                        f"<html><head><title>Manage Relational Tables for Sample</title></head>"
+                        f"<body><form name='CreateTableForm'>"
+                        f"<input type='hidden' name='secureRequestToken' value='{tok}'>"
+                        f"<table><tr><td class='important'>{heading}</td></tr>"
+                        f"<tr><td class='explanatoryText'>{message}</td></tr></table>"
+                        f"</form></body></html>"
+                    ),
+                )
 
         return httpx.Response(400, text=f"Unhandled action {action}")
 
@@ -539,6 +587,82 @@ class TestOrchestratorMocked(unittest.TestCase):
         self.assertEqual(res.status, "would_create")
         post_actions = [c["step"] for c in server.calls if str(c["step"]).startswith("POST:")]
         self.assertEqual(post_actions, [])
+
+    def test_publish_template_by_obj_id_runs_auth_token_publish_and_verify(self) -> None:
+        server = MockOtcsServer(pre_existing_template=True)
+        cfg = load_param_dict(self._base_param())
+        orchestrator = TemplateOrchestrator(transport=httpx.MockTransport(server.handler))
+
+        res = orchestrator.publish_template(
+            cfg.connection,
+            sql_table_name="demo4",
+            template_obj_id="12155",
+            parent_folder_id="11391",
+            verify=True,
+        )
+        self.assertEqual(res.status, "published_and_verified")
+        self.assertTrue(res.published)
+        self.assertTrue(res.verified)
+        self.assertEqual(res.template_obj_id, "12155")
+        self.assertEqual(res.sql_table_name, "demo4")
+        self.assertEqual(res.verify_status, "Verify Successful")
+
+        steps = [c["step"] for c in server.calls]
+        self.assertEqual(steps, ["otds_auth", "GetRequestToken", "POST:CreateTable2", "POST:CreateTable2"])
+        create_table_calls = [c["fields"] for c in server.calls if c["step"] == "POST:CreateTable2"]
+        self.assertEqual(create_table_calls[0]["SQLTableCreate"], "1")
+        self.assertEqual(create_table_calls[0]["SQLTableName"], "demo4")
+        self.assertEqual(create_table_calls[1]["SQLTableCreate"], "3")
+        self.assertNotEqual(
+            create_table_calls[0]["secureRequestToken"],
+            create_table_calls[1]["secureRequestToken"],
+        )
+
+    def test_publish_template_resolves_obj_id_from_name_and_folder(self) -> None:
+        server = MockOtcsServer(pre_existing_template=True)
+        cfg = load_param_dict(self._base_param())
+        orchestrator = TemplateOrchestrator(transport=httpx.MockTransport(server.handler))
+
+        res = orchestrator.publish_template(
+            cfg.connection,
+            sql_table_name="demo_orders",
+            template_name="Sample_Generated_Template",
+            parent_folder_id="11391",
+            verify=False,
+        )
+        self.assertEqual(res.status, "published")
+        self.assertEqual(res.template_obj_id, "12155")
+        self.assertEqual(res.template_name, "Sample_Generated_Template")
+        self.assertTrue(res.published)
+        self.assertFalse(res.verified)
+        steps = [c["step"] for c in server.calls]
+        self.assertEqual(steps, ["otds_auth", "GetRequestToken", "GET:browse", "POST:CreateTable2"])
+
+    def test_verify_template_schema_compatible_and_incompatible(self) -> None:
+        server = MockOtcsServer(
+            pre_existing_template=True,
+            published_tables={"12155": "demo4"},
+        )
+        cfg = load_param_dict(self._base_param())
+        orchestrator = TemplateOrchestrator(transport=httpx.MockTransport(server.handler))
+
+        ok_res = orchestrator.verify_template_schema(
+            cfg.connection,
+            sql_table_name="demo4",
+            template_obj_id="12155",
+        )
+        self.assertEqual(ok_res.status, "verified")
+        self.assertFalse(ok_res.published)
+        self.assertTrue(ok_res.verified)
+
+        bad_res = orchestrator.verify_template_schema(
+            cfg.connection,
+            sql_table_name="other_table",
+            template_obj_id="12155",
+        )
+        self.assertEqual(bad_res.status, "not_verified")
+        self.assertFalse(bad_res.verified)
+        self.assertEqual(bad_res.verify_status, "Verify Failed")
 
 
 if __name__ == "__main__":
