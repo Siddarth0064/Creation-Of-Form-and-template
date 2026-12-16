@@ -266,6 +266,8 @@ class MockOtcsServer:
             html = _extract_response_html("07.1_creating_TextArea_Field.html")
         elif attr_type == "14":
             html = _extract_response_html("08.1_creating_User_Field.html")
+        elif attr_type == "2":
+            html = _extract_response_html("09.1_Creating_Int_Field.html")
         elif attr_type == "-1":
             html = _extract_response_html("06.1_creating_text_field.html")
         else:
@@ -277,6 +279,7 @@ class MockOtcsServer:
             .replace('NAME="CacheID" VALUE="1402168905"', f'NAME="CacheID" VALUE="{cache_id}"')
             .replace('NAME="CacheID" VALUE="814971075"', f'NAME="CacheID" VALUE="{cache_id}"')
             .replace('NAME="CacheID" VALUE="1366089417"', f'NAME="CacheID" VALUE="{cache_id}"')
+            .replace('NAME="CacheID" VALUE="2131531404"', f'NAME="CacheID" VALUE="{cache_id}"')
         )
         html = html.replace(
             'NAME="AttrParentId" VALUE="1"', f'NAME="AttrParentId" VALUE="{parent_id}"'
@@ -285,6 +288,7 @@ class MockOtcsServer:
             html.replace('NAME="AttrType" VALUE="301"', f'NAME="AttrType" VALUE="{attr_type}"')
             .replace('NAME="AttrType" VALUE="11"', f'NAME="AttrType" VALUE="{attr_type}"')
             .replace('NAME="AttrType" VALUE="14"', f'NAME="AttrType" VALUE="{attr_type}"')
+            .replace('NAME="AttrType" VALUE="2"', f'NAME="AttrType" VALUE="{attr_type}"')
             .replace('NAME="AttrType" VALUE="-1"', f'NAME="AttrType" VALUE="{attr_type}"')
         )
         html = (
@@ -302,6 +306,10 @@ class MockOtcsServer:
             )
             .replace(
                 'value="pfH9s3n4L2GfCHWEyyBnK44zkZMDIPwt3P8g6jNxLMJAYJGKxGByA8QSB9XeBb2h2ovvNjeuEoA="',
+                f'value="{token}"',
+            )
+            .replace(
+                'value="vUyBf5Nnl6HuDKZ2HDnoW87XrSMXAtIC8oR7zAyssYHrbnc9rVmsBYVovphSXlYmx4fypsHR9/w="',
                 f'value="{token}"',
             )
         )
@@ -707,6 +715,41 @@ class TestOrchestratorMocked(unittest.TestCase):
         self.assertEqual(sup_add["AttrType"], "14")
         self.assertEqual(sup_add["AttrParentId"], wh_item.assigned_set_parent_id)
         self.assertNotIn("SelectGroup", sup_add)
+
+    def test_full_end_to_end_flow_with_integer_field_root_and_in_set(self) -> None:
+        server = MockOtcsServer()
+        raw = self._base_param()
+        raw["fields"].append(
+            {
+                "type": "int",
+                "name": "EmployeeAge",
+                "required": True,
+            }
+        )
+        raw["sets"][0]["fields"].append(
+            {
+                "type": "integer",
+                "name": "YearsWorked",
+                "required": False,
+            }
+        )
+        cfg = load_param_dict(raw)
+
+        res = TemplateOrchestrator(transport=httpx.MockTransport(server.handler)).run(cfg)
+        self.assertEqual(res.status, "created")
+        self.assertTrue(res.verified)
+
+        add_calls = [c["fields"] for c in server.calls if c["step"] == "POST:attrcreate2"]
+        age_add = next(f for f in add_calls if f["AttrDisplayName"] == "EmployeeAge")
+        self.assertEqual(age_add["AttrType"], "2")
+        self.assertEqual(age_add["AttrParentId"], "1")
+        self.assertEqual(age_add["AttrRequired"], "on")
+
+        wh_item = next(a for a in res.attributes if a.name == "WorkHistory")
+        years_add = next(f for f in add_calls if f["AttrDisplayName"] == "YearsWorked")
+        self.assertEqual(years_add["AttrType"], "2")
+        self.assertEqual(years_add["AttrParentId"], wh_item.assigned_set_parent_id)
+        self.assertNotIn("AttrRequired", years_add)
 
 
 if __name__ == "__main__":

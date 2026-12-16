@@ -60,6 +60,8 @@ class TestFastApiEndpoints(unittest.TestCase):
         self.assertEqual(body["status"], "ok")
         self.assertEqual(body["version"], __version__)
         self.assertIn("text_multiline", body["active_field_types"])
+        self.assertIn("user_field", body["active_field_types"])
+        self.assertIn("integer_field", body["active_field_types"])
         self.assertEqual(
             body["active_endpoints"],
             [
@@ -120,7 +122,7 @@ class TestFastApiEndpoints(unittest.TestCase):
 
         # 422 when unimplemented future field type is passed
         bad_type_payload = self._sample_payload()
-        bad_type_payload["fields"].append({"type": "integer_field", "name": "Age"})
+        bad_type_payload["fields"].append({"type": "integer_popup", "name": "AgeCategory"})
         unsupported_resp = client.post("/api/v1/templates/create", json=bad_type_payload)
         self.assertEqual(unsupported_resp.status_code, 422)
         self.assertEqual(unsupported_resp.json()["error"], "unsupported_field_type")

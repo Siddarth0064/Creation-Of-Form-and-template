@@ -50,10 +50,10 @@ class TestParamModels(unittest.TestCase):
         self.assertEqual(cfg.sets[0].fields[0].options["length"], 100)
         self.assertEqual(cfg.sets[0].fields[2].options["valid_values"], ["1.0", "2.0", "3.0", "4.0", "5.0"])
 
-        # Strict pre-flight rejects future types ('integer_field') before touching OTCS
+        # Strict pre-flight still rejects unimplemented future types ('real_popup') before touching OTCS
         with self.assertRaises(UnsupportedFieldTypeError) as ctx:
             pre_flight_validate(cfg)
-        self.assertIn("integer_field", str(ctx.exception))
+        self.assertIn("real_popup", str(ctx.exception))
 
     def test_env_var_interpolation_and_missing_error(self) -> None:
         old_user = os.environ.get("TEST_OTCS_USER_XYZ")
@@ -179,6 +179,26 @@ class TestParamModels(unittest.TestCase):
         self.assertTrue(cfg.fields[0].options["include_group"])
         self.assertFalse(cfg.fields[1].options["select_group"])
         self.assertEqual(pre_flight_validate(cfg), ["user_field"])
+
+    def test_integer_field_aliases_normalization_and_validation(self) -> None:
+        cfg = load_param_dict(
+            {
+                "connection": {
+                    "otds_domain": "192.168.1.89:8080",
+                    "otcs_domain": "192.168.1.89",
+                    "username": "Admin",
+                    "password": "secret",
+                },
+                "template": {"name": "IntFieldTest", "parent_folder_id": "11391"},
+                "fields": [
+                    {"type": "int", "name": "EmployeeAge"},
+                    {"type": "integer", "name": "YearsExperience"},
+                    {"type": "integer_field", "name": "BadgeNumber"},
+                ],
+            }
+        )
+        self.assertEqual([f.type for f in cfg.fields], ["integer_field", "integer_field", "integer_field"])
+        self.assertEqual(pre_flight_validate(cfg), ["integer_field"])
 
 
 if __name__ == "__main__":

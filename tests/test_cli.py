@@ -21,7 +21,7 @@ class TestCliAndCreateFormParser(unittest.TestCase):
         result = runner.invoke(main, ["--version"])
         self.assertEqual(result.exit_code, 0, msg=result.output)
         self.assertIn(__version__, result.output)
-        self.assertIn("0.6.0", result.output)
+        self.assertIn("0.7.0", result.output)
 
     def test_cli_validate_sample_param_succeeds(self) -> None:
         runner = CliRunner()
@@ -41,7 +41,7 @@ class TestCliAndCreateFormParser(unittest.TestCase):
             ["validate", "--param", str(ROOT_DIR / "00_Sample_Param_Json.json")],
         )
         self.assertNotEqual(result.exit_code, 0)
-        self.assertIn("integer_field", result.output)
+        self.assertIn("real_popup", result.output)
 
     def test_cli_list_types(self) -> None:
         runner = CliRunner()
@@ -52,8 +52,10 @@ class TestCliAndCreateFormParser(unittest.TestCase):
         self.assertEqual(by_key["text_field"]["status"], "ACTIVE")
         self.assertEqual(by_key["text_multiline"]["status"], "ACTIVE")
         self.assertEqual(by_key["date_field"]["status"], "ACTIVE")
+        self.assertEqual(by_key["user_field"]["status"], "ACTIVE")
+        self.assertEqual(by_key["integer_field"]["status"], "ACTIVE")
         self.assertEqual(by_key["set"]["status"], "ACTIVE")
-        self.assertEqual(by_key["integer_field"]["status"], "PLANNED")
+        self.assertEqual(by_key["real_popup"]["status"], "PLANNED")
 
     def test_parse_create_template_form_preserves_empty_selected_option(self) -> None:
         html = """

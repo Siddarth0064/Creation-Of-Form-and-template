@@ -1,4 +1,4 @@
-# OTCS Form Template Generator — End-to-End API Reference (`v0.6.0`)
+# OTCS Form Template Generator — End-to-End API Reference (`v0.7.0`)
 
 Complete REST API specification, OTCS HTTP flow mapping, request/response schemas, query overrides, error mappings, and Postman / cURL / PowerShell examples.
 
@@ -111,9 +111,10 @@ Returns service health, installed version, active field handler keys, and endpoi
 ```json
 {
   "status": "ok",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "active_field_types": [
     "date_field",
+    "integer_field",
     "set",
     "text_field",
     "text_multiline",
@@ -418,9 +419,10 @@ Scaffolded route reserved for **Endpoint 3** (OTCS Form View generation). Accept
 | `text_multiline` | `textarea`, `text_area`, `multiline`, `multiline_text` | `11` (`Text: MultiLine`) | `rows` (`3`, `1..9999`), `columns` / `cols` (`32`, `1..9999`), `multilingual` (`false`) |
 | `date_field` | `date` | `301` (`Date: Field`) | `format` (`"%Y/%m/%d"`, accepts aliases like `"yyyy/MM/dd"`, `"mm/dd/yyyy"`, `"dd-mmm-yyyy"`, etc.), `time_field` (`false`) |
 | `user_field` | `user`, `userfield` | `14` (`User: Field`) | `include_group` (`false`; aliases `select_group`, `include_groups`, `SelectGroup` — omits `SelectGroup` when `false`, sends `"1"` when `true`) |
+| `integer_field` | `int`, `integer` | `2` (`Integer: Field`) | `{}` (uses shared row constraints, `required`, `show_in_search`, and `order_after`) |
 | `set` | — | `-18` (`Set`) | Uses nested `fields: [...]` child items (supports recursive fields & nested Sets) |
 
-> **Future Types Guard:** When `execution.strict_types` is `true` (default), unimplemented types listed in OTCS `1M` catalog (e.g. `integer_field`, `popup_text`, `user_field`) fail pre-flight validation with HTTP `422` (`unsupported_field_type`) before making any OTCS requests.
+> **Future Types Guard:** When `execution.strict_types` is `true` (default), unimplemented types listed in OTCS `1M` catalog (e.g. `integer_popup`, `text_popup`, `ou_field`) fail pre-flight validation with HTTP `422` (`unsupported_field_type`) before making any OTCS requests.
 
 ---
 

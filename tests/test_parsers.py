@@ -350,6 +350,79 @@ class TestParsersOnCaptures(unittest.TestCase):
         self.assertFalse(approver.details["include_group"])
         self.assertNotIn("display_len", approver.details)
 
+    def test_parse_09_1_create_int_09_2_painter_and_09_3_submit(self) -> None:
+        html_91 = _read_html_response("09.1_Creating_Int_Field.html")
+        form = parse_create_attr_form(html_91)
+        self.assertEqual(form.cache_id, "2131531404")
+        self.assertEqual(form.hidden_inputs["AttrType"], "2")
+        self.assertEqual(
+            [o.text for o in form.selects["AttrOrderSel"].options],
+            [
+                "<None>",
+                "NewUserField",
+                "NewDateField",
+                "EmployeeName",
+                "JoiningDate",
+                "AddressNotes",
+                "EmployeeName1",
+                "WorkHistory",
+            ],
+        )
+
+        html_92 = _read_html_response("09.2_Adding_int_Field.html")
+        painter = parse_painter_form(html_92)
+        self.assertEqual(painter.cache_id, "1827877610")
+        int_attr = painter.get_attribute("NewIntegerField1", parent_id="1")
+        self.assertIsNotNone(int_attr)
+        assert int_attr is not None
+        self.assertEqual(int_attr.attr_id, "13")
+        self.assertEqual(int_attr.type_label, "Integer: Field")
+        self.assertTrue(int_attr.required)
+        self.assertNotIn("length", int_attr.details)
+        self.assertNotIn("display_len", int_attr.details)
+
+        html_93 = _read_html_response("09.3_Submitting_Int_field.html")
+        browse = parse_browse_page(html_93)
+        self.assertGreater(browse.total_count, 0)
+        self.assertTrue(browse.secure_request_token)
+
+    def test_parse_painter_form_integer_field_inside_set_not_misclassified_as_text(self) -> None:
+        html = """
+        <html><body><form name="PainterForm" method="POST" action="/otcs/cs.exe">
+          <input type="hidden" name="func" value="ll">
+          <input type="hidden" name="objId" value="10939">
+          <input type="hidden" name="CacheID" value="0">
+          <input type="hidden" name="secureRequestToken" value="TOK_INT_SET">
+          <table class="attrTable">
+            <tr>
+              <td class="attrLabel">Set</td>
+              <td class="attrLabel">1 (5 max)</td>
+              <td>
+                <table class="specificAttrTable">
+                  <tr class="containerAttributeHeader">
+                    <td><a id="label_1_1_4" href="#" onClick="editAttrSubmit('4')">WorkHistory</a></td>
+                    <td><a href="#" onClick="goNewAttr(2, '4')">Integer: Field</a></td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <a id="YearsWorked__1_1_4" href="#" onClick="editAttrSubmit('5')">YearsWorked</a>
+                      <input type="text" pattern="[-+]?[0-9]*[.,]?[0-9]+" name="_1_1_4_1_5_1" title="The value of the attribute 'YearsWorked' must be an integer in the range of -9223372036854775808 to 9223372036854775807." size="20" maxlength="20">
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        </form></body></html>
+        """
+        painter = parse_painter_form(html)
+        years = painter.get_attribute("YearsWorked", parent_id="4")
+        self.assertIsNotNone(years)
+        assert years is not None
+        self.assertEqual(years.type_label, "Integer: Field")
+        self.assertNotIn("length", years.details)
+        self.assertNotIn("display_len", years.details)
+
 
 if __name__ == "__main__":
     unittest.main()

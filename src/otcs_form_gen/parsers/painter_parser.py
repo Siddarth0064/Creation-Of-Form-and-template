@@ -214,12 +214,17 @@ def _extract_widget_details(
                     if (inp.get("type") or "text").strip().lower() == "text"
                 ]
                 if text_inputs:
-                    inferred_type = "Text: Field"
                     sample = text_inputs[0]
-                    if (sample.get("maxlength") or "").isdigit():
-                        details["length"] = int(sample.get("maxlength"))
-                    if (sample.get("size") or "").isdigit():
-                        details["display_len"] = int(sample.get("size"))
+                    sample_title = (sample.get("title") or "").lower()
+                    sample_pattern = sample.get("pattern") or ""
+                    if "must be an integer" in sample_title or sample_pattern == "[-+]?[0-9]*[.,]?[0-9]+":
+                        inferred_type = "Integer: Field"
+                    else:
+                        inferred_type = "Text: Field"
+                        if (sample.get("maxlength") or "").isdigit():
+                            details["length"] = int(sample.get("maxlength"))
+                        if (sample.get("size") or "").isdigit():
+                            details["display_len"] = int(sample.get("size"))
 
     return inferred_type, details
 

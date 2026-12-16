@@ -185,11 +185,50 @@ class TestFieldHandlers(unittest.TestCase):
         with self.assertRaises(ConfigValidationError):
             handler.validate_options(cfg_bad)
 
+    def test_integer_field_payload_from_09_1_capture(self) -> None:
+        form = _load_attr_form("09.1_Creating_Int_Field.html")
+        handler = FieldRegistry.get("integer_field")
+        self.assertEqual(handler.attr_type_code, 2)
+
+        cfg = FieldConfig(
+            type="int",
+            name="EmployeeAge",
+            comment="Employee age in years",
+            required=True,
+            show_in_search=True,
+            order_after="EmployeeName",
+        )
+        payload = handler.build_attrcreate2_payload(
+            cfg,
+            form,
+            next_url="/otcs/cs.exe?func=ll&objid=11391&objAction=browse&sort=name",
+        )
+        self.assertEqual(payload["AttrType"], "2")
+        self.assertEqual(payload["AttrDisplayName"], "EmployeeAge")
+        self.assertEqual(payload["AttrComment"], "Employee age in years")
+        self.assertEqual(payload["AttrFixedRows"], "1")
+        self.assertEqual(payload["AttrMaxRows"], "1")
+        self.assertEqual(payload["AttrNumRows"], "1")
+        self.assertEqual(payload["AttrRequired"], "on")
+        self.assertEqual(payload["AttrShowInSearch"], "on")
+        self.assertEqual(payload["AttrOrderSel"], "3")  # EmployeeName in 09.1
+        self.assertEqual(payload["CacheID"], "2131531404")
+        self.assertEqual(payload["secureRequestToken"], form.secure_request_token)
+
+        # Invalid option must raise ConfigValidationError
+        cfg_bad = FieldConfig(
+            type="integer_field",
+            name="BadIntField",
+            options={"length": 10},
+        )
+        with self.assertRaises(ConfigValidationError):
+            handler.validate_options(cfg_bad)
+
     def test_unimplemented_future_type_raises_helpful_error(self) -> None:
         with self.assertRaises(UnsupportedFieldTypeError) as ctx:
-            FieldRegistry.get("integer_field")
-        self.assertIn("Integer: Field", str(ctx.exception))
-        self.assertIn("AttrType=2", str(ctx.exception))
+            FieldRegistry.get("integer_popup")
+        self.assertIn("Integer: Popup", str(ctx.exception))
+        self.assertIn("AttrType=12", str(ctx.exception))
 
 
 if __name__ == "__main__":

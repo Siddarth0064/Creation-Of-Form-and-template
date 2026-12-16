@@ -1,9 +1,9 @@
-# Dynamic OTCS Form Template & Field Generator (`v0.6.0`)
+# Dynamic OTCS Form Template & Field Generator (`v0.7.0`)
 
 Python CLI and library for dynamically creating and syncing OpenText Content Server (OTCS) Form Templates (`objType=230`), fields, and nested Sets from a structured `param` JSON configuration—with zero hardcoded tokens, cache IDs, or folder paths.
 
 ## Version
-- **Current Version**: `0.6.0` (`otcs-form-gen --version`)
+- **Current Version**: `0.7.0` (`otcs-form-gen --version`)
 - See [CHANGELOG.md](CHANGELOG.md) for release details.
 
 ## End-to-End API Workflow
@@ -48,6 +48,7 @@ Python CLI and library for dynamically creating and syncing OpenText Content Ser
 - **`text_multiline.TextMultilineHandler`**: Handles `text_multiline` (`AttrType=11`, aliases `textarea`, `text_area`, `multiline`, `multiline_text`) with `rows`, `columns` (alias `cols`), and `multilingual`.
 - **`date_field.DateFieldHandler`**: Handles `date_field` (`AttrType=301`, alias `date`) with `format` normalization (`yyyy/MM/dd` → `%Y/%m/%d`) and safe `TimeField` checkbox omission when `false`.
 - **`user_field.UserFieldHandler`**: Handles `user_field` (`AttrType=14`, aliases `user`, `userfield`) with `include_group` (aliases `select_group`, `include_groups`, `SelectGroup`) and safe `SelectGroup` checkbox omission when `false`.
+- **`integer_field.IntegerFieldHandler`**: Handles `integer_field` (`AttrType=2`, aliases `int`, `integer`) for 64-bit signed integers with shared row/search/required/ordering wiring.
 - **`set_field.SetFieldHandler`**: Handles `set` (`AttrType=-18`) containers with recursive child field wiring.
 - **`registry_catalog.OTCS_ATTR_TYPE_CATALOG`**: Complete catalog of all 16 OTCS `AttrType` codes discovered from the `1M` Add Attribute menu.
 

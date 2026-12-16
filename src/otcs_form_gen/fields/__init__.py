@@ -7,6 +7,7 @@ from otcs_form_gen.fields.base import (
     resolve_select_value,
 )
 from otcs_form_gen.fields.date_field import DATE_FORMAT_ALIASES, DateFieldHandler, DateFieldOptions
+from otcs_form_gen.fields.integer_field import IntegerFieldHandler, IntegerFieldOptions
 from otcs_form_gen.fields.registry_catalog import OTCS_ATTR_TYPE_CATALOG, OtcsAttrTypeSpec
 from otcs_form_gen.fields.set_field import SetFieldHandler, SetFieldOptions
 from otcs_form_gen.fields.text_field import TextFieldHandler, TextFieldOptions
@@ -19,6 +20,8 @@ __all__ = [
     "DateFieldHandler",
     "DateFieldOptions",
     "FieldRegistry",
+    "IntegerFieldHandler",
+    "IntegerFieldOptions",
     "OTCS_ATTR_TYPE_CATALOG",
     "OtcsAttrTypeSpec",
     "SetFieldHandler",

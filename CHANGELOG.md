@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.7.0] - 2026-12-16
+### Added
+- **Integer: Field (`AttrType=2`) Data Type Support**:
+  - Added `IntegerFieldHandler` and `IntegerFieldOptions` in `src/otcs_form_gen/fields/integer_field.py` and exported in `fields/__init__.py`.
+  - Added `"int"`, `"integer"`, and `"integer_field"` aliases in `src/otcs_form_gen/config/models.py`.
+  - Updated `_extract_widget_details()` in `src/otcs_form_gen/parsers/painter_parser.py` to detect `Integer: Field` controls (`pattern="[-+]?[0-9]*[.,]?[0-9]+"` / integer range title) ahead of `Text: Field` fallback—preventing misclassification inside `Set` containers and avoiding `length`/`display_len` leakage in extracted `details`.
+  - Added `09.1_Creating_Int_Field.html`, `09.2_Adding_int_Field.html`, and `09.3_Submitting_Int_field.html` captures plus unit, parser, API, CLI, and mocked integration tests across `tests/test_models.py`, `tests/test_field_handlers.py`, `tests/test_parsers.py`, `tests/test_cli.py`, `tests/test_api.py`, and `tests/test_orchestrator_mocked.py`.
+  - Updated `README.md` and `docs/API_ENDPOINTS.md` to document active `integer_field` support.
+
 ## [0.6.0] - 2026-12-16
 ### Added
 - **User: Field (`AttrType=14`) Data Type Support**:
