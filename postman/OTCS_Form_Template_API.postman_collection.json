@@ -1,0 +1,118 @@
+{
+  "info": {
+    "_postman_id": "a7a3e6b2-7b4d-4c8d-9d4e-1b2c3d4e5f01",
+    "name": "OTCS Dynamic Form Template API",
+    "description": "Postman collection for calling OTCS Dynamic Form Template Generator endpoints (Endpoint 1 active; Endpoints 2 & 3 scaffolded).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": ["{{baseUrl}}"],
+          "path": ["health"]
+        }
+      }
+    },
+    {
+      "name": "1. Create Template (Active)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"connection\": {\n    \"otds_domain\": \"192.168.1.89:8080\",\n    \"otcs_domain\": \"192.168.1.89\",\n    \"scheme\": \"http\",\n    \"cs_path\": \"/otcs/cs.exe\",\n    \"username\": \"${OTCS_USERNAME:Admin}\",\n    \"password\": \"${OTCS_PASSWORD:change_me}\",\n    \"verify_ssl\": true,\n    \"timeout_seconds\": 30\n  },\n  \"template\": {\n    \"name\": \"Sample_Generated_Template5\",\n    \"comment\": \"Generated dynamically from Postman API request\",\n    \"parent_folder_id\": \"11391\",\n    \"ctt_path\": null,\n    \"template_type\": null,\n    \"on_exists\": \"reuse\"\n  },\n  \"fields\": [\n    {\n      \"type\": \"text_field\",\n      \"name\": \"EmployeeName\",\n      \"comment\": \"Full name of the employee\",\n      \"required\": true,\n      \"show_in_search\": true,\n      \"fixed_rows\": false,\n      \"max_rows\": 5,\n      \"num_rows\": 3,\n      \"order_after\": null,\n      \"options\": {\n        \"length\": 64,\n        \"display_len\": 32,\n        \"multilingual\": false\n      }\n    },\n    {\n      \"type\": \"date_field\",\n      \"name\": \"JoiningDate\",\n      \"comment\": \"Employee start date\",\n      \"required\": true,\n      \"show_in_search\": true,\n      \"fixed_rows\": false,\n      \"max_rows\": 5,\n      \"num_rows\": 2,\n      \"order_after\": \"EmployeeName\",\n      \"options\": {\n        \"format\": \"%Y/%m/%d\",\n        \"time_field\": false\n      }\n    },\n    {\n      \"type\": \"text_multiline\",\n      \"name\": \"AddressNotes\",\n      \"comment\": \"Multi-line address details\",\n      \"required\": false,\n      \"show_in_search\": true,\n      \"fixed_rows\": true,\n      \"max_rows\": 1,\n      \"num_rows\": 1,\n      \"order_after\": \"JoiningDate\",\n      \"options\": {\n        \"rows\": 5,\n        \"columns\": 40,\n        \"multilingual\": false\n      }\n    }\n  ],\n  \"sets\": [\n    {\n      \"name\": \"WorkHistory\",\n      \"comment\": \"Previous employment entries\",\n      \"required\": false,\n      \"show_in_search\": true,\n      \"fixed_rows\": false,\n      \"max_rows\": 10,\n      \"num_rows\": 1,\n      \"order_after\": null,\n      \"fields\": [\n        {\n          \"type\": \"text_field\",\n          \"name\": \"CompanyName\",\n          \"comment\": \"Employer name\",\n          \"required\": true,\n          \"show_in_search\": true,\n          \"fixed_rows\": false,\n          \"max_rows\": 5,\n          \"num_rows\": 1,\n          \"order_after\": null,\n          \"options\": {\n            \"length\": 100,\n            \"display_len\": 32,\n            \"multilingual\": false\n          }\n        },\n        {\n          \"type\": \"date_field\",\n          \"name\": \"StartDate\",\n          \"comment\": \"Employment start date\",\n          \"required\": true,\n          \"show_in_search\": true,\n          \"fixed_rows\": false,\n          \"max_rows\": 5,\n          \"num_rows\": 1,\n          \"order_after\": \"CompanyName\",\n          \"options\": {\n            \"format\": \"%Y/%m/%d\",\n            \"time_field\": false\n          }\n        },\n        {\n          \"type\": \"text_multiline\",\n          \"name\": \"Responsibilities\",\n          \"comment\": \"Role responsibilities summary\",\n          \"required\": false,\n          \"show_in_search\": true,\n          \"fixed_rows\": false,\n          \"max_rows\": 5,\n          \"num_rows\": 1,\n          \"order_after\": \"StartDate\",\n          \"options\": {\n            \"rows\": 4,\n            \"columns\": 40,\n            \"multilingual\": false\n          }\n        }\n      ]\n    }\n  ],\n  \"execution\": {\n    \"dry_run\": false,\n    \"strict_types\": true,\n    \"verify_after_commit\": true,\n    \"retry_attempts\": 3,\n    \"save_debug_html\": false,\n    \"debug_dir\": \"logs/debug_html\"\n  }\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/templates/create",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "templates", "create"]
+        }
+      }
+    },
+    {
+      "name": "1b. Create Template (Dry Run)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"connection\": {\n    \"otds_domain\": \"192.168.1.89:8080\",\n    \"otcs_domain\": \"192.168.1.89\",\n    \"username\": \"${OTCS_USERNAME:Admin}\",\n    \"password\": \"${OTCS_PASSWORD:change_me}\"\n  },\n  \"template\": {\n    \"name\": \"Sample_Generated_Template5\",\n    \"parent_folder_id\": \"11391\",\n    \"on_exists\": \"reuse\"\n  },\n  \"fields\": [\n    {\n      \"type\": \"text_field\",\n      \"name\": \"EmployeeName\"\n    }\n  ]\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/templates/create?dry_run=true",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "templates", "create"],
+          "query": [
+            {
+              "key": "dry_run",
+              "value": "true"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "2. Publish Template (Planned)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"connection\": {\n    \"otds_domain\": \"192.168.1.89:8080\",\n    \"otcs_domain\": \"192.168.1.89\",\n    \"username\": \"${OTCS_USERNAME:Admin}\",\n    \"password\": \"${OTCS_PASSWORD:change_me}\"\n  },\n  \"template_obj_id\": \"12196\",\n  \"template_name\": \"Sample_Generated_Template5\",\n  \"parent_folder_id\": \"11391\",\n  \"options\": {}\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/templates/publish",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "templates", "publish"]
+        }
+      }
+    },
+    {
+      "name": "3. Create View (Planned)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"connection\": {\n    \"otds_domain\": \"192.168.1.89:8080\",\n    \"otcs_domain\": \"192.168.1.89\",\n    \"username\": \"${OTCS_USERNAME:Admin}\",\n    \"password\": \"${OTCS_PASSWORD:change_me}\"\n  },\n  \"template_obj_id\": \"12196\",\n  \"template_name\": \"Sample_Generated_Template5\",\n  \"parent_folder_id\": \"11391\",\n  \"view_name\": \"Sample_Template_HTML_View\",\n  \"options\": {}\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/templates/views/create",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "templates", "views", "create"]
+        }
+      }
+    }
+  ]
+}

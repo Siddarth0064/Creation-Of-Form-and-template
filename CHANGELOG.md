@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.0] - 2026-12-16
+### Added
+- **FastAPI REST API Layer (`src/otcs_form_gen/api/`)**:
+  - `POST /api/v1/templates/create` (Active): Accepts `ParamConfig` JSON with optional `?dry_run=true`, `?debug_html=true`, and `?on_exists=...` query overrides, calling `TemplateOrchestrator.run()` and returning `ExecutionResult` JSON.
+  - `POST /api/v1/templates/publish` (Planned, `501`) and `POST /api/v1/templates/views/create` (Planned, `501`): Scaffolded routes and `PublishTemplateRequest` / `CreateViewRequest` schemas ready for future workflows.
+  - `GET /health`: Reports service status, version, active field types, and planned endpoints.
+  - Domain exception handlers mapping validation, authentication, conflict, not-found, and OTCS parse/server errors to structured HTTP responses (`422`, `401`, `409`, `404`, `502`).
+- **CLI `serve` Command**: Added `python -m otcs_form_gen.cli serve [--host] [--port] [--env-file] [--reload]` powered by Uvicorn.
+- **Postman Collection**: Added `postman/OTCS_Form_Template_API.postman_collection.json` covering Health Check, active Template Create/Dry Run, and planned Publish/View requests.
+- **API & Postman Tests**: Added `tests/test_api.py` covering all endpoints, error status mappings, and Postman collection JSON validity.
+
 ## [0.3.0] - 2026-12-16
 ### Added
 - **TextArea (`Text: MultiLine`, `AttrType=11`) Support**: Implemented `TextMultilineHandler` and `TextMultilineOptions` (`rows`, `columns`/`cols`, `multilingual`) in `src/otcs_form_gen/fields/text_multiline.py`, registered under `@FieldRegistry.register("text_multiline")`.

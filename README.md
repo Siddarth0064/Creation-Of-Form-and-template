@@ -1,9 +1,9 @@
-# Dynamic OTCS Form Template & Field Generator (`v0.3.0`)
+# Dynamic OTCS Form Template & Field Generator (`v0.4.0`)
 
 Python CLI and library for dynamically creating and syncing OpenText Content Server (OTCS) Form Templates (`objType=230`), fields, and nested Sets from a structured `param` JSON configuration—with zero hardcoded tokens, cache IDs, or folder paths.
 
 ## Version
-- **Current Version**: `0.3.0` (`otcs-form-gen --version`)
+- **Current Version**: `0.4.0` (`otcs-form-gen --version`)
 - See [CHANGELOG.md](CHANGELOG.md) for release details.
 
 ## End-to-End API Workflow
@@ -52,7 +52,14 @@ Python CLI and library for dynamically creating and syncing OpenText Content Ser
 ### `otcs_form_gen.engine` & `otcs_form_gen.cli`
 - **`orchestrator.pre_flight_validate()`**: Validates all field types and options offline prior to any OTCS call.
 - **`orchestrator.TemplateOrchestrator`**: Executes Steps `01` → `02` → `03.2` (`_view_template()` & `_compare_param_with_existing()` when template exists) or `03` → `04` → selective (`x.1` → `x.2` → `x.3`)* recursively across root fields and nested sets, plus optional post-commit verification (`verify_after_commit`).
-- **`cli.main`**: Click CLI exposing `--version`, `validate`, `run` (`--dry-run`, `--debug-html`, `--on-exists`), and `list-types`.
+- **`cli.main`**: Click CLI exposing `--version`, `validate`, `run` (`--dry-run`, `--debug-html`, `--on-exists`), `list-types`, and `serve` (launches FastAPI server).
+
+### `otcs_form_gen.api` — REST API for Postman (3 Endpoints)
+- **`GET /health`**: Service health, version, active field types, and planned endpoints.
+- **`POST /api/v1/templates/create` (Active)**: Accepts the dynamic `param` JSON body (`ParamConfig`), supports optional `?dry_run=true`, `?debug_html=true`, `?on_exists=...` query overrides, and returns `ExecutionResult` JSON.
+- **`POST /api/v1/templates/publish` (Planned, `501`)**: Scaffolded route and `PublishTemplateRequest` schema for publishing templates.
+- **`POST /api/v1/templates/views/create` (Planned, `501`)**: Scaffolded route and `CreateViewRequest` schema for creating form views.
+- Import [OTCS_Form_Template_API.postman_collection.json](postman/OTCS_Form_Template_API.postman_collection.json) into Postman or open interactive Swagger docs at `http://127.0.0.1:8000/docs`.
 
 ---
 
@@ -83,6 +90,9 @@ python -m otcs_form_gen.cli run --param configs/param.sample.json --dry-run
 
 # 4. Run full dynamic creation (with optional HTML snapshot logging)
 python -m otcs_form_gen.cli run --param configs/param.sample.json --debug-html
+
+# 5. Start REST API server for Postman (Swagger UI at http://127.0.0.1:8000/docs)
+python -m otcs_form_gen.cli serve --host 127.0.0.1 --port 8000 --env-file .env
 ```
 
 ## Adding Future Field Types

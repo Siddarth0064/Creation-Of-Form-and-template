@@ -128,5 +128,33 @@ def list_types_cmd() -> None:
     click.echo(json.dumps(rows, indent=2))
 
 
+@main.command("serve")
+@click.option("--host", default="127.0.0.1", show_default=True, help="Bind host address.")
+@click.option("--port", default=8000, show_default=True, type=int, help="Bind TCP port.")
+@click.option(
+    "--env-file",
+    required=False,
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    help="Optional .env file loaded before starting the API server.",
+)
+@click.option(
+    "--reload",
+    is_flag=True,
+    default=False,
+    help="Enable auto-reload for local development.",
+)
+def serve_cmd(host: str, port: int, env_file: Path | None, reload: bool) -> None:
+    """Start the FastAPI HTTP server for Postman and REST clients."""
+    from dotenv import load_dotenv
+    import uvicorn
+
+    if env_file is not None:
+        load_dotenv(dotenv_path=env_file, override=True)
+    else:
+        load_dotenv(override=False)
+
+    uvicorn.run("otcs_form_gen.api.app:app", host=host, port=port, reload=reload)
+
+
 if __name__ == "__main__":
     main()
