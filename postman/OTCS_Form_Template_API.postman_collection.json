@@ -176,6 +176,90 @@
           "path": ["api", "v1", "webreports", "versions", "add"]
         }
       }
+    },
+    {
+      "name": "6. Get Form Fields Details (Active)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"form_id\": \"15054\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/forms/fields",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "forms", "fields"]
+        }
+      }
+    },
+    {
+      "name": "7. Edit Specific Form Record (Active)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"form_id\": \"15054\",\n  \"ll_seq\": 1\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/forms/edit",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "forms", "edit"]
+        }
+      }
+    },
+    {
+      "name": "8. Submit Form Record Create or Update (Active)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"form_id\": \"15054\",\n  \"ll_seq\": null,\n  \"fields\": {\n    \"ojt\": \"OJT-2026-001\",\n    \"ojt_title\": \"Automated GMP Entry\"\n  },\n  \"sets\": {\n    \"logbook_entries\": [\n      {\n        \"ojt_revision\": \"Rev 1\",\n        \"trainee_employee_no\": \"0085\",\n        \"date_of_completed_training\": \"2026-12-23\",\n        \"entered_by_date\": \"2026-12-25\",\n        \"qa_review_initials_date\": {\n          \"id\": \"1000\",\n          \"name\": \"Admin\"\n        },\n        \"additional_comment\": \"Added via dynamic /forms/submit\"\n      }\n    ]\n  }\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/forms/submit",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "forms", "submit"]
+        }
+      }
+    },
+    {
+      "name": "9. List Form Data (Active)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"form_id\": \"15054\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/forms/list-data",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "forms", "list-data"]
+        }
+      }
     }
   ]
 }

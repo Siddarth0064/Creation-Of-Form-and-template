@@ -1,4 +1,4 @@
-# OTCS Form Template Generator — End-to-End API Reference (`v0.12.0`)
+# OTCS Form Template Generator — End-to-End API Reference (`v0.13.0`)
 
 Complete REST API specification, OTCS HTTP flow mapping, request/response schemas, query overrides, error mappings, and Postman / cURL / PowerShell examples.
 
@@ -70,6 +70,10 @@ Client / Postman
 | `POST` | `/api/v1/templates/verify` | **Active (`200`)** | Verify existing relational SQL table compatibility (`SQLTableCreate=3`) |
 | `POST` | `/api/v1/template-form/create` (alias `/template-form/create`) | **Active (`200`)** | End-to-end Auth → Template → Fields/Sets → SQL Table → Verify → WebReport → Form; returns all IDs & `template_view` |
 | `POST` | `/api/v1/webreports/versions/add` | **Active (`200`)** | Authenticate OTCS REST (`00_010`) and upload HTML/CSS/JS as a new WebReport version (`00_011`) |
+| `POST` | `/api/v1/forms/fields` | **Active (`200`)** | Authenticate OTDS + GetRequestToken and dynamically discover Form `field_id : field_name` map (incl. Sets) (`00_012` / `00_012_01`) |
+| `POST` | `/api/v1/forms/edit` | **Active (`200`)** | Load specific stored record (`LL_seq`) returning `field_id`, `field_name`, and saved `field_value` (incl. Sets) (`00_013`) |
+| `POST` | `/api/v1/forms/submit` | **Active (`200`)** | Dynamically Insert (`ll_seq=null`) or Update (`ll_seq>=1`) Form records w/ Set row expansion (`00_012`/`00_013` → `00_014`) |
+| `POST` | `/api/v1/forms/list-data` | **Active (`200`)** | Parse `ListData` (`00_015` / tabular) + main `EditForm` field IDs -> return `max_seq` & main fields without Sets |
 | `POST` | `/api/v1/templates/views/create` | **Planned (`501`)** | Scaffolded schema & route for standalone Form Views |
 
 ---
@@ -113,7 +117,7 @@ Returns service health, installed version, active field handler keys, and endpoi
 ```json
 {
   "status": "ok",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "active_field_types": [
     "date_field",
     "integer_field",
@@ -128,7 +132,11 @@ Returns service health, installed version, active field handler keys, and endpoi
     "POST /api/v1/templates/verify",
     "POST /api/v1/template-form/create",
     "POST /template-form/create",
-    "POST /api/v1/webreports/versions/add"
+    "POST /api/v1/webreports/versions/add",
+    "POST /api/v1/forms/fields",
+    "POST /api/v1/forms/edit",
+    "POST /api/v1/forms/submit",
+    "POST /api/v1/forms/list-data"
   ],
   "planned_endpoints": [
     "POST /api/v1/templates/views/create"
@@ -513,6 +521,17 @@ Authenticates against OTCS REST API (`POST /otcs/cs.exe/api/v1/auth`, capture `0
   "audit_log_file": "logs/audit/..."
 }
 ```
+
+---
+
+### 4.8 Dynamic Form Data CRUD Endpoints (`/api/v1/forms/*`)
+
+All 4 Form Data endpoints share a **common payload structure** (`connection` & `execution` loaded automatically from `.env`, identifying the Form via `form_id` or `form_name` + `parent_folder_id`) and authenticate via OTDS + `GetRequestToken` (`_authenticate_otds_impl` → `authenticate_otds` → `fetch_secure_request_token`). Every execution generates a correlated GxP audit `.log` file.
+
+1. **`POST /api/v1/forms/fields` (`GetFormFieldsRequest`)** — Calls `EditForm` (`00_012` / `00_012_01`) and returns `field_map` (`field_id : field_name` including Set child fields), full `fields[]` & `sets[]` schemas, and a `sample_submit_payload`.
+2. **`POST /api/v1/forms/edit` (`EditFormRecordRequest`)** — Calls `EditForm&LL_seq=...` (`00_013`) and returns `fields[]` with saved `field_id`, `field_name`, and typed `field_value` (including Set rows).
+3. **`POST /api/v1/forms/submit` (`SubmitFormRecordRequest`)** — Accepts `ll_seq` (`null` to insert; `>=1` to update), `fields` (keys matched dynamically by `field_name` or `field_id`), and `sets` (auto-expanding rows via `form.AttrValueAdd` / trimming via `form.AttrValueDelete`), supports `?dry_run=true`, submits `func=form.dispatch` (`00_014`), and returns a success `message`.
+4. **`POST /api/v1/forms/list-data` (`ListFormDataRequest`)** — Fetches `ListData` (`00_015` section cards or `Form_ListData` tabular) and `EditForm`, returning `max_seq`, `main_field_map`, and `records[]` containing only main fields (`field_id`, `field_name`, `field_value`) without Sets.
 
 ---
 

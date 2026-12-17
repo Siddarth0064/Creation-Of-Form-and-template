@@ -1,0 +1,2603 @@
+URL: http://{{ServerHost}}/otcs/cs.exe?func=ll&objid={{FormID}}&objAction=EditForm&nexturl=%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D{{parentFolderId}}%26objAction%3Dbrowse%26viewType%3D1
+
+Request: const myHeaders = new Headers();
+myHeaders.append("Cookie", "LLCookie=134d78660fad6e967dc85103dcd7ab34dda545dbf285ac141b91ccdcacd8239a0f4c80c8317f04c907c77672be24443369f0457d2e31b602182beae12c01f08a; LLTZCookie=0; LastDestID=11391");
+
+const requestOptions = {
+  method: "GET",
+  headers: myHeaders,
+  redirect: "follow"
+};
+
+fetch("http://192.168.1.89/otcs/cs.exe?func=ll&objid=14681&objAction=EditForm&nexturl=%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objId%3D11391%26objAction%3Dbrowse%26viewType%3D1", requestOptions)
+  .then((response) => response.text())
+  .then((result) => console.log(result))
+  .catch((error) => console.error(error));
+
+
+Script to read Details:
+
+const html = pm.response.text();
+
+// Extract hidden input values
+function getHiddenField(fieldName) {
+    const regex = new RegExp(
+        `<INPUT\\b(?=[^>]*\\bNAME=["']${fieldName}["'])(?=[^>]*\\bVALUE=["'])(?:[^>]*?)\\bVALUE=["']([^"']*)["'][^>]*>`,
+        "i"
+    );
+
+    const match = html.match(regex);
+
+    if (!match) {
+        console.log(fieldName + " not found");
+        return null;
+    }
+
+    return match[1]
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&amp;/g, "&")
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;|&#x27;/gi, "'");
+}
+
+// Fields to extract
+const fields = [
+    "LL_AttrCacheID",
+    "LL_AttrFieldName",
+    "LL_AttrFieldIndex",
+    "LL_NextURL",
+    "LL_FormData"
+];
+
+// Extract and save
+fields.forEach(field => {
+    const value = getHiddenField(field);
+
+    if (value !== null) {
+        pm.environment.set(field, value);
+        console.log(field + " saved. Length: " + value.length);
+    }
+});
+
+console.log("Hidden form fields extraction completed.");
+
+
+
+
+Response:
+<!DOCTYPE html>
+
+
+
+<HTML LANG="en-US">
+
+<HEAD>
+    <script>
+        supportPath = "/img/";
+    </script>
+
+
+
+    <META http-equiv="content-type" content="text/html; charset=UTF-8">
+    <script>
+        var csThemeSupportPath = "/img/style/images/";
+    </script>
+    <LINK REL="stylesheet" TYPE="text/css" HREF="/img/style/screen.css?v=6269.6270" id="primaryCSS">
+    <LINK REL="stylesheet" TYPE="text/css" HREF="/img/style/csform.css?v=6269.6270">
+    <link rel="shortcut icon" href="/img/favicon.ico" type="image/x-icon">
+    <STYLE id="userStyles">
+        .browseRow1 {
+            background-color: #FFFFFF;
+        }
+
+        .browseRow2 {
+            background-color: #FFFFFF;
+        }
+    </STYLE>
+
+    <TITLE>Edit form builder master data form</TITLE>
+
+
+
+
+    <script>
+        var dhtmlHistorySupportDir = "/img/core/";
+var baseURL = "/otcs/cs.exe";
+    </script>
+
+
+    <LINK REL="stylesheet" TYPE="text/css" HREF="/img/style/jquery-ui.min.css?v=6269.6270">
+    <script src="/img/core/jquery.min.js?v=6269.6270"></script>
+    <script src="/img/core/jquery-ui.min.js?v=6269.6270"></script>
+    <script src="/img/core/ajax_dhtml_util.js?v=6269.6270"></script>
+    <script src="/img/core/globalmenu.js?v=6269.6270"></script>
+    <script src="/img/menu_en_US.js?v=6269.6270"></script>
+    <script src="/img/menu.js?v=6269.6270"></script>
+
+
+    <script src="/img/core/jquery.validate.min.js?v=6269.6270"></script>
+    <script src="/img/core/jquery.validate_en_US.js?v=6269.6270"></script>
+    <link rel="stylesheet" href="/img/messagecenter/otcs_notificationcenter.css?v=6269.6270" type="text/css"
+        media="screen" />
+
+
+    <script src="/img/messagecenter/messagecenter_en_US.js?v=6269.6270"></script>
+    <script src="/img/messagecenter\otcs-notificationcenter.js?v=6269.6270"></script>
+
+
+    <script src="/img/core/csform.js?v=6269.6270"></script>
+    <script src="/img/core/csform_en_US.js?v=6269.6270"></script>
+
+
+    <script src="/img/webnode/multipartupload_en_US.js?v=6269.6270"></script>
+    <script src="/img/webnode/multipartupload.js?v=6269.6270"></script>
+    <script>
+        multipartSetup(false, 2050, 4100, 1);
+    </script>
+
+
+    <script src="/img/webnode/browse.js?v=6269.6270"></script>
+
+
+    <script>
+        var OTvar = jQuery.parseJSON( '{\u0022currentUser\u0022:{\u0022birthday\u0022:null,\u0022email\u0022:null,\u0022firstName\u0022:null,\u0022ID\u0022:1000,\u0022lastName\u0022:null,\u0022login\u0022:\u0022Admin\u0022},\u0022customView\u0022:{\u0022searchMessage\u0022:\u0022Loading search form...\u0022},\u0022livelink\u0022:{\u0022cgiPath\u0022:\u0022\\\/otcs\\\/cs.exe\u0022,\u0022name\u0022:\u0022Content Server\u0022,\u0022supportPath\u0022:\u0022\\\/img\\\/\u0022},\u0022node\u0022:{\u0022childCount\u0022:0,\u0022createDate\u0022:\u00222026-12-17T04:05:41\u0022,\u0022creator\u0022:\u0022&apos;Admin&apos;\u0022,\u0022description\u0022:\u0022\u0022,\u0022ID\u0022:14681,\u0022modifyDate\u0022:\u00222026-12-17T07:50:11\u0022,\u0022name\u0022:\u0022form builder master data form\u0022,\u0022parentID\u0022:14989,\u0022type\u0022:223}}' );
+    </script>
+    <script src="/img/core/otfunc_en_US.js?v=6269.6270"></script>
+    <link href="/img/core/otfunc.css" type="text/css" rel="stylesheet">
+    <script src="/img/core/otfunc.js"></script>
+
+
+    <link href="/img/appearances/custom.css" type="text/css" rel="stylesheet">
+    <script src="/img/appearances/custom.js"></script>
+
+
+    <SCRIPT>
+        var reqFunc = "ll";
+var reqAction = "editform";
+    </SCRIPT>
+
+    <SCRIPT>
+        var isCompoundEmailItem = false;
+    </SCRIPT>
+    <SCRIPT>
+        var isCollectItems = false;
+    </SCRIPT>
+    <SCRIPT>
+        var isSearchTemplate = false;
+    </SCRIPT>
+    <SCRIPT SRC="/img/ngd/ngdautoresize.js?v=6269.6270"></SCRIPT>
+    <script src="/img/webnode/browsecoretable_en_US.js?v=6269.6270"></script>
+    <script src="/img/checkall.js?v=6269.6270"></script>
+    <script src="/img/core/spin.js?v=6269.6270"></script>
+</HEAD>
+
+<BODY ONLOAD="onLoadFunc('/img/');">
+
+    <script>
+        /** This is for RTL check */
+setRTL( "false" );
+
+    </script>
+
+    <DIV ID="functionMenuParent">
+        <IFRAME ID="bridgeFrame" SRC="/img/spacer.gif" TITLE="hidden frame">
+        </IFRAME>
+    </DIV>
+    <DIV ID="historyFormLocatorDiv"></DIV>
+
+
+    <DIV ID="progressPopupDiv"></DIV>
+
+    <TABLE CLASS="pageBody tightTable" STYLE="height: 100%;">
+        <TR>
+            <TD STYLE="width: 1%;" ALIGN="LEFT" class="cs-valign-MIDDLE">
+
+            </TD>
+            <TD STYLE="width: 100%;" ALIGN="CENTER" class="cs-valign-MIDDLE">
+
+            </TD>
+        </TR>
+        <TR>
+            <TD CLASS="vtop" STYLE="height: 100%; width: 100%">
+
+
+                <DIV ID="LLOuterContainer">
+
+                    <script>
+                        var committeeLayoutStyle = document.createElement("link");
+committeeLayoutStyle.rel = "stylesheet";
+committeeLayoutStyle.type= "text/css";
+committeeLayoutStyle.href = "/img/spdcommittee/css/committee_layout.css" ;
+
+document.getElementsByTagName("head")[0].appendChild(committeeLayoutStyle);
+
+                    </script>
+
+                    <SCRIPT>
+                        contentTable = true;
+document.write( '<TABLE ID="LLInnerContainer" CLASS="pageBody tightTable" STYLE="height: 100%;">' );
+document.write( '<TR>' );
+document.write( '<TD CLASS="cs-valign-top" STYLE="width: 100%;">' );
+                    </SCRIPT>
+
+                    <HEADER role="banner">
+                        <DIV ID="mastheadComponent">
+                            <nav>
+                                <div id="header" class="csx">
+                                    <div id="header-inner">
+                                        <div id="logo">
+
+                                            <a href="/otcs/cs.exe?func=Enterprise.Home"
+                                                title="Go to Enterprise Workspace">Open Text Content Server</a>
+
+                                        </div>
+                                    </div>
+                                </div>
+                                <script>
+                                    var elem = document.getElementById("logo");
+if ( elem != null )
+{
+var theCSSprop = window.getComputedStyle(elem).getPropertyValue("background-color");
+if ( theCSSprop == 'rgb(0, 0, 0)')
+{
+$("#logo a").css('content','url(/img//csui/themes/carbonfiber/image/csui/headerbar_content_suite_platform_li.svg)');
+$("#logo a").css('height','43px');
+$("#logo a").css('width','366px');
+$("#logo a").css('margin-top','-45px');
+$("#logo a").css('margin-left','-7px');
+}
+}
+                                </script>
+
+                                <div class="adminwarning" id="adminwarning">
+                                    <div>
+                                        One or more Admin Servers are using the default password.
+                                        Admin user has the default password. Change Admin password <a
+                                            href="/otcs/cs.exe?func=admin.adminuserpwd&nextUrl=%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objid%3D14681%26objAction%3DEditForm%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1"
+                                            title="Go to Admin user profile">here</a>.
+                                        Disable this security check <a href="/otcs/cs.exe?func=admin.securityvars"
+                                            title="Go to security setting page">here</a>.
+                                    </div>
+                                </div>
+                                <div id="nav" class="csx">
+                                    <script>
+                                        __LeavePage = ''
+                                    </script>
+
+                                    <ul id="tGlobalMenus" class="menu-horizontal" role="menubar"
+                                        aria-label="Global Menus">
+
+
+
+
+
+                                        <li id="EnterpriseGlobalMenu" class="has-submenu" role="presentation">
+                                            <a href="javascript:void(x='0');" onClick="return false;" title="Enterprise"
+                                                role="menuitem" aria-haspopup="true">
+                                                <div id="globalMenu_0" class="topmenu">Enterprise<div
+                                                        class="topmenu-icon">&nbsp;</div>
+                                                </div>
+                                            </a>
+                                            <ul id="Enterprise" role="menu" aria-label="Enterprise">
+                                                <li id="0.0" role="presentation"><a href="javascript:void(x='0.0');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=llworkspace','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.0" class="globalMenuItem">Workspace
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="0.1" role="presentation"><a href="javascript:void(x='0.1');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=user.listusers','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.1" class="globalMenuItem">Users &amp;
+                                                            Groups</div>
+                                                    </a></li>
+
+                                                <li id="0.2" role="presentation"><a href="javascript:void(x='0.2');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objAction=browse&amp;objType=525','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.2" class="globalMenuItem">Transport
+                                                            Warehouse</div>
+                                                    </a></li>
+
+                                                <li id="0.3" role="presentation"><a href="javascript:void(x='0.3');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objtype=375&amp;objaction=browse&amp;sourceId=2000&amp;sort=name','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.3" class="globalMenuItem">Communities
+                                                        </div>
+                                                    </a></li>
+
+                                                <li class="menu-divider" id="0.6" role="presentation"><a
+                                                        href="javascript:void(x='0.6');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objType=1309&amp;objAction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.6" class="globalMenuItem">Support
+                                                            Asset Volume</div>
+                                                    </a></li>
+
+                                                <li id="0.7" role="presentation"><a href="javascript:void(x='0.7');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objType=901&amp;objAction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.7" class="globalMenuItem">Facets
+                                                            Volume</div>
+                                                    </a></li>
+
+                                                <li id="0.8" role="presentation"><a href="javascript:void(x='0.8');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objType=908&amp;objAction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.8" class="globalMenuItem">Perspectives
+                                                            Volume</div>
+                                                    </a></li>
+
+                                                <li id="0.9" role="presentation"><a href="javascript:void(x='0.9');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=perspectives.perspectivemgr','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.9" class="globalMenuItem">Perspective
+                                                            Manager</div>
+                                                    </a></li>
+
+                                                <li id="0.10" role="presentation"><a href="javascript:void(x='0.10');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=csapps.applicationsmanagement','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.10" class="globalMenuItem">
+                                                            Applications Management</div>
+                                                    </a></li>
+
+                                                <li id="0.11" role="presentation"><a href="javascript:void(x='0.11');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objType=32657&amp;objAction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.11" class="globalMenuItem">Content
+                                                            Server Applications Volume</div>
+                                                    </a></li>
+
+                                                <li id="0.12" role="presentation"><a href="javascript:void(x='0.12');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=cpdb.SearchOrAdd','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.12" class="globalMenuItem">Partner
+                                                            Database</div>
+                                                    </a></li>
+
+                                                <li class="menu-divider" id="0.14" role="presentation"><a
+                                                        href="javascript:void(x='0.14');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objtype=198&amp;objaction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.14" class="globalMenuItem">
+                                                            Classifications</div>
+                                                    </a></li>
+
+                                                <li id="0.15" role="presentation"><a href="javascript:void(x='0.15');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objtype=413&amp;objaction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.15" class="globalMenuItem">Physical
+                                                            Objects</div>
+                                                    </a></li>
+
+                                                <li id="0.16" role="presentation"><a href="javascript:void(x='0.16');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objtype=550&amp;objaction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.16" class="globalMenuItem">Records
+                                                            Management</div>
+                                                    </a></li>
+
+                                                <li class="menu-divider" id="0.18" role="presentation"><a
+                                                        href="javascript:void(x='0.18');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objType=862&amp;objAction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.18" class="globalMenuItem">Business
+                                                            Workspaces</div>
+                                                    </a></li>
+
+                                                <li id="0.19" role="presentation"><a href="javascript:void(x='0.19');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objId=2426&amp;objAction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.19" class="globalMenuItem">Document
+                                                            Templates</div>
+                                                    </a></li>
+
+                                                <li id="0.20" role="presentation"><a href="javascript:void(x='0.20');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objType=882&amp;objAction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_0.20" class="globalMenuItem">Enterprise
+                                                            Application Integration</div>
+                                                    </a></li>
+
+                                            </ul>
+                                        </li>
+                                        <li id="PersonalGlobalMenu" class="has-submenu" role="presentation">
+                                            <a href="javascript:void(x='1');" onClick="return false;" title="Personal"
+                                                role="menuitem" aria-haspopup="true">
+                                                <div id="globalMenu_1" class="topmenu">Personal<div
+                                                        class="topmenu-icon">&nbsp;</div>
+                                                </div>
+                                            </a>
+                                            <ul id="Personal" role="menu" aria-label="Personal">
+                                                <li id="1.0" role="presentation"><a href="javascript:void(x='1.0');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objtype=142&amp;objaction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.0" class="globalMenuItem">My Workspace
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.1" role="presentation"><a href="javascript:void(x='1.1');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objType=327&amp;objAction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.1" class="globalMenuItem">Recent Items
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.2" role="presentation"><a href="javascript:void(x='1.2');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=spdcommittee.PersonalComm','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.2" class="globalMenuItem">Personal
+                                                            Frontpage</div>
+                                                    </a></li>
+
+                                                <li id="1.3" role="presentation"><a href="javascript:void(x='1.3');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=pulse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.3" class="globalMenuItem">Pulse</div>
+                                                    </a></li>
+
+                                                <li class="menu-divider" id="1.5" role="presentation"><a
+                                                        href="javascript:void(x='1.5');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.Assignments','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.5" class="globalMenuItem">Assignments
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.6" role="presentation"><a href="javascript:void(x='1.6');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.BlogPersonal','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.6" class="globalMenuItem">Blogs</div>
+                                                    </a></li>
+
+                                                <li id="1.7" role="presentation"><a href="javascript:void(x='1.7');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.PhysicalItems','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.7" class="globalMenuItem">Borrowed
+                                                            Items</div>
+                                                    </a></li>
+
+                                                <li id="1.8" role="presentation"><a href="javascript:void(x='1.8');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.CasePortal','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.8" class="globalMenuItem">Case
+                                                            Workspace</div>
+                                                    </a></li>
+
+                                                <li id="1.9" role="presentation"><a href="javascript:void(x='1.9');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.MyCollections','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.9" class="globalMenuItem">Collections
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.10" role="presentation"><a href="javascript:void(x='1.10');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.MyCommittees','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.10" class="globalMenuItem">Communities
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.11" role="presentation"><a href="javascript:void(x='1.11');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.Discussions','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.11" class="globalMenuItem">Discussions
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.12" role="presentation"><a href="javascript:void(x='1.12');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.MyeLink','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.12" class="globalMenuItem">eLink</div>
+                                                    </a></li>
+
+                                                <li id="1.13" role="presentation"><a href="javascript:void(x='1.13');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.Favorites','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.13" class="globalMenuItem">Favorites
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.14" role="presentation"><a href="javascript:void(x='1.14');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.Personal Forum','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.14" class="globalMenuItem">Forums
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.15" role="presentation"><a href="javascript:void(x='1.15');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=controlledviewing.MyPrinted','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.15" class="globalMenuItem">My
+                                                            Controlled Copies</div>
+                                                    </a></li>
+
+                                                <li id="1.16" role="presentation"><a href="javascript:void(x='1.16');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.News','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.16" class="globalMenuItem">News</div>
+                                                    </a></li>
+
+                                                <li id="1.17" role="presentation"><a href="javascript:void(x='1.17');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.ChangeAgents&amp;mode=SHOW','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.17" class="globalMenuItem">
+                                                            Notification</div>
+                                                    </a></li>
+
+                                                <li id="1.18" role="presentation"><a href="javascript:void(x='1.18');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objType=302&amp;objAction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.18" class="globalMenuItem">Projects
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.19" role="presentation"><a href="javascript:void(x='1.19');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Prospector.ProspectorTab','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.19" class="globalMenuItem">Prospectors
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.20" role="presentation"><a href="javascript:void(x='1.20');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.Recommendations','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.20" class="globalMenuItem">
+                                                            Recommendations</div>
+                                                    </a></li>
+
+                                                <li id="1.21" role="presentation"><a href="javascript:void(x='1.21');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.resubmissions','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.21" class="globalMenuItem">Reminders
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.22" role="presentation"><a href="javascript:void(x='1.22');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.Reports','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.22" class="globalMenuItem">Reports
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.23" role="presentation"><a href="javascript:void(x='1.23');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objType=870&amp;objAction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.23" class="globalMenuItem">Reserved
+                                                            Items</div>
+                                                    </a></li>
+
+                                                <li id="1.24" role="presentation"><a href="javascript:void(x='1.24');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.ManageTabs','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.24" class="globalMenuItem">Search
+                                                            Templates</div>
+                                                    </a></li>
+
+                                                <li id="1.25" role="presentation"><a href="javascript:void(x='1.25');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=work.workflows','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.25" class="globalMenuItem">Workflows
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.26" role="presentation"><a href="javascript:void(x='1.26');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.TaskLists','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.26" class="globalMenuItem">Task Lists
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="1.27" role="presentation"><a href="javascript:void(x='1.27');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objType=532&amp;objAction=browse','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_1.27" class="globalMenuItem">Workbenches
+                                                        </div>
+                                                    </a></li>
+
+                                            </ul>
+                                        </li>
+                                        <li id="ToolsGlobalMenu" class="has-submenu" role="presentation">
+                                            <a href="javascript:void(x='2');" onClick="return false;" title="Tools"
+                                                role="menuitem" aria-haspopup="true">
+                                                <div id="globalMenu_2" class="topmenu">Tools<div class="topmenu-icon">
+                                                        &nbsp;</div>
+                                                </div>
+                                            </a>
+                                            <ul id="Tools" role="menu" aria-label="Tools">
+                                                <li id="2.0" role="presentation"><a href="javascript:void(x='2.0');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objType=258&amp;objAction=searchprompt','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_2.0" class="globalMenuItem">Search</div>
+                                                    </a></li>
+
+                                                <li id="2.1" role="presentation"><a href="javascript:void(x='2.1');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll&amp;objtype=405&amp;objaction=browse&amp;mode=ideletedtoday','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_2.1" class="globalMenuItem">Recycle Bin
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="2.2" role="presentation"><a href="javascript:void(x='2.2');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=storageprovider.providerinfo','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_2.2" class="globalMenuItem">View Storage
+                                                            Rules</div>
+                                                    </a></li>
+
+                                            </ul>
+                                        </li>
+                                        <li id="AdminGlobalMenu" class="has-submenu" role="presentation">
+                                            <a href="javascript:void(x='3');" onClick="return false;" title="Admin"
+                                                role="menuitem" aria-haspopup="true">
+                                                <div id="globalMenu_3" class="topmenu">Admin<div class="topmenu-icon">
+                                                        &nbsp;</div>
+                                                </div>
+                                            </a>
+                                            <ul id="Admin" role="menu" aria-label="Admin">
+                                                <li id="3.0" role="presentation"><a href="javascript:void(x='3.0');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=admin.index','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_3.0" class="globalMenuItem">OpenText
+                                                            Content Management Administration</div>
+                                                    </a></li>
+
+                                            </ul>
+                                        </li>
+                                        <li id="MyAccountGlobalMenu" class="has-submenu" role="presentation">
+                                            <a href="javascript:void(x='4');" onClick="return false;" title="My Account"
+                                                role="menuitem" aria-haspopup="true">
+                                                <div id="globalMenu_4" class="topmenu">My Account<div
+                                                        class="topmenu-icon">&nbsp;</div>
+                                                </div>
+                                            </a>
+                                            <ul id="MyAccount" role="menu" aria-label="My Account">
+                                                <li id="4.0" role="presentation"><a href="javascript:void(x='4.0');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=personal.mygroups','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_4.0" class="globalMenuItem">My Groups
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="4.1" role="presentation"><a href="javascript:void(x='4.1');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=Personal.MySigningGroups','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_4.1" class="globalMenuItem">My Signing
+                                                            Groups</div>
+                                                    </a></li>
+
+                                                <li id="4.2" role="presentation"><a href="javascript:void(x='4.2');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=personal.myprofile','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_4.2" class="globalMenuItem">My Profile
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="4.3" role="presentation"><a href="javascript:void(x='4.3');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=personal.settings','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_4.3" class="globalMenuItem">Settings
+                                                        </div>
+                                                    </a></li>
+
+                                                <li id="4.4" role="presentation"><a href="javascript:void(x='4.4');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=otdsintegration.pwchange','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_4.4" class="globalMenuItem">Change
+                                                            Password</div>
+                                                    </a></li>
+
+                                                <li class="menu-divider" id="4.7" role="presentation"><a
+                                                        href="javascript:void(x='4.7');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll.DoLogout&amp;secureRequestToken=%2FsMVB7jU7OHdJCleiuXOFQSg9iRKrZsvKPPTRuwwZEBMuZylgwkixLGke3%2FgtBY3WYOiySs6t3U%3D','');return false;"
+                                                        role="menuitem">
+                                                        <div id="globalMenuItem_4.7" class="globalMenuItem">Log-out
+                                                        </div>
+                                                    </a></li>
+
+                                            </ul>
+                                        </li>
+                                        <li id="HelpGlobalMenu" class="has-submenu help-menu-item" role="presentation">
+                                            <a href="javascript:void(x='help_GlobalMenu');" onClick="return false;"
+                                                title="Help" role="menuitem" aria-haspopup="true">
+                                                <div id="help_GlobalMenu" class="topmenu">&nbsp;<div class="help-icon">
+                                                        <span id="help-menu-text">Help</span></div>
+                                                    <div class="topmenu-icon">&nbsp;</div>
+                                                </div>
+                                            </a>
+                                            <ul id="Help" role="menu" aria-label="Help">
+
+
+                                                <li id="Help.0" role="presentation"><a
+                                                        HREF="javascript:void(x='Help.0');"
+                                                        onclick="window.open( 'http://192.168.1.89/otcs/cs.exe?func=help.index&amp;keyword=admin.index&GHS=TRUE&GHSManualID=llesrt-h-ugd', ''); return false;"
+                                                        role="menuitem">
+                                                        <div id="help_0" class="globalMenuItem">Contents</div>
+                                                    </a></li>
+
+                                                <li id="Help.0" role="presentation"><a
+                                                        HREF="javascript:void(x='Help.1');"
+                                                        onclick="window.open( 'http://192.168.1.89/otcs/cs.exe?func=help.index&amp;keyword=LL.Form.EditForm&GHS=TRUE&GHSManualID=llesrt-h-ugd', ''); return false;"
+                                                        role="menuitem">
+                                                        <div id="help_1" class="globalMenuItem">For This Page</div>
+                                                    </a></li>
+
+                                                <li class="menu-divider" id="Help.4" role="presentation"><a
+                                                        href="javascript:void(x='Help.4');"
+                                                        onclick="menu_callback( 'http://192.168.1.89/otcs/cs.exe?func=ll.index','');return false;"
+                                                        role="menuitem">
+                                                        <div id="help_4" class="globalMenuItem">About OpenText Content
+                                                            Management</div>
+                                                    </a></li>
+
+                                            </ul>
+
+                                        </li>
+
+                                        <li id="notifyJewel" class="notifyJewelLocation" role="button"
+                                            title="Notification Center">
+                                            <a href="javascript:void(0)" onClick="openNotificationsSidePanel()"
+                                                onkeyup="openNotificationsKeyboardHandler(this)"
+                                                style="background-image: none;">
+                                                <img src="/img/messagecenter/images/notification_bell.svg" height="39px" width="39px">
+                                                <div class="notificationBubbleContainer topmenu" ID="NotifyAnchorJewel">
+                                                    <span id="notifybubble" class="badge" title=""></span>
+                                                </div>
+                                            </a>
+                                        </li>
+
+
+                                    </ul>
+
+
+
+                                    <div id="MessageSidebarOverlay" class="messageSidebarOverlay"></div>
+
+                                    <div id="MessageSidePanelPlaceHolder"></div>
+
+                                    <div class="NotificationCenterSettings hidden">
+                                        <div id="NotificationCenterSettingsHeader">
+                                            <span id="NotificationsBackButton" onclick="closeNotificationsSettings()" onkeydown="closeNotificationsSettingsKeyboardHandler()" role="button" title="Back to the Notification Center" tabindex="0"></span>
+                                            <span id="NotificationCenterSettingsHeaderTitle"><h1>Configure Settings</h1></span>
+                                            <span onclick="closeAllNotificationPanels()" onkeydown="closeNotificationSettingsKeyboardHandler()" class="NotificationSettingsClose" title="Close" aria-label="Close Notification Center" role="button" tabindex="0"></span>
+                                        </div>
+                                        <div id="NotificationCenterSettingsBody">
+
+                                            <span id="NotificationCenterSettingsLeftPanel">
+<ol></ol>
+</span>
+                                            <span id="NotificationCenterSettingsRightPanel">
+<div id="NotificationCenterSettingsPipelineName"></div>
+<div id="NotificationCenterSettingsProviderMethodsRegion"></div>
+<div id="NotificationCenterSettingsEmpty" class="hidden">
+<div id="NotificationCenterSettingsEmptyIcon"></div>
+<div id="NotificationCenterSettingsEmptyText"><p>Currently, no settings are available, but more options will appear as you receive messages from different providers</p></div>
+</div>
+<div id="NotificationCenterSettingsProviderMethods"></div>
+</span>
+                                        </div>
+                                        <div id="NotificationCenterSettingsFooter">
+                                            <span id="NotificationCenterSettingsFooterButtons">
+<button id="NotificationCenterSettingsFooterCloseButton" role="button" onclick="closeAllNotificationPanels()" onkeydown="closeNotificationsSettingsFooterKeyboardHandler()">Close</button>
+</span>
+                                        </div>
+                                    </div>
+
+                                    <dialog class="NotificationCenterDialog hidden" role="alertdialog">
+                                        <div class="NotificationCenterDialogContent">
+                                            <div class="NotificationCenterDialogHeader">
+                                                <span class="NotificationCenterDialogIcon"></span>
+                                                <span class="NotificationCenterHeaderTitle"></span>
+                                            </div>
+                                            <div class="NotificationCenterDialogBody"></div>
+                                            <div class="NotificationCenterDialogFooter"></div>
+                                        </div>
+                                    </dialog>
+
+                                    <div id="MessageSidePanel" class="messageSidePanelpopup hidden">
+
+
+                                        <div id="MessageSidePanelHeader" class="messageSidePanelHeader">
+
+                                            <span id="MessageSidePanelHeaderTitle" class="messageSidePanelHeaderTitle">
+
+<h1 aria-label="Notification Center" role="alert" title="Notification Center" id="Notification-Center">Notification Center</h1>
+
+</span>
+                                            <span onclick="openNotificationsSettings()" onkeydown="openNotificationsSettingsKeyboardHandler()" id="notificationCenterSettingsOpen" title="Configure Notification Center Settings" aria-label="Configure Notification Center Settings" role="button"></span>
+                                            <span onclick="closeNotificationsSidePanel()" onkeydown="closeNotificationsSidePanelKeyboardHandler()" class="messageSidePanelClose" title="Close" aria-label="Close Notification Center" role="button">
+</span>
+
+
+                                        </div>
+                                        <div id="MessageSidePanelInner" class="messageSidePanelInner">
+
+                                            <div id='MessageSidebarHeader' class="messageSidebarHeader">
+                                            </div>
+
+                                            <div class="load-container">
+                                                <div class="outer-border">
+                                                    <div class="loader"></div>
+                                                    <div class="sr-only" aria-live="polite" aria-busy="true">
+                                                    </div>
+                                                </div>
+                                                <div id='MessageSideContentLoading' class='message-loading-message'>
+                                                </div>
+                                            </div>
+
+                                            <div id='MessageSideMessage' class='messageSideNoMessage'>
+                                                <div class="messageSideNoMessageContainer">
+                                                    <div class="messageSideNoMessageIcon"></div>
+                                                    <div class="messageSideNoMessageText">
+                                                        No messages to display
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div id="MessageSideListing" class="messageSideListing">
+                                            </div> <!-- END: messagePanelListing -->
+
+                                        </div>
+
+                                        <div id="MessagePanelContents" class="messagePanelContents">
+                                            <div id='MessagePanelNoMessage' class='messagePanelNoMessage'>
+                                                No messages to display
+                                            </div>
+                                            <div class="messagePanelSidebar">
+
+                                                <div id="message-thread-details" class="message-thread-details">
+                                                    <ol class="message-thread-details-collection">
+                                                        <div id="MessagePanelSidebarHeader"
+                                                            class="messagePanelSidebarHeader">
+                                                            <div class="message-thread-header-container">
+                                                                <div class="message-thread-details-header" aria-label=""
+                                                                    role="alert"></div>
+                                                            </div>
+                                                        </div>
+                                                    </ol>
+                                                </div>
+
+
+                                            </div> <!-- END: messagePanelSidebar -->
+
+                                            <div id="MessagePanelDetails" class="messagePanelDetails">
+                                                <div class="browseNoItems" title="Select a message...">Select a
+                                                    message...</div>
+                                            </div> <!-- END: messagePanelDetails -->
+                                        </div> <!-- END: messagePanelContents -->
+
+                                        <div id="messageSidepanelFooter">
+                                            <span id="messageSidepanelFooterButtons">
+<button role="button" id="notificationsDismissAll" class="hidden" onclick="dismissAll()" onKeyDown title="Mark all messages as read" tabindex="0">Dismiss all</button>
+<button role="button" id="notificationsCloseButton" onclick="closeNotificationsSidePanel()" onkeydown="closeNotificationsSidePanelFooterKeyboardHandler()" tabindex="0">Close</button>
+</span>
+                                        </div>
+
+
+
+                                    </div>
+
+
+                                    <SCRIPT>
+                                        var useGetRequest = true;
+
+
+var allSearchTypes = new Array()
+
+allSearchTypes[ allSearchTypes.length ] = 'fulltext'
+
+var _baseUrl = '/otcs/cs.exe'
+                                    </SCRIPT>
+
+                                    <SCRIPT SRC="/img/websbroker/searchbar.js?v=6269.6270"></SCRIPT>
+                                    <SCRIPT>
+                                        sd_setupMenuStrings( "There is an empty query. Please enter a valid one.", "Cannot perform a search against From Here (Expanded).", "Close Search Panel" );
+sd_setupMenu( "/otcs/cs.exe" , "/img/"  );
+                                    </SCRIPT>
+
+
+                                    <script src="/img/websbroker/websbroker_en_US.js?v=6269.6270"></script>
+
+
+
+
+                                    <DIV ID="fulltextmainDivId" STYLE="display:inline-block;visibility:hidden;"
+                                        CLASS="search-panel csx" role="search">
+                                        <div class="search-panel-inner">
+                                            <div class="search-panel-content">
+
+                                                <FORM METHOD="POST" NAME="fulltextSearchBarForm"
+                                                    ID="fulltextSearchBarForm" ACTION="/otcs/cs.exe"
+                                                    ONSUBMIT="return false" autocomplete="off">
+
+
+                                                    <SCRIPT>
+                                                        sd_locationForm( "fulltext" );
+                                                    </SCRIPT>
+
+                                                    <div id="fulltextsearchBarActionRow"
+                                                        class="search-action-row searchBarActionRow">
+                                                        <label for="fulltextwhere1">Search</label>
+
+                                                        <input type="search" placeholder="" class="search-input searchActionRowInput" style="width:220px" title="Enter search terms in the form of keywords" value="" name="where1" id="fulltextwhere1" ONKEYUP="return sb_fulltextEnter( this.form, event, 'OTModifyDate1' )">
+                                                        <input id="fulltextDateSelect" type="hidden" value="OTModifyDate1" />
+
+                                                        <INPUT CLASS="searchButton searchButtonIcon" TYPE="button" VALUE="Search" NAME="submitButton" ID="fulltextsubmitButton" TITLE="Perform Search">
+                                                        <input id="fulltextShowHideButton" type="button" alt="Open Search Panel" class="show-search-panel" title="Open Search Panel" onclick="return false;">
+                                                    </div>
+                                                    <div class="search-options searchBar">
+
+                                                        <div id="searchBarCellFTSlice" class="searchBut">
+                                                            <INPUT TYPE="hidden" ID="fulltextScopeSelection" NAME="ScopeSelection" VALUE="2519">
+
+                                                            <SCRIPT>
+                                                                sd_setAccessiblity( false );
+function Changefulltextslices( selectedIndex, valueStr )
+{
+
+selectedIndex = parseInt(selectedIndex, 10);
+document.fulltextSearchBarForm.ScopeSelection.value = valueStr;
+
+if ( !sd_accessibility )
+{
+
+document.getElementById( 'selectedfulltextslices' ).innerHTML = document.getElementById( 'fulltextslices' + selectedIndex + 'DivId' ).innerHTML;
+
+
+document.getElementById( 'showfulltextslices' ).style.visibility = "hidden";
+}
+
+setSearchPrompt();
+}
+
+sd_setMenuName( "fulltextslices" );
+sd_menuTxtStart( "Slices", "Select Search Type" , "Enterprise", "fulltextScopeSelection", "" );
+sd_optionsStart();
+
+sd_itemTxt( 'Enterprise', 1, '2519', true );
+sd_itemTxt( 'Enterprise\x20\x5bAll\x20Versions\x5d', 2, '2522', false );
+sd_optionsEnd();
+sd_menuEnd();
+                                                            </SCRIPT>
+
+
+                                                        </div>
+                                                        <INPUT TYPE="hidden" NAME="lookfor1" ID="lookfor1" VALUE="allwords">
+                                                        <INPUT TYPE="hidden" NAME="modifier1" ID="modifier1" VALUE="relatedto">
+                                                        <INPUT TYPE="hidden" NAME="boolean2" ID="boolean2" VALUE="And">
+                                                        <INPUT TYPE="hidden" NAME="lookfor2" ID="lookfor2" VALUE="complexquery">
+                                                        <div id="searchBarCellFTType" class="searchBut">
+                                                            <INPUT TYPE="hidden" NAME="typeDropDownId" ID="typeDropDownId" VALUE="1">
+                                                            <INPUT TYPE="hidden" NAME="where2" ID="fulltextwhere2" VALUE="">
+
+                                                            <SCRIPT>
+                                                                function ChangefulltextObjectType( selectedIndex, valueStr, menuName )
+{
+
+
+document.fulltextSearchBarForm.typeDropDownId.value = selectedIndex;
+document.fulltextSearchBarForm.where2.value = valueStr;
+
+
+if ( document.getElementById( menuName + selectedIndex + 'DivId') != null )
+{
+document.getElementById('selected' + menuName ).innerHTML = document.getElementById( menuName + selectedIndex + 'DivId').innerHTML;
+}
+
+
+if ( document.getElementById('show' + menuName) != null )
+{
+document.getElementById('show' + menuName).style.visibility = "hidden";
+}
+}
+
+document.fulltextSearchBarForm.typeDropDownId.value = '1';
+document.fulltextSearchBarForm.where2.value = '';
+
+sd_setFormName ( "SearchBarForm" )
+sd_setMenuName( "fulltextObjectType" )
+sd_menuImgStart( "Object type", "Select Searchable Type" , "Everything", "fulltextObjectType", "websbroker/star.gif" )
+sd_optionsStart()
+sd_itemImg( 'Everything', 'websbroker/star.gif', '1', '', 0, true )
+sd_separator( "2" )
+sd_itemImg( 'All Documents', 'webdoc/doc.gif', '3', 'OTFileType: in ( &quot;Microsoft Word&quot;, &quot;Microsoft Excel&quot;, &quot;Adobe PDF&quot;, &quot;Microsoft PowerPoint&quot;, &quot;Text&quot;, &quot;Compressed Archive&quot; )', 0, false )
+sd_itemImg( 'Excel', 'webdoc/appexel.gif', '4', 'OTFileType:&quot;Microsoft Excel&quot;', 1, false )
+sd_itemImg( 'Word', 'webdoc/appword.gif', '5', 'OTFileType:&quot;Microsoft Word&quot;', 1, false )
+sd_itemImg( 'PDF', 'webdoc/apppdf.gif', '6', 'OTFileType:&quot;Adobe PDF&quot;', 1, false )
+sd_itemImg( 'Zip Archives', 'webdoc/appzip.gif', '7', 'OTFileType:&quot;Compressed Archive&quot;', 1, false )
+sd_itemImg( 'PowerPoint', 'webdoc/appppoin.gif', '8', 'OTFileType:&quot;Microsoft PowerPoint&quot;', 1, false )
+sd_itemImg( 'Text', 'webdoc/apptext.gif', '9', 'OTFileType:&quot;Text&quot;', 1, false )
+sd_separator( "10" )
+sd_itemImg( 'Folders', 'webdoc/folder.gif', '11', 'OTSubType:0', 0, false )
+sd_itemImg( 'Media', 'websbroker/picture.gif', '12', 'OTFileType: in ( Picture, Photo, JPEG, TIFF, Bitmap )', 0, false )
+sd_itemImg( 'Bitmap', 'webdoc/doc.gif', '13', 'OTFileType:Bitmap', 1, false )
+sd_itemImg( 'GIF', 'webdoc/appgif.gif', '14', 'OTFileType:Picture', 1, false )
+sd_itemImg( 'JPEG', 'webdoc/appjpeg.gif', '15', 'OTFileType:JPEG', 1, false )
+sd_itemImg( 'TIFF', 'webdoc/doc.gif', '16', 'OTFileType:TIFF', 1, false )
+sd_itemImg( 'Task Lists', 'task/16tasklist.gif', '17', 'OTSubType: in ( 206, 212, 204, 205)', 0, false )
+sd_itemImg( 'Milestones', 'task/16milestone.gif', '18', 'OTSubType:212', 1, false )
+sd_itemImg( 'Tasks', 'task/16task.gif', '19', 'OTSubType:206', 1, false )
+sd_itemImg( 'Projects', 'project/16project.gif', '20', 'OTSubType:202', 0, false )
+sd_itemImg( 'Discussions', 'discussion/16discussion.gif', '21', 'OTSubType: in ( 130, 134, 215 )', 0, false )
+sd_optionsEnd();
+sd_menuEnd()
+                                                            </SCRIPT>
+
+
+
+                                                        </div>
+                                                        <INPUT TYPE="hidden" NAME="boolean3" ID="boolean3" VALUE="And">
+                                                        <INPUT TYPE="hidden" NAME="lookfor3" ID="lookfor3" VALUE="complexquery">
+                                                        <INPUT TYPE="hidden" NAME="where3" ID="fulltextwhere3" VALUE="">
+                                                        <INPUT TYPE="hidden" NAME="fromHereQuery" ID="fulltextfromHereQuery" VALUE="">
+
+                                                        <div id="searchBarCellFTTime" class="searchBut">
+
+                                                            <INPUT TYPE="hidden" NAME="dateDropDownId" ID="dateDropDownId" VALUE="1">
+                                                            <INPUT TYPE="hidden" NAME="OTModifyDate1" ID="fulltextOTModifyDate1" VALUE="">
+
+                                                            <SCRIPT>
+                                                                function ChangefulltextDateType( selectedIndex, valueStr, menuName )
+{
+
+
+document.fulltextSearchBarForm.dateDropDownId.value = selectedIndex;
+document.fulltextSearchBarForm.OTModifyDate1.value = valueStr;
+
+
+if ( document.getElementById( menuName + selectedIndex + 'DivId') != null )
+{
+document.getElementById('selected' + menuName ).innerHTML = document.getElementById( menuName + selectedIndex + 'DivId').innerHTML;
+}
+
+
+if ( document.getElementById('show' + menuName) != null )
+{
+document.getElementById('show' + menuName).style.visibility = "hidden";
+}
+}
+
+document.fulltextSearchBarForm.dateDropDownId.value = '1';
+document.fulltextSearchBarForm.OTModifyDate1.value = '';
+
+sd_setFormName ( "SearchBarForm" )
+sd_setMenuName( "fulltextDateType" )
+sd_menuImgStart( "Last modified", "Select Modification Time Period" , "Anytime", "fulltextDateType", "" )
+sd_optionsStart()
+sd_itemImg( 'Anytime', '', '1', '', 0, false )
+sd_separator( "2" )
+sd_itemImg( 'Modified in the past day', '', '3', 'pastday', 0, false )
+sd_itemImg( 'Modified in the past week', '', '4', 'pastweek', 0, false )
+sd_itemImg( 'Modified in the past month', '', '5', 'pastmonth', 0, false )
+sd_separator( "6" )
+sd_itemImg( 'Modified in the past year', '', '7', 'pastyear', 0, false )
+sd_optionsEnd();
+sd_menuEnd()
+                                                            </SCRIPT>
+
+
+
+                                                        </div>
+                                                        <div class="searchBut search-links">
+
+                                                            <A class="advanced-search" HREF="#"
+                                                                ONCLICK="openURL( '/otcs/cs.exe?func=ll&amp;objType=258&amp;objAction=searchprompt', '' ); return false;"
+                                                                TITLE="Advanced Search">Advanced Search</A>
+                                                        </div>
+
+
+                                                        <SCRIPT>
+                                                            sd_fromHereForm("258");
+$(document).ready(function() {
+setSearchPrompt("fulltext");
+resizeSearchPanel("fulltextmainDivId");
+currentVisible = "fulltext";
+});
+                                                        </SCRIPT>
+
+                                                        <INPUT TYPE="hidden" NAME="location_id1">
+                                                        <INPUT TYPE="hidden" NAME="facets" value="user">
+                                                        <INPUT TYPE="hidden" NAME="fulltextMode" ID="fulltextMode" VALUE="">
+                                                    </div>
+                                                </FORM>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                </div>
+
+
+                                <script>
+                                    function performSearchDialog()
+{
+setDialog( "Searching..." );
+}
+                                </script>
+                                <div class="dropshadow-bottom"></div>
+
+                                <TABLE CLASS="mastheadTable">
+                                    <TR>
+                                        <TD STYLE="width: 100%;">
+                                        </TD>
+                                    </TR>
+                                </TABLE>
+
+                            </nav>
+
+                            <div class="locationPageTitle">
+
+                                <div class="pageTitleIcon">
+                                    <img src="/img/icon_add-create.gif" alt="" title="Add/Create"/>
+                                </div>
+                                <div class="pageTitleText">
+
+                                    <h1 ID="page-title-text">
+
+                                        Edit:&nbsp;form builder master data form
+                                    </h1>
+                                </div>
+                            </div>
+                            <SCRIPT>
+                                function resetPopup()
+{
+}
+
+
+$( "#discovery-mode-container" ).keypress( function( e ) {
+if ( e.keyCode == 13 ) {
+location.href="/otcs/cs.exe?func=personal.settings";
+}
+});
+
+
+                            </SCRIPT>
+                        </DIV>
+                    </HEADER>
+                    <SCRIPT>
+                        document.write( '</TD></TR><TR><TD CLASS="pagebody cs-valign-top" STYLE="height: 100%;">');
+document.write( '<TABLE CLASS="pageBody mastheadIndentTable">' );
+document.write( '<TR>' );
+document.write( '<TD CLASS="cs-valign-top">' );
+                    </SCRIPT>
+
+                    <HEAD>
+
+
+                        <META http-equiv="content-type" content="text/html; charset=UTF-8">
+                        <script>
+                            var csThemeSupportPath = "/img/style/images/";
+                        </script>
+                        <LINK REL="stylesheet" TYPE="text/css" HREF="/img/style/screen.css?v=6269.6270" id="primaryCSS">
+                        <LINK REL="stylesheet" TYPE="text/css" HREF="/img/style/csform.css?v=6269.6270">
+                        <link rel="shortcut icon" href="/img/favicon.ico" type="image/x-icon">
+                        <STYLE id="userStyles">
+                            .browseRow1 {
+                                background-color: #FFFFFF;
+                            }
+
+                            .browseRow2 {
+                                background-color: #FFFFFF;
+                            }
+                        </STYLE>
+
+
+                    </HEAD>
+
+
+                    <SCRIPT>
+                        function markDirty()
+{
+}
+                    </SCRIPT>
+
+                    <BODY CLASS="pageBody">
+
+                        <SCRIPT>
+                            function addRowSubmit( fieldName, index )
+{
+document.myForm.LL_AttrFieldName.value = fieldName;
+document.myForm.LL_AttrFieldIndex.value = index;
+document.myForm.func.value = 'form.AttrValueAdd';
+document.myForm.LL_NextURL.value='%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objid%3D14681%26objAction%3DEditForm%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1';
+document.myForm.submit();
+}
+
+function delRowSubmit( fieldName, msg )
+{
+if ( confirm( msg ) )
+{
+document.myForm.LL_AttrFieldName.value = fieldName;
+document.myForm.func.value = 'form.AttrValueDelete';
+document.myForm.LL_NextURL.value='%2Fotcs%2Fcs%2Eexe%3Ffunc%3Dll%26objid%3D14681%26objAction%3DEditForm%26nexturl%3D%252Fotcs%252Fcs%252Eexe%253Ffunc%253Dll%2526objId%253D11391%2526objAction%253Dbrowse%2526viewType%253D1';
+document.myForm.submit();
+}
+}
+
+function doSubmit ( theForm )
+{
+
+
+var inputs = document.getElementsByTagName("input");
+for (var i = 0; i < inputs.length; i++) {
+if (inputs[i].className == "applyButton" || inputs[i].className == "resetButton") {
+inputs[i].disabled = true;
+}
+}
+
+theForm.submit();
+}
+
+                        </SCRIPT>
+
+                        <FORM NAME="myForm" ACTION="/otcs/cs.exe" ENCTYPE="multipart/form-data" METHOD="POST"
+                            autocomplete="off">
+                            <input type="hidden" name="secureRequestToken" id="secureRequestToken" value="J7UmD8Ffmj0RxSPRQb4efXsHciOFMJxUI25py+t8ikVmOyNLwMApV8tJOX01P8hHNXAp9HyIXms=">
+
+
+                            <INPUT TYPE="hidden" NAME="func" VALUE="form.dispatch">
+                            <INPUT TYPE="hidden" NAME="LL_FUNC_VALUES" VALUE="A&lt;1,?,'func'='Form.SubmitForm','LL_ReadOnly'=false,'LL_TemplateID'=14990,'LL_TemplateVersion'=1,'nextUrl'='/otcs/cs.exe?func=ll&amp;objId=11391&amp;objAction=browse&amp;viewType=1','nodeID'=14681&gt;">
+
+                            <INPUT TYPE="hidden" NAME="LL_AttrCacheID" VALUE="0">
+                            <INPUT TYPE="hidden" NAME="LL_AttrFieldName" VALUE="">
+                            <INPUT TYPE="hidden" NAME="LL_AttrFieldIndex" VALUE="0">
+                            <INPUT TYPE="hidden" NAME="LL_NextURL" VALUE="">
+                            <INPUT TYPE="hidden" NAME="LL_FormData" VALUE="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">
+                            <TABLE CLASS="tightTable">
+                                <TR>
+                                    <TD CLASS="tblBackground">
+
+                                        <table class="tightTable" style="border-collapse:separate;border-spacing:1px;">
+
+                                            <TR>
+                                                <TD STYLE="width: 100%;" CLASS="tblBackground">
+                                                    <TABLE CLASS="tightTable">
+                                                        <TR>
+                                                            <TD CLASS="tblForeground">
+                                                                <TABLE CLASS="tightTable">
+                                                                    <TR>
+                                                                        <TD CLASS="label cs-valign-middle">
+                                                                            &nbsp;document_number:
+                                                                            &nbsp;
+                                                                        </TD>
+                                                                        <TD CLASS="nowrap">
+                                                                            <INPUT CLASS="valueEditable " TYPE="text" NAME="_1_1_2_1"	TITLE="document_number" ID="_1_1_2_1" VALUE="" SIZE="32" MAXLENGTH="32" ONCHANGE="markDirty();">
+
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR CLASS="horizontalCellDivider">
+                                                                        <TD CLASS="labelHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/spacer.gif" WIDTH="1" BORDER="0">
+                                                                        </TD>
+                                                                        <TD CLASS="valueHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/tbl-divider-hor.gif" WIDTH="3" BORDER="0">
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR>
+                                                                        <TD CLASS="label cs-valign-middle">
+                                                                            &nbsp;parent_document_number:
+                                                                            &nbsp;
+                                                                        </TD>
+                                                                        <TD CLASS="nowrap">
+                                                                            <INPUT CLASS="valueEditable " TYPE="text" NAME="_1_1_3_1"	TITLE="parent_document_number" ID="_1_1_3_1" VALUE="" SIZE="32" MAXLENGTH="32" ONCHANGE="markDirty();">
+
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR CLASS="horizontalCellDivider">
+                                                                        <TD CLASS="labelHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/spacer.gif" WIDTH="1" BORDER="0">
+                                                                        </TD>
+                                                                        <TD CLASS="valueHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/tbl-divider-hor.gif" WIDTH="3" BORDER="0">
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR>
+                                                                        <TD CLASS="label cs-valign-middle">
+                                                                            &nbsp;form_template_id:
+                                                                            &nbsp;
+                                                                        </TD>
+                                                                        <TD CLASS="nowrap">
+                                                                            <INPUT CLASS="valueEditable" TYPE="text" pattern="[-+]?[0-9]*[.,]?[0-9]+" NAME="_1_1_4_1" TITLE="The value of the attribute 'form_template_id' must be an integer in the range of -9223372036854775808 to 9223372036854775807." ID="_1_1_4_1" VALUE="" SIZE="20" MAXLENGTH="20" ONCHANGE="markDirty();">
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR CLASS="horizontalCellDivider">
+                                                                        <TD CLASS="labelHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/spacer.gif" WIDTH="1" BORDER="0">
+                                                                        </TD>
+                                                                        <TD CLASS="valueHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/tbl-divider-hor.gif" WIDTH="3" BORDER="0">
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR>
+                                                                        <TD CLASS="label cs-valign-middle">
+                                                                            &nbsp;form_template_name:
+                                                                            &nbsp;
+                                                                        </TD>
+                                                                        <TD CLASS="nowrap">
+                                                                            <INPUT CLASS="valueEditable valueEditableLargeTextField " TYPE="text" NAME="_1_1_5_1"	TITLE="form_template_name" ID="_1_1_5_1" VALUE="" SIZE="254" MAXLENGTH="254" ONCHANGE="markDirty();">
+
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR CLASS="horizontalCellDivider">
+                                                                        <TD CLASS="labelHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/spacer.gif" WIDTH="1" BORDER="0">
+                                                                        </TD>
+                                                                        <TD CLASS="valueHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/tbl-divider-hor.gif" WIDTH="3" BORDER="0">
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR>
+                                                                        <TD CLASS="label cs-valign-middle">
+                                                                            &nbsp;form_id:
+                                                                            &nbsp;
+                                                                        </TD>
+                                                                        <TD CLASS="nowrap">
+                                                                            <INPUT CLASS="valueEditable" TYPE="text" pattern="[-+]?[0-9]*[.,]?[0-9]+" NAME="_1_1_6_1" TITLE="The value of the attribute 'form_id' must be an integer in the range of -9223372036854775808 to 9223372036854775807." ID="_1_1_6_1" VALUE="" SIZE="20" MAXLENGTH="20" ONCHANGE="markDirty();">
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR CLASS="horizontalCellDivider">
+                                                                        <TD CLASS="labelHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/spacer.gif" WIDTH="1" BORDER="0">
+                                                                        </TD>
+                                                                        <TD CLASS="valueHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/tbl-divider-hor.gif" WIDTH="3" BORDER="0">
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR>
+                                                                        <TD CLASS="label cs-valign-middle">
+                                                                            &nbsp;form_name:
+                                                                            &nbsp;
+                                                                        </TD>
+                                                                        <TD CLASS="nowrap">
+                                                                            <INPUT CLASS="valueEditable valueEditableLargeTextField " TYPE="text" NAME="_1_1_7_1"	TITLE="form_name" ID="_1_1_7_1" VALUE="" SIZE="254" MAXLENGTH="254" ONCHANGE="markDirty();">
+
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR CLASS="horizontalCellDivider">
+                                                                        <TD CLASS="labelHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/spacer.gif" WIDTH="1" BORDER="0">
+                                                                        </TD>
+                                                                        <TD CLASS="valueHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/tbl-divider-hor.gif" WIDTH="3" BORDER="0">
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR>
+                                                                        <TD CLASS="label cs-valign-middle">
+                                                                            &nbsp;form_view_id:
+                                                                            &nbsp;
+                                                                        </TD>
+                                                                        <TD CLASS="nowrap">
+                                                                            <INPUT CLASS="valueEditable" TYPE="text" pattern="[-+]?[0-9]*[.,]?[0-9]+" NAME="_1_1_8_1" TITLE="The value of the attribute 'form_view_id' must be an integer in the range of -9223372036854775808 to 9223372036854775807." ID="_1_1_8_1" VALUE="" SIZE="20" MAXLENGTH="20" ONCHANGE="markDirty();">
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR CLASS="horizontalCellDivider">
+                                                                        <TD CLASS="labelHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/spacer.gif" WIDTH="1" BORDER="0">
+                                                                        </TD>
+                                                                        <TD CLASS="valueHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/tbl-divider-hor.gif" WIDTH="3" BORDER="0">
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR>
+                                                                        <TD CLASS="label cs-valign-middle">
+                                                                            &nbsp;form_view_name:
+                                                                            &nbsp;
+                                                                        </TD>
+                                                                        <TD CLASS="nowrap">
+                                                                            <INPUT CLASS="valueEditable valueEditableLargeTextField " TYPE="text" NAME="_1_1_9_1"	TITLE="form_view_name" ID="_1_1_9_1" VALUE="" SIZE="254" MAXLENGTH="254" ONCHANGE="markDirty();">
+
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR CLASS="horizontalCellDivider">
+                                                                        <TD CLASS="labelHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/spacer.gif" WIDTH="1" BORDER="0">
+                                                                        </TD>
+                                                                        <TD CLASS="valueHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/tbl-divider-hor.gif" WIDTH="3" BORDER="0">
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR>
+                                                                        <TD CLASS="label cs-valign-middle">
+                                                                            &nbsp;sql_table_name:
+                                                                            &nbsp;
+                                                                        </TD>
+                                                                        <TD CLASS="nowrap">
+                                                                            <INPUT CLASS="valueEditable valueEditableLargeTextField " TYPE="text" NAME="_1_1_10_1"	TITLE="sql_table_name" ID="_1_1_10_1" VALUE="" SIZE="254" MAXLENGTH="254" ONCHANGE="markDirty();">
+
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR CLASS="horizontalCellDivider">
+                                                                        <TD CLASS="labelHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/spacer.gif" WIDTH="1" BORDER="0">
+                                                                        </TD>
+                                                                        <TD CLASS="valueHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/tbl-divider-hor.gif" WIDTH="3" BORDER="0">
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR>
+                                                                        <TD CLASS="label cs-valign-middle">
+                                                                            &nbsp;parent_folder_id:
+                                                                            &nbsp;
+                                                                        </TD>
+                                                                        <TD CLASS="nowrap">
+                                                                            <INPUT CLASS="valueEditable" TYPE="text" pattern="[-+]?[0-9]*[.,]?[0-9]+" NAME="_1_1_11_1" TITLE="The value of the attribute 'parent_folder_id' must be an integer in the range of -9223372036854775808 to 9223372036854775807." ID="_1_1_11_1" VALUE="" SIZE="20" MAXLENGTH="20" ONCHANGE="markDirty();">
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR CLASS="horizontalCellDivider">
+                                                                        <TD CLASS="labelHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/spacer.gif" WIDTH="1" BORDER="0">
+                                                                        </TD>
+                                                                        <TD CLASS="valueHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/tbl-divider-hor.gif" WIDTH="3" BORDER="0">
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR>
+                                                                        <TD CLASS="label cs-valign-middle">
+                                                                            &nbsp;total_fields_created:
+                                                                            &nbsp;
+                                                                        </TD>
+                                                                        <TD CLASS="nowrap">
+                                                                            <INPUT CLASS="valueEditable " TYPE="text" NAME="_1_1_12_1"	TITLE="total_fields_created" ID="_1_1_12_1" VALUE="" SIZE="32" MAXLENGTH="32" ONCHANGE="markDirty();">
+
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR CLASS="horizontalCellDivider">
+                                                                        <TD CLASS="labelHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/spacer.gif" WIDTH="1" BORDER="0">
+                                                                        </TD>
+                                                                        <TD CLASS="valueHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/tbl-divider-hor.gif" WIDTH="3" BORDER="0">
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR>
+                                                                        <TD CLASS="label cs-valign-middle">
+                                                                            &nbsp;time_taken_to_create:
+                                                                            &nbsp;
+                                                                        </TD>
+                                                                        <TD CLASS="nowrap">
+                                                                            <INPUT CLASS="valueEditable " TYPE="text" NAME="_1_1_13_1"	TITLE="time_taken_to_create" ID="_1_1_13_1" VALUE="" SIZE="32" MAXLENGTH="32" ONCHANGE="markDirty();">
+
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR CLASS="horizontalCellDivider">
+                                                                        <TD CLASS="labelHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/spacer.gif" WIDTH="1" BORDER="0">
+                                                                        </TD>
+                                                                        <TD CLASS="valueHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/tbl-divider-hor.gif" WIDTH="3" BORDER="0">
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR>
+                                                                        <TD CLASS="label cs-valign-top">
+                                                                            &nbsp;fields:
+                                                                            &nbsp;
+                                                                        </TD>
+                                                                        <TD CLASS="nowrap">
+                                                                            <TEXTAREA CLASS="valueEditable multiline " ID="_1_1_14_1_comment" NAME="_1_1_14_1" TITLE="fields" WRAP="soft" ROWS="3" COLS="32"  ONCHANGE="markDirty();"></TEXTAREA>
+
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR CLASS="horizontalCellDivider">
+                                                                        <TD CLASS="labelHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/spacer.gif" WIDTH="1" BORDER="0">
+                                                                        </TD>
+                                                                        <TD CLASS="valueHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/tbl-divider-hor.gif" WIDTH="3" BORDER="0">
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR>
+                                                                        <TD CLASS="label cs-valign-middle">
+                                                                            &nbsp;is_active:
+                                                                            &nbsp;
+                                                                        </TD>
+                                                                        <TD CLASS="nowrap">
+                                                                            <INPUT TYPE="CHECKBOX" NAME="_1_1_15_1" value="1"  ONCLICK="markDirty();">
+
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR CLASS="horizontalCellDivider">
+                                                                        <TD CLASS="labelHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/spacer.gif" WIDTH="1" BORDER="0">
+                                                                        </TD>
+                                                                        <TD CLASS="valueHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/tbl-divider-hor.gif" WIDTH="3" BORDER="0">
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR>
+                                                                        <TD CLASS="label cs-valign-middle">
+                                                                            &nbsp;created_by:
+                                                                            &nbsp;
+                                                                        </TD>
+                                                                        <TD CLASS="nowrap">
+                                                                            <SCRIPT>
+                                                                                function chooseUser_1_1_16_1()
+{
+var		url;
+var		w;
+
+url = '/otcs/cs.exe?func=user.SelectUserDlg&formname=myForm&fieldprefix=_1_1_16_1&title=Select%20User&DisplayUserName&NoGroups=FALSE';
+
+url = url + '&NoGroupsSelectable=TRUE'
+w = window.open(url,"","height=340,width=800,scrollbars=yes,resizable=yes,menubar=no,toolbar=yes,status=yes");
+
+if ( w.focus )
+{
+w.focus();
+}
+}
+
+function KeepFieldSet_1_1_16_1( nameField, savedValue )
+{
+if ( nameField.value != '' )
+{
+alert( "You can't enter text in by hand. Use the link to the right." );
+nameField.value = savedValue;
+}
+else if ( markDirty != null )
+{
+markDirty();
+}
+
+if ( nameField.value == savedValue.value )
+{
+savedValue.value = nameField.value;
+}
+}
+                                                                            </SCRIPT>
+
+                                                                            <INPUT TYPE="hidden" NAME="_1_1_16_1_ID" VALUE="">
+                                                                            <INPUT TYPE="hidden" NAME="_1_1_16_1_SavedName" VALUE="">
+
+                                                                            <LABEL FOR="_1_1_16_1_Name"></LABEL>
+                                                                            <INPUT CLASS="valueEditable" TYPE="TEXT" NAME="_1_1_16_1_Name" ID="_1_1_16_1_Name" VALUE="" ALT="Select User" SIZE="23" ONCHANGE="KeepFieldSet_1_1_16_1( this, this.form._1_1_16_1_SavedName.value )">
+                                                                            <A
+                                                                                HREF="javascript:chooseUser_1_1_16_1()"><IMG SRC="/img/guy_select.gif" TITLE="Select User" ALT="Select User" BORDER="0"></A>
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR CLASS="horizontalCellDivider">
+                                                                        <TD CLASS="labelHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/spacer.gif" WIDTH="1" BORDER="0">
+                                                                        </TD>
+                                                                        <TD CLASS="valueHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/tbl-divider-hor.gif" WIDTH="3" BORDER="0">
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR>
+                                                                        <TD CLASS="label cs-valign-middle">
+                                                                            &nbsp;created_on:
+                                                                            &nbsp;
+                                                                        </TD>
+                                                                        <TD CLASS="nowrap">
+                                                                            <!-- File: datefield.html (Begin - _1_1_17_1) -->
+
+                                                                            <input type="hidden" id="_1_1_17_1" name="_1_1_17_1" value="?" />
+                                                                            <input type="hidden" name="_1_1_17_1_dirtyFlag" value="0" />
+
+                                                                            <script>
+                                                                                $(window ).on("load", function(){ $( "input:reset" ).on("click", function(){
+_1_1_17_1_resetDate( this.form );
+});
+});
+
+
+
+
+function _1_1_17_1_getDate( form )
+{
+
+
+var		retDate = null;
+var		oscriptDateString = form._1_1_17_1.value;
+
+if ( oscriptDateString != '?' )
+{
+var		temp = oscriptDateString.split( "/" );
+var		temp2 = temp[ 3 ].split( ":" );
+
+var		yearX = parseInt( temp[ 1 ] );
+var		monthX = parseInt( temp[ 2 ] ) - 1;
+var		dayX = parseInt( temp2[ 0 ] );
+var		hourX = parseInt( temp2[ 1 ] );
+var		minuteX = parseInt( temp2[ 2 ] );
+var		secondX = parseInt( temp2[ 3 ] );
+
+retDate = new Date( yearX, monthX, dayX, hourX, minuteX, secondX );
+}
+
+return retDate;
+}
+
+
+
+
+function __1_1_17_1_updateMinuteHour( form, newDate )
+{
+var	ampmIndex = form._1_1_17_1_ampm.selectedIndex;
+
+if ( ( ( form._1_1_17_1_hour.selectedIndex != null ) && ( form._1_1_17_1_hour.selectedIndex == 0 ) ) )
+{
+var	ii = newDate.getHours();
+
+if ( ii >= 12 )
+{
+form._1_1_17_1_hour.selectedIndex = ii - 12 + 1;
+}
+else
+{
+form._1_1_17_1_hour.selectedIndex = ii + 1;
+}
+}
+
+if ( ( form._1_1_17_1_minute.selectedIndex != null ) && ( form._1_1_17_1_minute.selectedIndex == 0 ) )
+{
+form._1_1_17_1_minute.selectedIndex = newDate.getMinutes() + 1;
+}
+if ( ( form._1_1_17_1_ampm.selectedIndex != null ) && ( form._1_1_17_1_ampm.selectedIndex == 0 ) )
+{
+var	ii = newDate.getHours();
+
+if ( ii >= 12 )
+{
+form._1_1_17_1_ampm.selectedIndex = 2;
+}
+else
+{
+form._1_1_17_1_ampm.selectedIndex = 1;
+}
+}
+form._1_1_17_1_second.value = newDate.getSeconds();
+}
+
+                                                                            </script>
+
+                                                                            <script>
+                                                                                var __1_1_17_1_jsDate = new Date( "12/17/2026 08:18:00" );
+var doClear = false; // global used by _clearDate to indicate to _update() a clear is needed.
+
+function __1_1_17_1_update( changedField, form, newDate )
+{
+var		t;
+var 	fieldType;
+var		regExp;
+
+form._1_1_17_1_dirtyFlag.value = '1';
+
+if ( null == changedField )
+{
+t = form;
+}
+else
+{
+t = changedField.form;
+}
+
+
+
+if ( ( null != changedField ) && ( changedField.selectedIndex == 0 ) )
+{
+__1_1_17_1_noSelection( t )
+}
+else
+{
+var		year;
+var		theDate = newDate;
+
+
+if ( newDate == null )
+{
+theDate = new Date( 2026, 11, 17, 8, 18, 0  );
+}
+
+
+
+
+if ( form._datepicker__1_1_17_1.value == "" )
+{
+__1_1_17_1_jsDate = new Date( "12/17/2026 08:18:00" );
+form._datepicker__1_1_17_1.value = "12/17/2026";
+__1_1_17_1_scriptDate( form, theDate.getFullYear(), theDate.getMonth() + 1, theDate.getDate() );
+form._1_1_17_1.value += '0:0:0';
+}
+
+__1_1_17_1_updateMinuteHour( t, theDate );
+__1_1_17_1__constructOScriptDate( t );
+}
+
+if ( typeof( window.markDirty ) != "undefined" )
+{
+markDirty();
+}
+
+doClear = false;
+}
+
+function __1_1_17_1__constructOScriptDate( form )
+{
+var jsDate = __1_1_17_1_jsDate;
+
+__1_1_17_1_constructDate( form, jsDate )
+}
+
+function __1_1_17_1_constructTime( form )
+{
+var timeArray = new Array("0","0","0");
+
+var	hourString;
+var minuteString;
+
+hourString = 0;
+minuteString = 0;
+
+if ( 1 == form._1_1_17_1_ampm.selectedIndex )
+{
+
+hourString = form._1_1_17_1_hour.options[ form._1_1_17_1_hour.selectedIndex ].value;
+minuteString = form._1_1_17_1_minute.options[ form._1_1_17_1_minute.selectedIndex ].value;
+}
+else if ( 2 == form._1_1_17_1_ampm.selectedIndex )
+{
+
+hourString = eval( form._1_1_17_1_hour.options[ form._1_1_17_1_hour.selectedIndex ].value ) + 12;
+minuteString = form._1_1_17_1_minute.options[ form._1_1_17_1_minute.selectedIndex ].value;
+}
+timeArray[0] = hourString;
+timeArray[1] = minuteString;
+
+return timeArray;
+
+}
+
+function __1_1_17_1_constructDate( form, jsDate )
+{
+var		timeSegment;
+
+__1_1_17_1_scriptDate( form, jsDate.getFullYear(), jsDate.getMonth() + 1, jsDate.getDate() );
+
+timeArray = __1_1_17_1_constructTime( form );
+
+
+form._1_1_17_1.value = form._1_1_17_1.value + timeArray[0] + ':' + timeArray[1] + ':' + timeArray[2];
+
+
+if ( timeArray[0] > -1 )
+{
+__1_1_17_1_jsDate = new Date( jsDate.getFullYear(), jsDate.getMonth(), jsDate.getDate(), timeArray[0], timeArray[1], timeArray[2], 0);
+}
+else
+{
+__1_1_17_1_jsDate = jsDate
+}
+
+form._1_1_17_1_dirtyFlag.value = '1';
+
+}
+
+function __1_1_17_1_scriptDate( form, year, month, day )
+{
+var 	val;
+
+form._1_1_17_1.value = 'D/' + year + '/';
+form._1_1_17_1.value = form._1_1_17_1.value + month + '/';
+form._1_1_17_1.value = form._1_1_17_1.value + day + ':';
+}
+
+function _1_1_17_1_clearDate( form )
+{
+doClear = true;
+
+$( "#_datepicker__1_1_17_1" ).datepicker( "setDate", "" );
+form._datepicker__1_1_17_1.value = "";
+document.getElementsByName("_1_1_17_1")[0].value = "";
+
+document.getElementById( "_1_1_17_1_hour" ).value = "-1";
+document.getElementById( "_1_1_17_1_minute" ).value = "-1";
+document.getElementsByName( "_1_1_17_1_second" )[0].value = "0";
+document.getElementsByName( "_1_1_17_1_ampm" )[0].value = "-1";
+document.getElementsByName("_1_1_17_1_dirtyFlag")[0].value = "1";
+
+if ( typeof( window.markDirty ) != "undefined" )
+{
+markDirty();
+}
+
+form._1_1_17_1.value = "?";
+}
+
+function __1_1_17_1_noSelection( form )
+{
+_1_1_17_1_clearDate( form );
+
+if ( typeof( form._1_1_17_1_hour ) != "undefined" )
+{
+form._1_1_17_1_hour.selectedIndex = 0;
+}
+
+if ( typeof( form._1_1_17_1_minute ) != "undefined" )
+{
+form._1_1_17_1_minute.selectedIndex = 0;
+}
+
+if ( typeof( form._1_1_17_1_second ) != "undefined" )
+{
+form._1_1_17_1_second.selectedIndex = 0;
+}
+
+if ( typeof( form._1_1_17_1_ampm ) != "undefined" )
+{
+form._1_1_17_1_ampm.selectedIndex = 0;
+}
+form._1_1_17_1.value = "?";
+}
+
+
+
+
+function _1_1_17_1_changeTo( newDate, form )
+{
+$( "#_datepicker__1_1_17_1" ).datepicker( "setDate", newDate );
+
+if ( newDate != null )
+{
+__1_1_17_1_update( null , form, newDate );
+}
+}
+
+$(function() {
+
+monthNamesShortArray = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+monthNamesArray = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+
+$( "#_datepicker__1_1_17_1" ).datepicker({
+numberOfMonths: 2,
+showButtonPanel: false,
+showAnim: "show",
+dateFormat: "mm/dd/yy",
+showOn: "button",
+changeMonth:true,
+changeYear:true,
+buttonImage: "/img/datepicker.gif",
+buttonImageOnly: true,
+buttonText: "Select a date",
+autoSize: true,
+minDate: new Date(0, 0, 1),
+maxDate: new Date(9999, 11, 31),
+monthNamesShort: monthNamesShortArray,
+monthNames: monthNamesArray,
+dayNamesMin: ["Su","Mo","Tu","We","Th","Fr","Sa"],
+dayNamesShort: ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],
+dayNames: ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"],
+prevText: 'Previous',
+nextText: 'Next',
+beforeShow: function() {
+setTimeout(function(){
+$('.ui-datepicker').css('z-index', 1000);
+$('.ui-datepicker-year').css('padding', '3px 6px');
+$('.ui-datepicker-month').css('padding', '3px 6px');
+}, 0);
+},
+onChangeMonthYear: function() {
+setTimeout(function() {
+$('.ui-datepicker-year').css('padding', '3px 6px');
+$('.ui-datepicker-month').css('padding', '3px 6px');
+}, 0);
+},
+});
+
+var datePicker = new aria.DatePicker( '_datepicker__1_1_17_1', monthNamesArray, monthNamesShortArray );
+});
+
+function _1_1_17_1_resetDate( form )
+{
+$('#_1_1_17_1').val('?');
+}
+                                                                            </script>
+
+                                                                            <div id="_datepicker__1_1_17_1_labelledBy"
+                                                                                style="display:none;">Date Field</div>
+                                                                            <input readonly class="valueEditable" type="text" name="_datepicker__1_1_17_1" id="_datepicker__1_1_17_1" value ="" onChange='__1_1_17_1_constructDate( this.form, $( "#_datepicker__1_1_17_1" ).datepicker( "getDate") );__1_1_17_1_update(this, this.form, null);' style="position: relative; z-index: 4;" aria-labelledby="_datepicker__1_1_17_1_labelledBy">&nbsp;
+
+                                                                            <B>,</B>&nbsp;
+                                                                            <label FOR="_1_1_17_1_hour" id="_1_1_17_1_hour_label" style="display:none;">Select an hour</label>
+                                                                            <select class="cs-form-datepicker-select" ID="_1_1_17_1_hour" title="Select an hour" name="_1_1_17_1_hour" onChange="__1_1_17_1_update(this, this.form, null);" aria-labelledby="_1_1_17_1_hour_label">
+<option value="-1" selected>Hour</option>
+
+<option value="0" >12</option>
+<option value="1" >1</option>
+<option value="2" >2</option>
+<option value="3" >3</option>
+<option value="4" >4</option>
+<option value="5" >5</option>
+<option value="6" >6</option>
+<option value="7" >7</option>
+<option value="8" >8</option>
+<option value="9" >9</option>
+<option value="10" >10</option>
+<option value="11" >11</option>
+</select>
+
+                                                                            <b class="timeColonSeparator">:</b>
+
+
+
+                                                                            <label FOR="_1_1_17_1_minute" id="_1_1_17_1_minute_label" style="display:none;">Select a minute</label>
+                                                                            <select class="cs-form-datepicker-select" ID="_1_1_17_1_minute" title="Select a minute" name="_1_1_17_1_minute" onChange="__1_1_17_1_update(this, this.form, null);" aria-labelledby="_1_1_17_1_minute_label">
+<option value="-1" selected>Minute</option>
+
+<option value="0" >00</option>
+<option value="1" >01</option>
+<option value="2" >02</option>
+<option value="3" >03</option>
+<option value="4" >04</option>
+<option value="5" >05</option>
+<option value="6" >06</option>
+<option value="7" >07</option>
+<option value="8" >08</option>
+<option value="9" >09</option>
+<option value="10" >10</option>
+<option value="11" >11</option>
+<option value="12" >12</option>
+<option value="13" >13</option>
+<option value="14" >14</option>
+<option value="15" >15</option>
+<option value="16" >16</option>
+<option value="17" >17</option>
+<option value="18" >18</option>
+<option value="19" >19</option>
+<option value="20" >20</option>
+<option value="21" >21</option>
+<option value="22" >22</option>
+<option value="23" >23</option>
+<option value="24" >24</option>
+<option value="25" >25</option>
+<option value="26" >26</option>
+<option value="27" >27</option>
+<option value="28" >28</option>
+<option value="29" >29</option>
+<option value="30" >30</option>
+<option value="31" >31</option>
+<option value="32" >32</option>
+<option value="33" >33</option>
+<option value="34" >34</option>
+<option value="35" >35</option>
+<option value="36" >36</option>
+<option value="37" >37</option>
+<option value="38" >38</option>
+<option value="39" >39</option>
+<option value="40" >40</option>
+<option value="41" >41</option>
+<option value="42" >42</option>
+<option value="43" >43</option>
+<option value="44" >44</option>
+<option value="45" >45</option>
+<option value="46" >46</option>
+<option value="47" >47</option>
+<option value="48" >48</option>
+<option value="49" >49</option>
+<option value="50" >50</option>
+<option value="51" >51</option>
+<option value="52" >52</option>
+<option value="53" >53</option>
+<option value="54" >54</option>
+<option value="55" >55</option>
+<option value="56" >56</option>
+<option value="57" >57</option>
+<option value="58" >58</option>
+<option value="59" >59</option>
+</select>
+
+
+
+                                                                            <label FOR="_1_1_17_1_ampm" id="_1_1_17_1_ampm_label" style="display:none;">Select AM or PM</label>
+                                                                            <select class="cs-form-datepicker-select" ID="_1_1_17_1_ampm" title="Select AM or PM" name="_1_1_17_1_ampm" onChange="__1_1_17_1_update(this, this.form, null);" aria-labelledby="_1_1_17_1_ampm_label">
+<option value="-1" selected>AM or PM</option>
+<option value="1" >AM</option>
+<option value="2" >PM</option>
+</select>
+                                                                            <input type="hidden" name="_1_1_17_1_second" value="0" />
+
+                                                                            <input class="button" type="BUTTON" value="Clear"  name="_clearDate__1_1_17_1" id="_clearDate__1_1_17_1" title="Clear Date" onclick='_1_1_17_1_clearDate( this.form );' />
+                                                                            <!-- End File: datefield.html (End - _1_1_17_1) -->
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR CLASS="horizontalCellDivider">
+                                                                        <TD CLASS="labelHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/spacer.gif" WIDTH="1" BORDER="0">
+                                                                        </TD>
+                                                                        <TD CLASS="valueHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/tbl-divider-hor.gif" WIDTH="3" BORDER="0">
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR>
+                                                                        <TD CLASS="label cs-valign-middle">
+                                                                            &nbsp;modified_by:
+                                                                            &nbsp;
+                                                                        </TD>
+                                                                        <TD CLASS="nowrap">
+                                                                            <SCRIPT>
+                                                                                function chooseUser_1_1_18_1()
+{
+var		url;
+var		w;
+
+url = '/otcs/cs.exe?func=user.SelectUserDlg&formname=myForm&fieldprefix=_1_1_18_1&title=Select%20User&DisplayUserName&NoGroups=FALSE';
+
+url = url + '&NoGroupsSelectable=TRUE'
+w = window.open(url,"","height=340,width=800,scrollbars=yes,resizable=yes,menubar=no,toolbar=yes,status=yes");
+
+if ( w.focus )
+{
+w.focus();
+}
+}
+
+function KeepFieldSet_1_1_18_1( nameField, savedValue )
+{
+if ( nameField.value != '' )
+{
+alert( "You can't enter text in by hand. Use the link to the right." );
+nameField.value = savedValue;
+}
+else if ( markDirty != null )
+{
+markDirty();
+}
+
+if ( nameField.value == savedValue.value )
+{
+savedValue.value = nameField.value;
+}
+}
+                                                                            </SCRIPT>
+
+                                                                            <INPUT TYPE="hidden" NAME="_1_1_18_1_ID" VALUE="">
+                                                                            <INPUT TYPE="hidden" NAME="_1_1_18_1_SavedName" VALUE="">
+
+                                                                            <LABEL FOR="_1_1_18_1_Name"></LABEL>
+                                                                            <INPUT CLASS="valueEditable" TYPE="TEXT" NAME="_1_1_18_1_Name" ID="_1_1_18_1_Name" VALUE="" ALT="Select User" SIZE="23" ONCHANGE="KeepFieldSet_1_1_18_1( this, this.form._1_1_18_1_SavedName.value )">
+                                                                            <A
+                                                                                HREF="javascript:chooseUser_1_1_18_1()"><IMG SRC="/img/guy_select.gif" TITLE="Select User" ALT="Select User" BORDER="0"></A>
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR CLASS="horizontalCellDivider">
+                                                                        <TD CLASS="labelHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/spacer.gif" WIDTH="1" BORDER="0">
+                                                                        </TD>
+                                                                        <TD CLASS="valueHorizontalDivider" COLSPAN="1">
+                                                                            <IMG HEIGHT="1" ALT="" SRC="/img/tbl-divider-hor.gif" WIDTH="3" BORDER="0">
+                                                                        </TD>
+                                                                    </TR>
+                                                                    <TR>
+                                                                        <TD CLASS="label cs-valign-middle">
+                                                                            &nbsp;modified_on:
+                                                                            &nbsp;
+                                                                        </TD>
+                                                                        <TD CLASS="nowrap">
+                                                                            <!-- File: datefield.html (Begin - _1_1_19_1) -->
+
+                                                                            <input type="hidden" id="_1_1_19_1" name="_1_1_19_1" value="?" />
+                                                                            <input type="hidden" name="_1_1_19_1_dirtyFlag" value="0" />
+
+                                                                            <script>
+                                                                                $(window ).on("load", function(){ $( "input:reset" ).on("click", function(){
+_1_1_19_1_resetDate( this.form );
+});
+});
+
+
+
+
+function _1_1_19_1_getDate( form )
+{
+
+
+var		retDate = null;
+var		oscriptDateString = form._1_1_19_1.value;
+
+if ( oscriptDateString != '?' )
+{
+var		temp = oscriptDateString.split( "/" );
+var		temp2 = temp[ 3 ].split( ":" );
+
+var		yearX = parseInt( temp[ 1 ] );
+var		monthX = parseInt( temp[ 2 ] ) - 1;
+var		dayX = parseInt( temp2[ 0 ] );
+var		hourX = parseInt( temp2[ 1 ] );
+var		minuteX = parseInt( temp2[ 2 ] );
+var		secondX = parseInt( temp2[ 3 ] );
+
+retDate = new Date( yearX, monthX, dayX, hourX, minuteX, secondX );
+}
+
+return retDate;
+}
+
+
+
+
+function __1_1_19_1_updateMinuteHour( form, newDate )
+{
+var	ampmIndex = form._1_1_19_1_ampm.selectedIndex;
+
+if ( ( ( form._1_1_19_1_hour.selectedIndex != null ) && ( form._1_1_19_1_hour.selectedIndex == 0 ) ) )
+{
+var	ii = newDate.getHours();
+
+if ( ii >= 12 )
+{
+form._1_1_19_1_hour.selectedIndex = ii - 12 + 1;
+}
+else
+{
+form._1_1_19_1_hour.selectedIndex = ii + 1;
+}
+}
+
+if ( ( form._1_1_19_1_minute.selectedIndex != null ) && ( form._1_1_19_1_minute.selectedIndex == 0 ) )
+{
+form._1_1_19_1_minute.selectedIndex = newDate.getMinutes() + 1;
+}
+if ( ( form._1_1_19_1_ampm.selectedIndex != null ) && ( form._1_1_19_1_ampm.selectedIndex == 0 ) )
+{
+var	ii = newDate.getHours();
+
+if ( ii >= 12 )
+{
+form._1_1_19_1_ampm.selectedIndex = 2;
+}
+else
+{
+form._1_1_19_1_ampm.selectedIndex = 1;
+}
+}
+form._1_1_19_1_second.value = newDate.getSeconds();
+}
+
+                                                                            </script>
+
+                                                                            <script>
+                                                                                var __1_1_19_1_jsDate = new Date( "12/17/2026 08:18:00" );
+var doClear = false; // global used by _clearDate to indicate to _update() a clear is needed.
+
+function __1_1_19_1_update( changedField, form, newDate )
+{
+var		t;
+var 	fieldType;
+var		regExp;
+
+form._1_1_19_1_dirtyFlag.value = '1';
+
+if ( null == changedField )
+{
+t = form;
+}
+else
+{
+t = changedField.form;
+}
+
+
+
+if ( ( null != changedField ) && ( changedField.selectedIndex == 0 ) )
+{
+__1_1_19_1_noSelection( t )
+}
+else
+{
+var		year;
+var		theDate = newDate;
+
+
+if ( newDate == null )
+{
+theDate = new Date( 2026, 11, 17, 8, 18, 0  );
+}
+
+
+
+
+if ( form._datepicker__1_1_19_1.value == "" )
+{
+__1_1_19_1_jsDate = new Date( "12/17/2026 08:18:00" );
+form._datepicker__1_1_19_1.value = "12/17/2026";
+__1_1_19_1_scriptDate( form, theDate.getFullYear(), theDate.getMonth() + 1, theDate.getDate() );
+form._1_1_19_1.value += '0:0:0';
+}
+
+__1_1_19_1_updateMinuteHour( t, theDate );
+__1_1_19_1__constructOScriptDate( t );
+}
+
+if ( typeof( window.markDirty ) != "undefined" )
+{
+markDirty();
+}
+
+doClear = false;
+}
+
+function __1_1_19_1__constructOScriptDate( form )
+{
+var jsDate = __1_1_19_1_jsDate;
+
+__1_1_19_1_constructDate( form, jsDate )
+}
+
+function __1_1_19_1_constructTime( form )
+{
+var timeArray = new Array("0","0","0");
+
+var	hourString;
+var minuteString;
+
+hourString = 0;
+minuteString = 0;
+
+if ( 1 == form._1_1_19_1_ampm.selectedIndex )
+{
+
+hourString = form._1_1_19_1_hour.options[ form._1_1_19_1_hour.selectedIndex ].value;
+minuteString = form._1_1_19_1_minute.options[ form._1_1_19_1_minute.selectedIndex ].value;
+}
+else if ( 2 == form._1_1_19_1_ampm.selectedIndex )
+{
+
+hourString = eval( form._1_1_19_1_hour.options[ form._1_1_19_1_hour.selectedIndex ].value ) + 12;
+minuteString = form._1_1_19_1_minute.options[ form._1_1_19_1_minute.selectedIndex ].value;
+}
+timeArray[0] = hourString;
+timeArray[1] = minuteString;
+
+return timeArray;
+
+}
+
+function __1_1_19_1_constructDate( form, jsDate )
+{
+var		timeSegment;
+
+__1_1_19_1_scriptDate( form, jsDate.getFullYear(), jsDate.getMonth() + 1, jsDate.getDate() );
+
+timeArray = __1_1_19_1_constructTime( form );
+
+
+form._1_1_19_1.value = form._1_1_19_1.value + timeArray[0] + ':' + timeArray[1] + ':' + timeArray[2];
+
+
+if ( timeArray[0] > -1 )
+{
+__1_1_19_1_jsDate = new Date( jsDate.getFullYear(), jsDate.getMonth(), jsDate.getDate(), timeArray[0], timeArray[1], timeArray[2], 0);
+}
+else
+{
+__1_1_19_1_jsDate = jsDate
+}
+
+form._1_1_19_1_dirtyFlag.value = '1';
+
+}
+
+function __1_1_19_1_scriptDate( form, year, month, day )
+{
+var 	val;
+
+form._1_1_19_1.value = 'D/' + year + '/';
+form._1_1_19_1.value = form._1_1_19_1.value + month + '/';
+form._1_1_19_1.value = form._1_1_19_1.value + day + ':';
+}
+
+function _1_1_19_1_clearDate( form )
+{
+doClear = true;
+
+$( "#_datepicker__1_1_19_1" ).datepicker( "setDate", "" );
+form._datepicker__1_1_19_1.value = "";
+document.getElementsByName("_1_1_19_1")[0].value = "";
+
+document.getElementById( "_1_1_19_1_hour" ).value = "-1";
+document.getElementById( "_1_1_19_1_minute" ).value = "-1";
+document.getElementsByName( "_1_1_19_1_second" )[0].value = "0";
+document.getElementsByName( "_1_1_19_1_ampm" )[0].value = "-1";
+document.getElementsByName("_1_1_19_1_dirtyFlag")[0].value = "1";
+
+if ( typeof( window.markDirty ) != "undefined" )
+{
+markDirty();
+}
+
+form._1_1_19_1.value = "?";
+}
+
+function __1_1_19_1_noSelection( form )
+{
+_1_1_19_1_clearDate( form );
+
+if ( typeof( form._1_1_19_1_hour ) != "undefined" )
+{
+form._1_1_19_1_hour.selectedIndex = 0;
+}
+
+if ( typeof( form._1_1_19_1_minute ) != "undefined" )
+{
+form._1_1_19_1_minute.selectedIndex = 0;
+}
+
+if ( typeof( form._1_1_19_1_second ) != "undefined" )
+{
+form._1_1_19_1_second.selectedIndex = 0;
+}
+
+if ( typeof( form._1_1_19_1_ampm ) != "undefined" )
+{
+form._1_1_19_1_ampm.selectedIndex = 0;
+}
+form._1_1_19_1.value = "?";
+}
+
+
+
+
+function _1_1_19_1_changeTo( newDate, form )
+{
+$( "#_datepicker__1_1_19_1" ).datepicker( "setDate", newDate );
+
+if ( newDate != null )
+{
+__1_1_19_1_update( null , form, newDate );
+}
+}
+
+$(function() {
+
+monthNamesShortArray = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+monthNamesArray = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+
+$( "#_datepicker__1_1_19_1" ).datepicker({
+numberOfMonths: 2,
+showButtonPanel: false,
+showAnim: "show",
+dateFormat: "mm/dd/yy",
+showOn: "button",
+changeMonth:true,
+changeYear:true,
+buttonImage: "/img/datepicker.gif",
+buttonImageOnly: true,
+buttonText: "Select a date",
+autoSize: true,
+minDate: new Date(0, 0, 1),
+maxDate: new Date(9999, 11, 31),
+monthNamesShort: monthNamesShortArray,
+monthNames: monthNamesArray,
+dayNamesMin: ["Su","Mo","Tu","We","Th","Fr","Sa"],
+dayNamesShort: ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],
+dayNames: ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"],
+prevText: 'Previous',
+nextText: 'Next',
+beforeShow: function() {
+setTimeout(function(){
+$('.ui-datepicker').css('z-index', 1000);
+$('.ui-datepicker-year').css('padding', '3px 6px');
+$('.ui-datepicker-month').css('padding', '3px 6px');
+}, 0);
+},
+onChangeMonthYear: function() {
+setTimeout(function() {
+$('.ui-datepicker-year').css('padding', '3px 6px');
+$('.ui-datepicker-month').css('padding', '3px 6px');
+}, 0);
+},
+});
+
+var datePicker = new aria.DatePicker( '_datepicker__1_1_19_1', monthNamesArray, monthNamesShortArray );
+});
+
+function _1_1_19_1_resetDate( form )
+{
+$('#_1_1_19_1').val('?');
+}
+                                                                            </script>
+
+                                                                            <div id="_datepicker__1_1_19_1_labelledBy"
+                                                                                style="display:none;">Date Field</div>
+                                                                            <input readonly class="valueEditable" type="text" name="_datepicker__1_1_19_1" id="_datepicker__1_1_19_1" value ="" onChange='__1_1_19_1_constructDate( this.form, $( "#_datepicker__1_1_19_1" ).datepicker( "getDate") );__1_1_19_1_update(this, this.form, null);' style="position: relative; z-index: 4;" aria-labelledby="_datepicker__1_1_19_1_labelledBy">&nbsp;
+
+                                                                            <B>,</B>&nbsp;
+                                                                            <label FOR="_1_1_19_1_hour" id="_1_1_19_1_hour_label" style="display:none;">Select an hour</label>
+                                                                            <select class="cs-form-datepicker-select" ID="_1_1_19_1_hour" title="Select an hour" name="_1_1_19_1_hour" onChange="__1_1_19_1_update(this, this.form, null);" aria-labelledby="_1_1_19_1_hour_label">
+<option value="-1" selected>Hour</option>
+
+<option value="0" >12</option>
+<option value="1" >1</option>
+<option value="2" >2</option>
+<option value="3" >3</option>
+<option value="4" >4</option>
+<option value="5" >5</option>
+<option value="6" >6</option>
+<option value="7" >7</option>
+<option value="8" >8</option>
+<option value="9" >9</option>
+<option value="10" >10</option>
+<option value="11" >11</option>
+</select>
+
+                                                                            <b class="timeColonSeparator">:</b>
+
+
+
+                                                                            <label FOR="_1_1_19_1_minute" id="_1_1_19_1_minute_label" style="display:none;">Select a minute</label>
+                                                                            <select class="cs-form-datepicker-select" ID="_1_1_19_1_minute" title="Select a minute" name="_1_1_19_1_minute" onChange="__1_1_19_1_update(this, this.form, null);" aria-labelledby="_1_1_19_1_minute_label">
+<option value="-1" selected>Minute</option>
+
+<option value="0" >00</option>
+<option value="1" >01</option>
+<option value="2" >02</option>
+<option value="3" >03</option>
+<option value="4" >04</option>
+<option value="5" >05</option>
+<option value="6" >06</option>
+<option value="7" >07</option>
+<option value="8" >08</option>
+<option value="9" >09</option>
+<option value="10" >10</option>
+<option value="11" >11</option>
+<option value="12" >12</option>
+<option value="13" >13</option>
+<option value="14" >14</option>
+<option value="15" >15</option>
+<option value="16" >16</option>
+<option value="17" >17</option>
+<option value="18" >18</option>
+<option value="19" >19</option>
+<option value="20" >20</option>
+<option value="21" >21</option>
+<option value="22" >22</option>
+<option value="23" >23</option>
+<option value="24" >24</option>
+<option value="25" >25</option>
+<option value="26" >26</option>
+<option value="27" >27</option>
+<option value="28" >28</option>
+<option value="29" >29</option>
+<option value="30" >30</option>
+<option value="31" >31</option>
+<option value="32" >32</option>
+<option value="33" >33</option>
+<option value="34" >34</option>
+<option value="35" >35</option>
+<option value="36" >36</option>
+<option value="37" >37</option>
+<option value="38" >38</option>
+<option value="39" >39</option>
+<option value="40" >40</option>
+<option value="41" >41</option>
+<option value="42" >42</option>
+<option value="43" >43</option>
+<option value="44" >44</option>
+<option value="45" >45</option>
+<option value="46" >46</option>
+<option value="47" >47</option>
+<option value="48" >48</option>
+<option value="49" >49</option>
+<option value="50" >50</option>
+<option value="51" >51</option>
+<option value="52" >52</option>
+<option value="53" >53</option>
+<option value="54" >54</option>
+<option value="55" >55</option>
+<option value="56" >56</option>
+<option value="57" >57</option>
+<option value="58" >58</option>
+<option value="59" >59</option>
+</select>
+
+
+
+                                                                            <label FOR="_1_1_19_1_ampm" id="_1_1_19_1_ampm_label" style="display:none;">Select AM or PM</label>
+                                                                            <select class="cs-form-datepicker-select" ID="_1_1_19_1_ampm" title="Select AM or PM" name="_1_1_19_1_ampm" onChange="__1_1_19_1_update(this, this.form, null);" aria-labelledby="_1_1_19_1_ampm_label">
+<option value="-1" selected>AM or PM</option>
+<option value="1" >AM</option>
+<option value="2" >PM</option>
+</select>
+                                                                            <input type="hidden" name="_1_1_19_1_second" value="0" />
+
+                                                                            <input class="button" type="BUTTON" value="Clear"  name="_clearDate__1_1_19_1" id="_clearDate__1_1_19_1" title="Clear Date" onclick='_1_1_19_1_clearDate( this.form );' />
+                                                                            <!-- End File: datefield.html (End - _1_1_19_1) -->
+                                                                        </TD>
+                                                                    </TR>
+                                                                </TABLE>
+                                                            </TD>
+                                                        </TR>
+                                                    </TABLE>
+                                                </TD>
+                                            </TR>
+
+                                            <TR>
+                                                <TD>
+                                                    <TABLE CLASS="tightTable cs-fon-table-header-divider">
+                                                        <TR>
+                                                            <TD><IMG SRC="/img/spacer.gif" alt="" HEIGHT="28" WIDTH="1">
+                                                            </TD>
+                                                            <TD ALIGN="LEFT">
+                                                                <INPUT CLASS="applyButton" TYPE="BUTTON" VALUE="Apply" NAME="IgnoreMe" ONCLICK="this.disabled=true;doSubmit ( document.myForm );">
+                                                                <INPUT CLASS="resetButton" TYPE="RESET" VALUE="Reset">
+                                                            </TD>
+                                                        </TR>
+                                                    </TABLE>
+                                                </TD>
+                                            </TR>
+                                        </TABLE>
+
+                                    </TD>
+                                </TR>
+                            </TABLE>
+
+                        </FORM>
+
+
+
+                    </BODY>
+
+
+                    <SCRIPT>
+                        if ( window.contentTable )
+{
+if ( contentTable )
+{
+document.write( '<\/TD><\/TR><\/TABLE><\/TD><\/TR><TR><TD class="cs-valign-bottom">' )
+}
+}
+                    </SCRIPT>
+
+
+                    <footer role="contentinfo">
+
+                        <script src="/img/core/wet-boew.js"></script>
+                        <script src="/img/core/deps/jquery.magnific-popup.js"></script>
+                        <span class="cs-sessto" data-cs-sessto='{"sessionalive": 1800000, "inactivity": 1620000, "reactionTime": 180000, "logouturl": "/otcs/cs.exe?func=ll.DoLogout&amp;secureRequestToken=%2FsMVB7jU7OHdJCleiuXOFQSg9iRKrZsvKPPTRuwwZEBMuZylgwkixLGke3%2FgtBY3WYOiySs6t3U%3D", "refreshOnClick": false}'></span>
+
+                        <div id="footer" tabindex="0">
+                            <span>Admin</span>
+
+                            <span>Thursday, 12/17/2026 08:18 AM  Pacific Daylight Time</span>
+
+                            <span><a class="cs-form-simplelink footerlink" id="accessibilitylink" href="/otcs/cs.exe?func=personal.settings&tab=2" title="Configure accessibility options">Accessibility</a></span>
+
+                            <div class="copyright">
+                                OpenText Content Management version 25.4. Copyright &copy; 1995 - 2025 Open Text. All
+                                Rights Reserved.
+                            </div>
+                        </div>
+                    </footer>
+                    <SCRIPT>
+                        if ( window.contentTable )
+{
+if ( contentTable )
+{
+document.write( '<\/TD><\/TR><\/TABLE>' )
+}
+}
+                    </SCRIPT>
+                </DIV>
+
+            </TD>
+
+        </TR>
+
+        <div id="progressPopupContainer" style='display:none'>
+            <span id="progressSpinner"></span>
+            <span id="progressMsg" class="reset-restartMsg"></span>
+        </div>
+    </TABLE>
+
+
+    <IFRAME ID="HideSelect" SRC="/img/spacer.gif" TITLE="hidden frame"
+        STYLE="position:absolute; top: 0px; left:0px; display:none;overflow:hidden;border:0;">
+    </IFRAME>
+
+    <DIV ID="HideSelectDiv" CLASS="menuItem" STYLE="position:absolute; z-index: 1; display:none; visibility:hidden">
+        <IMG SRC="/img/spacer.gif" ALT="" WIDTH="1" HEIGHT="1">
+    </DIV>
+</BODY>
+
+</HTML>

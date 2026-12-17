@@ -383,3 +383,120 @@ class AddWebReportVersionRequest(BaseModel):
             return "webreport_view.html"
         text = str(value).strip()
         return text or "webreport_view.html"
+
+
+class FormTargetRequest(BaseModel):
+    """Shared common payload base identifying any OTCS Form (by form_id or form_name+folder)."""
+
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    connection: ConnectionConfig = Field(default_factory=ConnectionConfig.from_env)
+    form_id: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("form_id", "formId", "obj_id", "objid", "objID", "id"),
+        description="Target OTCS Form object ID (objType=223, e.g. 14681 or 15054).",
+    )
+    form_name: str | None = Field(
+        default=None,
+        description="Form name inside parent_folder_id when form_id is omitted.",
+    )
+    parent_folder_id: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("parent_folder_id", "parentFolderId", "folder_id"),
+        description="Optional parent folder ID (auto-resolved from OTvar if omitted).",
+    )
+    execution: ExecutionConfig = Field(default_factory=ExecutionConfig.from_env)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_form_target(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        payload = normalize_env_backed_sections(dict(data))
+        for key in (
+            "form_id",
+            "formId",
+            "obj_id",
+            "objid",
+            "objID",
+            "id",
+            "form_name",
+            "parent_folder_id",
+            "parentFolderId",
+            "folder_id",
+        ):
+            if key in payload and payload[key] is not None:
+                payload[key] = interpolate_env_vars(payload[key])
+        return payload
+
+    @field_validator("form_id", "parent_folder_id", mode="before")
+    @classmethod
+    def _coerce_optional_id_str(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        text = str(value).strip()
+        return text or None
+
+    @field_validator("form_name", mode="before")
+    @classmethod
+    def _clean_form_name(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        text = str(value).strip()
+        return text or None
+
+    @model_validator(mode="after")
+    def _validate_target_identifier(self) -> FormTargetRequest:
+        if not self.form_id and not (self.form_name and self.parent_folder_id):
+            raise ValueError(
+                "Provide either 'form_id' or both 'form_name' and 'parent_folder_id'."
+            )
+        return self
+
+
+class GetFormFieldsRequest(FormTargetRequest):
+    """Request payload for Endpoint 1: GET Form fields schema dynamically (00_012 / 00_012_01)."""
+
+
+class EditFormRecordRequest(FormTargetRequest):
+    """Request payload for Endpoint 2: Fetch saved record field IDs, names & values (00_013)."""
+
+    ll_seq: int = Field(
+        ...,
+        ge=1,
+        validation_alias=AliasChoices("ll_seq", "LL_seq", "LL_Seq", "seq", "record_seq"),
+        description="1-based stored record sequence number (LL_seq) inside the Form.",
+    )
+
+
+class SubmitFormRecordRequest(FormTargetRequest):
+    """Common payload for Endpoint 3: Insert new record (ll_seq=null) or Update existing (ll_seq>=1)."""
+
+    ll_seq: int | None = Field(
+        default=None,
+        ge=1,
+        validation_alias=AliasChoices("ll_seq", "LL_seq", "LL_Seq", "seq", "record_seq"),
+        description="Omit or null to insert a new record; provide LL_seq >= 1 to update an existing record.",
+    )
+    fields: dict[str, Any] = Field(
+        default_factory=dict,
+        validation_alias=AliasChoices("fields", "data", "values"),
+        description="Dynamic map of root field_name (or field_id) -> submitted value.",
+    )
+    sets: dict[str, list[dict[str, Any]]] = Field(
+        default_factory=dict,
+        description="Dynamic map of Set name (or Set prefix) -> list of row dicts.",
+    )
+    replace_set_rows: bool = Field(
+        default=True,
+        description="When updating an existing record with a shorter sets array, trim trailing rows if removable.",
+    )
+
+    @field_validator("fields", "sets", mode="before")
+    @classmethod
+    def _none_to_empty_dict(cls, value: Any) -> Any:
+        return {} if value is None else value
+
+
+class ListFormDataRequest(FormTargetRequest):
+    """Request payload for Endpoint 4: List saved records (max_seq & main fields without Sets)."""

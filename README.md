@@ -1,9 +1,9 @@
-# Dynamic OTCS Form Template & Field Generator (`v0.12.0`)
+# Dynamic OTCS Form Template & Field Generator (`v0.13.0`)
 
 Python CLI and library for dynamically creating and syncing OpenText Content Server (OTCS) Form Templates (`objType=230`), fields, and nested Sets from a structured `param` JSON configuration—with zero hardcoded tokens, cache IDs, or folder paths.
 
 ## Version
-- **Current Version**: `0.12.0` (`otcs-form-gen --version`)
+- **Current Version**: `0.13.0` (`otcs-form-gen --version`)
 - See [CHANGELOG.md](CHANGELOG.md) for release details.
 
 ## End-to-End API Workflow
@@ -68,6 +68,10 @@ Python CLI and library for dynamically creating and syncing OpenText Content Ser
 - **`POST /api/v1/templates/verify` (Active)**: Accepts `VerifyTemplateRequest`, executes `authenticate_otds` → `fetch_secure_request_token` → Verify (`SQLTableCreate=3`), and returns `TableOperationResult` JSON.
 - **`POST /template-form/create` & `POST /api/v1/template-form/create` (Active)**: End-to-end 8-phase pipeline (`Auth` → `Token` → `Template` → `Fields/Sets` → `Publish Table` → `Verify Schema` → `WebReport View` → `Form`), returning `template_obj_id`, `webreport_obj_id`, `form_obj_id`, and live `template_view` (all fields, types, IDs, and hierarchical Set/sub-indices).
 - **`POST /api/v1/webreports/versions/add` (Active)**: Authenticates via OTCS REST (`/api/v1/auth`, `00_010`) and uploads HTML/CSS/JS source as a new WebReport version (`/api/v1/nodes/{webreport_id}/versions`, `00_011`), returning `webreport_id`, `version`, `version_number`, and `message`.
+- **`POST /api/v1/forms/fields` (Active)**: Authenticates via OTDS + `GetRequestToken` and dynamically returns `field_id : field_name` (`field_map`), `fields[]`, `sets[]`, and `sample_submit_payload` from `EditForm` (`00_012` / `00_012_01`).
+- **`POST /api/v1/forms/edit` (Active)**: Reads stored record (`LL_seq`) via `EditForm&LL_seq=...` (`00_013`) and returns `field_id`, `field_name`, and saved `field_value` (including Set rows).
+- **`POST /api/v1/forms/submit` (Active)**: Dynamically inserts (`ll_seq=null`) or updates (`ll_seq>=1`) records for any Form using `field_name` or `field_id` keys, with multi-row Set `AttrValueAdd`/`AttrValueDelete`, `?dry_run=true`, and `func=form.dispatch` (`00_014`).
+- **`POST /api/v1/forms/list-data` (Active)**: Auto-detects both `ListData` layouts (`section_cards` / `tabular`) and joins main field IDs from `EditForm` to return `max_seq` and main field IDs, names & values without Sets.
 - **`POST /api/v1/templates/views/create` (Planned, `501`)**: Scaffolded route and `CreateViewRequest` schema for creating form views.
 - Import [OTCS_Form_Template_API.postman_collection.json](postman/OTCS_Form_Template_API.postman_collection.json) into Postman or open interactive Swagger docs at `http://127.0.0.1:8000/docs`.
 

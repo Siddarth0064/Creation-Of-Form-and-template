@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 
 from otcs_form_gen import __version__
 from otcs_form_gen.api.routes import (
+    forms_router,
     template_form_router,
     templates_router,
     webreports_router,
@@ -81,6 +82,7 @@ def create_app() -> FastAPI:
     app.include_router(templates_router)
     app.include_router(template_form_router)
     app.include_router(webreports_router)
+    app.include_router(forms_router)
 
     @app.get("/health", response_model=HealthResponse, tags=["System"])
     def health_check() -> HealthResponse:
@@ -95,6 +97,10 @@ def create_app() -> FastAPI:
                 "POST /api/v1/template-form/create",
                 "POST /template-form/create",
                 "POST /api/v1/webreports/versions/add",
+                "POST /api/v1/forms/fields",
+                "POST /api/v1/forms/edit",
+                "POST /api/v1/forms/submit",
+                "POST /api/v1/forms/list-data",
             ],
             planned_endpoints=[
                 "POST /api/v1/templates/views/create",

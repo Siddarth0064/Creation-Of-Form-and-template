@@ -39,8 +39,14 @@ from otcs_form_gen.parsers import (
     BrowsePageData,
     BrowseRow,
     CreateTemplateDefaults,
+    FormSetSchema,
+    ParsedEditForm,
     ParsedPainterForm,
     VerifyTableResponse,
+    build_attr_value_add_payload,
+    build_attr_value_delete_payload,
+    build_form_dispatch_payload,
+    build_sample_submit_payload,
     extract_secure_request_token,
     find_row_by_name_and_type,
     find_template_row,
@@ -49,13 +55,17 @@ from otcs_form_gen.parsers import (
     parse_create_form_step2,
     parse_create_template_form,
     parse_create_webreport_form,
+    parse_edit_form_page,
+    parse_form_submit_response,
     parse_functions_menu_for_form,
     parse_html,
+    parse_list_data_page,
     parse_list_views_page,
     parse_painter_form,
     parse_publish_table_response,
     parse_verify_table_response,
     parse_add_webreport_version_response,
+    split_fields_and_sets,
 )
 
 
@@ -226,6 +236,100 @@ class WebReportVersionResult:
 
     def to_dict(self) -> dict[str, object]:
         """Convert WebReport version result into a JSON-serializable dictionary."""
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class FormFieldsSchemaResult:
+    """Endpoint 1 result: dynamic field_id -> field_name map and field metadata (incl. Sets)."""
+
+    status: str
+    form_id: str
+    form_name: str
+    parent_folder_id: str
+    template_id: str
+    template_version: str
+    field_count: int
+    set_count: int
+    field_map: dict[str, str] = field(default_factory=dict)
+    fields: list[dict[str, Any]] = field(default_factory=list)
+    sets: list[dict[str, Any]] = field(default_factory=list)
+    sample_submit_payload: dict[str, Any] = field(default_factory=dict)
+    duration_seconds: float = 0.0
+    audit_run_id: str | None = None
+    audit_log_file: str | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        """Convert form fields schema result into a JSON-serializable dictionary."""
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class FormRecordDetailResult:
+    """Endpoint 2 result: saved field_id, field_name, and field_value entries (incl. Sets)."""
+
+    status: str
+    form_id: str
+    form_name: str
+    parent_folder_id: str
+    template_id: str
+    template_version: str
+    ll_seq: int
+    field_count: int
+    fields: list[dict[str, Any]] = field(default_factory=list)
+    sets: list[dict[str, Any]] = field(default_factory=list)
+    duration_seconds: float = 0.0
+    audit_run_id: str | None = None
+    audit_log_file: str | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        """Convert form edit record detail into a JSON-serializable dictionary."""
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class FormSubmitExecutionResult:
+    """Endpoint 3 result: Form record create/update confirmation and metrics."""
+
+    status: str
+    mode: str
+    form_id: str
+    form_name: str
+    parent_folder_id: str
+    ll_seq: int | None
+    message: str
+    submitted_fields_count: int = 0
+    submitted_set_rows: dict[str, int] = field(default_factory=dict)
+    dry_run: bool = False
+    redirect_title: str = ""
+    duration_seconds: float = 0.0
+    audit_run_id: str | None = None
+    audit_log_file: str | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        """Convert form submit result into a JSON-serializable dictionary."""
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class FormListDataResult:
+    """Endpoint 4 result: max_seq and stored records with main field IDs, names, values (no Sets)."""
+
+    status: str
+    form_id: str
+    form_name: str
+    parent_folder_id: str
+    layout_type: str
+    total_records: int
+    max_seq: int
+    main_field_map: dict[str, str] = field(default_factory=dict)
+    records: list[dict[str, Any]] = field(default_factory=list)
+    duration_seconds: float = 0.0
+    audit_run_id: str | None = None
+    audit_log_file: str | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        """Convert form list-data result into a JSON-serializable dictionary."""
         return asdict(self)
 
 
@@ -2392,5 +2496,732 @@ class TemplateOrchestrator:
                 "content_bytes": content_bytes_len,
                 "content_sha256": content_sha_short,
             },
+            fn=_exec,
+        )
+
+    def _resolve_target_form(
+        self,
+        session: OtcsSession,
+        *,
+        form_id: str | None,
+        form_name: str | None,
+        parent_folder_id: str | None,
+        latest_token: str,
+    ) -> tuple[str, str | None, str | None, str]:
+        """Resolve Form objId dynamically from explicit form_id or (form_name + parent_folder_id)."""
+        if form_id:
+            return form_id, form_name, parent_folder_id, latest_token
+        if not form_name or not parent_folder_id:
+            raise ValueError(
+                "Either form_id or both form_name and parent_folder_id must be provided."
+            )
+        row, browse_tok, _ = self._find_row_in_folder(
+            session,
+            parent_folder_id,
+            form_name,
+            obj_type="223",
+            type_name="Form",
+            step_name="resolve_target_form",
+        )
+        if row is None:
+            raise TemplateNotFoundError(
+                f"Form '{form_name}' was not found in folder {parent_folder_id}."
+            )
+        return row.data_id, row.name, parent_folder_id, (browse_tok or latest_token)
+
+    @staticmethod
+    def _build_form_next_url(
+        connection: ConnectionConfig,
+        *,
+        folder_id: str | None,
+        form_id: str,
+    ) -> str:
+        """Build relative cs.exe browse nexturl string dynamically without hardcoding folder IDs."""
+        target_id = (folder_id or form_id).strip()
+        return f"{connection.cs_path}?func=ll&objId={target_id}&objAction=browse&viewType=1"
+
+    def _fetch_edit_form(
+        self,
+        session: OtcsSession,
+        connection: ConnectionConfig,
+        *,
+        form_id: str,
+        parent_folder_id: str | None,
+        ll_seq: int | None = None,
+        step_name: str = "00_012_get_form_fields",
+    ) -> ParsedEditForm:
+        """GET cs.exe?func=ll&objid=...&objAction=EditForm (&LL_seq=...) and parse dynamically."""
+        params: dict[str, str] = {
+            "func": "ll",
+            "objid": form_id,
+            "objAction": "EditForm",
+            "nexturl": self._build_form_next_url(
+                connection, folder_id=parent_folder_id, form_id=form_id
+            ),
+        }
+        if ll_seq is not None:
+            params["LL_seq"] = str(ll_seq)
+        html_text = session.get_page(params, step_name=step_name)
+        parsed = parse_edit_form_page(html_text)
+        if ll_seq is not None and parsed.ll_seq is None:
+            raise TemplateNotFoundError(
+                f"Form record LL_seq={ll_seq} was not loaded for form {form_id}."
+            )
+        return parsed
+
+    @staticmethod
+    def _serialize_set_values(parsed: ParsedEditForm) -> list[dict[str, Any]]:
+        """Format Set rows with field_id, field_name, and field_value for Endpoint 2."""
+        return [
+            {
+                "set_id": s.set_id,
+                "set_name": s.set_name,
+                "row_count": len(s.rows),
+                "rows": [
+                    {
+                        "row_index": r.row_index,
+                        "fields": [item.to_value_dict() for item in r.fields],
+                    }
+                    for r in s.rows
+                ],
+            }
+            for s in parsed.sets
+        ]
+
+    @audit_function(
+        "Orchestrator._get_form_fields_in_session",
+        params_extractor=lambda self, *, session, connection, form_id, parent_folder_id, start_time: {
+            "form_id": form_id,
+            "parent_folder_id": parent_folder_id,
+        },
+        response_extractor=lambda res: res[0],
+    )
+    def _get_form_fields_in_session(
+        self,
+        *,
+        session: OtcsSession,
+        connection: ConnectionConfig,
+        form_id: str,
+        parent_folder_id: str | None,
+        start_time: float,
+    ) -> tuple[FormFieldsSchemaResult, ParsedEditForm]:
+        """Fetch EditForm (00_012 / 00_012_01) and return dynamic field_id : field_name details."""
+        parsed = self._fetch_edit_form(
+            session,
+            connection,
+            form_id=form_id,
+            parent_folder_id=parent_folder_id,
+            ll_seq=None,
+            step_name="00_012_get_form_fields",
+        )
+        effective_id = parsed.form_id or form_id
+        effective_parent = parsed.parent_folder_id or parent_folder_id or ""
+        result = FormFieldsSchemaResult(
+            status="ok",
+            form_id=effective_id,
+            form_name=parsed.form_name,
+            parent_folder_id=effective_parent,
+            template_id=parsed.template_id,
+            template_version=parsed.template_version,
+            field_count=len(parsed.all_fields),
+            set_count=len(parsed.sets),
+            field_map=parsed.field_map,
+            fields=[item.to_schema_dict() for item in parsed.all_fields],
+            sets=[s.to_schema_dict() for s in parsed.sets],
+            sample_submit_payload=build_sample_submit_payload(parsed),
+            duration_seconds=round(time.monotonic() - start_time, 3),
+        )
+        return result, parsed
+
+    @audit_function(
+        "Orchestrator._edit_form_record_in_session",
+        params_extractor=lambda self, *, session, connection, form_id, parent_folder_id, ll_seq, start_time: {
+            "form_id": form_id,
+            "parent_folder_id": parent_folder_id,
+            "ll_seq": ll_seq,
+        },
+        response_extractor=lambda res: res,
+    )
+    def _edit_form_record_in_session(
+        self,
+        *,
+        session: OtcsSession,
+        connection: ConnectionConfig,
+        form_id: str,
+        parent_folder_id: str | None,
+        ll_seq: int,
+        start_time: float,
+    ) -> FormRecordDetailResult:
+        """Fetch EditForm&LL_seq=... (00_013) and extract field_id, field_name, and saved value."""
+        parsed = self._fetch_edit_form(
+            session,
+            connection,
+            form_id=form_id,
+            parent_folder_id=parent_folder_id,
+            ll_seq=ll_seq,
+            step_name="00_013_edit_form_record",
+        )
+        effective_id = parsed.form_id or form_id
+        effective_parent = parsed.parent_folder_id or parent_folder_id or ""
+        resolved_seq = parsed.ll_seq if parsed.ll_seq is not None else ll_seq
+        return FormRecordDetailResult(
+            status="ok",
+            form_id=effective_id,
+            form_name=parsed.form_name,
+            parent_folder_id=effective_parent,
+            template_id=parsed.template_id,
+            template_version=parsed.template_version,
+            ll_seq=resolved_seq,
+            field_count=len(parsed.all_fields),
+            fields=[item.to_value_dict() for item in parsed.all_fields],
+            sets=self._serialize_set_values(parsed),
+            duration_seconds=round(time.monotonic() - start_time, 3),
+        )
+
+    @staticmethod
+    def _find_set_by_key(sets: list[FormSetSchema], set_key: str) -> FormSetSchema | None:
+        for s in sets:
+            if s.set_id == set_key or s.set_name == set_key:
+                return s
+        lowered = set_key.strip().lower()
+        matches = [s for s in sets if s.set_name.lower() == lowered]
+        return matches[0] if len(matches) == 1 else None
+
+    def _sync_set_rows_before_submit(
+        self,
+        *,
+        session: OtcsSession,
+        connection: ConnectionConfig,
+        parsed: ParsedEditForm,
+        form_id: str,
+        parent_folder_id: str | None,
+        desired_sets: dict[str, list[dict[str, Any]]],
+        replace_set_rows: bool,
+    ) -> ParsedEditForm:
+        """Expand (AttrValueAdd) or trim (AttrValueDelete) rendered Set rows to match payload."""
+        if not desired_sets:
+            return parsed
+
+        browse_next = quote(
+            self._build_form_next_url(
+                connection,
+                folder_id=parsed.parent_folder_id or parent_folder_id,
+                form_id=form_id,
+            ),
+            safe="",
+        )
+        seq_q = f"&LL_seq={parsed.ll_seq}" if parsed.ll_seq is not None else ""
+        edit_next_url = quote(
+            f"{connection.cs_path}?func=ll&objid={form_id}&objAction=EditForm{seq_q}&nexturl={browse_next}",
+            safe="",
+        )
+
+        for set_key, target_rows in desired_sets.items():
+            target_set = self._find_set_by_key(parsed.sets, set_key)
+            if target_set is None:
+                available = [f"{s.set_name} ({s.set_id})" for s in parsed.sets]
+                raise ConfigValidationError(
+                    f"Unknown set {set_key!r} for form '{parsed.form_name}' "
+                    f"(id={parsed.form_id or form_id}). Available sets: {available}"
+                )
+
+            desired_count = len(target_rows)
+            while len(target_set.rows) < desired_count:
+                prev_len = len(target_set.rows)
+                add_payload = build_attr_value_add_payload(
+                    parsed,
+                    set_schema=target_set,
+                    next_url=edit_next_url,
+                )
+                updated_html = session.post_form(
+                    add_payload, step_name="00_012_add_set_row"
+                )
+                parsed = parse_edit_form_page(updated_html)
+                target_set = self._find_set_by_key(parsed.sets, set_key)
+                if target_set is None or len(target_set.rows) <= prev_len:
+                    raise FormParseError(
+                        f"Adding row to set '{set_key}' did not increase rendered row count."
+                    )
+
+            if replace_set_rows and len(target_set.rows) > max(1, desired_count):
+                min_keep = max(1, desired_count)
+                while len(target_set.rows) > min_keep:
+                    last_row = target_set.rows[-1]
+                    if not last_row.del_row_arg:
+                        break
+                    prev_len = len(target_set.rows)
+                    del_payload = build_attr_value_delete_payload(
+                        parsed,
+                        del_row_arg=last_row.del_row_arg,
+                        next_url=edit_next_url,
+                    )
+                    updated_html = session.post_form(
+                        del_payload, step_name="00_013_del_set_row"
+                    )
+                    parsed = parse_edit_form_page(updated_html)
+                    target_set = self._find_set_by_key(parsed.sets, set_key)
+                    if target_set is None or len(target_set.rows) >= prev_len:
+                        break
+
+        return parsed
+
+    @audit_function(
+        "Orchestrator._submit_form_record_in_session",
+        params_extractor=lambda self, *, session, connection, form_id, parent_folder_id, ll_seq, fields_data, sets_data, replace_set_rows, dry_run, start_time: {
+            "form_id": form_id,
+            "parent_folder_id": parent_folder_id,
+            "ll_seq": ll_seq,
+            "field_keys": list((fields_data or {}).keys()),
+            "set_keys": list((sets_data or {}).keys()),
+            "replace_set_rows": replace_set_rows,
+            "dry_run": dry_run,
+        },
+        response_extractor=lambda res: res,
+    )
+    def _submit_form_record_in_session(
+        self,
+        *,
+        session: OtcsSession,
+        connection: ConnectionConfig,
+        form_id: str,
+        parent_folder_id: str | None,
+        ll_seq: int | None,
+        fields_data: dict[str, Any] | None,
+        sets_data: dict[str, list[dict[str, Any]]] | None,
+        replace_set_rows: bool,
+        dry_run: bool,
+        start_time: float,
+    ) -> FormSubmitExecutionResult:
+        """Execute Flow 1/2 -> optional AttrValueAdd/Delete -> Flow 3 (00_014 form.dispatch)."""
+        mode = "update" if ll_seq is not None else "create"
+        step_load = "00_013_load_edit_form" if ll_seq is not None else "00_012_load_insert_form"
+        parsed = self._fetch_edit_form(
+            session,
+            connection,
+            form_id=form_id,
+            parent_folder_id=parent_folder_id,
+            ll_seq=ll_seq,
+            step_name=step_load,
+        )
+        norm_fields, norm_sets = split_fields_and_sets(
+            parsed,
+            fields_data=fields_data,
+            sets_data=sets_data,
+        )
+        effective_id = parsed.form_id or form_id
+        effective_parent = parsed.parent_folder_id or parent_folder_id or ""
+        set_row_counts = {s_name: len(s_rows) for s_name, s_rows in norm_sets.items()}
+
+        if dry_run:
+            # Validate root fields and currently rendered Set columns offline before skipping POST
+            sets_within_rendered: dict[str, list[dict[str, Any]]] = {}
+            for s_name, s_rows in norm_sets.items():
+                matched = self._find_set_by_key(parsed.sets, s_name)
+                if matched is None:
+                    available = [f"{s.set_name} ({s.set_id})" for s in parsed.sets]
+                    raise ConfigValidationError(
+                        f"Unknown set {s_name!r} for form '{parsed.form_name}' "
+                        f"(id={effective_id}). Available sets: {available}"
+                    )
+                if s_rows:
+                    sets_within_rendered[s_name] = s_rows[: len(matched.rows)]
+            build_form_dispatch_payload(
+                parsed,
+                fields_data=norm_fields,
+                sets_data=sets_within_rendered,
+                preserve_existing_user_pair=(ll_seq is not None),
+            )
+            return FormSubmitExecutionResult(
+                status="would_submit",
+                mode=mode,
+                form_id=effective_id,
+                form_name=parsed.form_name,
+                parent_folder_id=effective_parent,
+                ll_seq=parsed.ll_seq if parsed.ll_seq is not None else ll_seq,
+                message=(
+                    f"Dry-run validated {len(norm_fields)} field(s) and "
+                    f"{sum(set_row_counts.values())} set row(s) for "
+                    f"'{parsed.form_name}' (form_id={effective_id})."
+                ),
+                submitted_fields_count=len(norm_fields),
+                submitted_set_rows=set_row_counts,
+                dry_run=True,
+                duration_seconds=round(time.monotonic() - start_time, 3),
+            )
+
+        parsed = self._sync_set_rows_before_submit(
+            session=session,
+            connection=connection,
+            parsed=parsed,
+            form_id=effective_id,
+            parent_folder_id=effective_parent,
+            desired_sets=norm_sets,
+            replace_set_rows=replace_set_rows,
+        )
+
+        effective_sets = dict(norm_sets)
+        if replace_set_rows and ll_seq is not None:
+            for s_name, s_rows in list(effective_sets.items()):
+                if not s_rows:
+                    matched = self._find_set_by_key(parsed.sets, s_name)
+                    if matched is not None and matched.rows:
+                        effective_sets[s_name] = [
+                            {col.field_name: "" for col in matched.rows[0].fields}
+                        ]
+
+        dispatch_items = build_form_dispatch_payload(
+            parsed,
+            fields_data=norm_fields,
+            sets_data=effective_sets,
+            preserve_existing_user_pair=(ll_seq is not None),
+        )
+        submit_html = session.post_form(
+            dispatch_items,
+            step_name="00_014_submit_form",
+        )
+        submit_res = parse_form_submit_response(submit_html)
+        effective_seq = parsed.ll_seq if parsed.ll_seq is not None else ll_seq
+        if mode == "update":
+            msg = (
+                f"Form record (LL_seq={effective_seq}) updated successfully in "
+                f"'{parsed.form_name}' (form_id={effective_id})."
+            )
+        else:
+            msg = (
+                f"Form record created successfully in "
+                f"'{parsed.form_name}' (form_id={effective_id})."
+            )
+
+        return FormSubmitExecutionResult(
+            status="submitted",
+            mode=mode,
+            form_id=effective_id,
+            form_name=parsed.form_name,
+            parent_folder_id=effective_parent,
+            ll_seq=effective_seq,
+            message=msg,
+            submitted_fields_count=len(norm_fields),
+            submitted_set_rows=set_row_counts,
+            dry_run=False,
+            redirect_title=submit_res.redirect_title,
+            duration_seconds=round(time.monotonic() - start_time, 3),
+        )
+
+    @audit_function(
+        "Orchestrator._list_form_data_in_session",
+        params_extractor=lambda self, *, session, connection, form_id, parent_folder_id, start_time: {
+            "form_id": form_id,
+            "parent_folder_id": parent_folder_id,
+        },
+        response_extractor=lambda res: res,
+    )
+    def _list_form_data_in_session(
+        self,
+        *,
+        session: OtcsSession,
+        connection: ConnectionConfig,
+        form_id: str,
+        parent_folder_id: str | None,
+        start_time: float,
+    ) -> FormListDataResult:
+        """Fetch ListData (00_015) and EditForm (00_012) to return max_seq & main fields w/ IDs (no Sets)."""
+        list_html = session.get_page(
+            {
+                "func": "ll",
+                "objid": form_id,
+                "objAction": "ListData",
+                "nexturl": self._build_form_next_url(
+                    connection, folder_id=parent_folder_id, form_id=form_id
+                ),
+            },
+            step_name="00_015_list_form_data",
+        )
+        parsed_list = parse_list_data_page(list_html)
+        parsed_edit = self._fetch_edit_form(
+            session,
+            connection,
+            form_id=form_id,
+            parent_folder_id=parsed_list.parent_folder_id or parent_folder_id,
+            ll_seq=None,
+            step_name="00_012_get_main_field_ids",
+        )
+
+        main_field_map = parsed_edit.main_field_map
+        exact_name_to_id: dict[str, str] = {}
+        lower_name_to_id: dict[str, str] = {}
+        for item in parsed_edit.root_fields:
+            exact_name_to_id.setdefault(item.field_name, item.field_id)
+            lower_name_to_id.setdefault(item.field_name.strip().lower(), item.field_id)
+
+        ordered_main_cols = (
+            parsed_list.main_columns
+            if parsed_list.main_columns
+            else [item.field_name for item in parsed_edit.root_fields]
+        )
+
+        serialized_records: list[dict[str, Any]] = []
+        for rec in parsed_list.records:
+            rec_cols = ordered_main_cols or list(rec.main_fields.keys())
+            rec_fields = []
+            for col_name in rec_cols:
+                fid = exact_name_to_id.get(col_name) or lower_name_to_id.get(
+                    col_name.strip().lower(), ""
+                )
+                rec_fields.append(
+                    {
+                        "field_id": fid,
+                        "field_name": col_name,
+                        "field_value": rec.main_fields.get(col_name, ""),
+                    }
+                )
+            serialized_records.append(
+                {
+                    "ll_seq": rec.ll_seq,
+                    "fields": rec_fields,
+                }
+            )
+
+        effective_id = parsed_list.form_id or parsed_edit.form_id or form_id
+        effective_name = parsed_list.form_name or parsed_edit.form_name
+        effective_parent = (
+            parsed_list.parent_folder_id
+            or parsed_edit.parent_folder_id
+            or parent_folder_id
+            or ""
+        )
+
+        return FormListDataResult(
+            status="ok",
+            form_id=effective_id,
+            form_name=effective_name,
+            parent_folder_id=effective_parent,
+            layout_type=parsed_list.layout_type,
+            total_records=len(serialized_records),
+            max_seq=parsed_list.max_seq,
+            main_field_map=main_field_map,
+            records=serialized_records,
+            duration_seconds=round(time.monotonic() - start_time, 3),
+        )
+
+    def get_form_fields(
+        self,
+        connection: ConnectionConfig,
+        *,
+        form_id: str | None = None,
+        form_name: str | None = None,
+        parent_folder_id: str | None = None,
+        execution: ExecutionConfig | None = None,
+    ) -> FormFieldsSchemaResult:
+        """Endpoint 1: Auth (_authenticate_otds_impl -> authenticate_otds + token) -> EditForm schema."""
+        exec_cfg = execution or ExecutionConfig.from_env()
+        target = form_name or form_id or "form"
+
+        def _exec() -> FormFieldsSchemaResult:
+            start = time.monotonic()
+            with OtcsSession(connection, exec_cfg, transport=self._transport) as session:
+                latest_token = session.authenticate()
+                resolved_id, _, resolved_folder, _ = self._resolve_target_form(
+                    session,
+                    form_id=form_id,
+                    form_name=form_name,
+                    parent_folder_id=parent_folder_id,
+                    latest_token=latest_token,
+                )
+                result, _ = self._get_form_fields_in_session(
+                    session=session,
+                    connection=connection,
+                    form_id=resolved_id,
+                    parent_folder_id=resolved_folder,
+                    start_time=start,
+                )
+                return result
+
+        params_summary = {
+            "form_id": form_id,
+            "form_name": form_name,
+            "parent_folder_id": parent_folder_id,
+        }
+        return self._run_with_audit(
+            connection=connection,
+            exec_cfg=exec_cfg,
+            operation="Orchestrator.get_form_fields",
+            qualified_fn="otcs_form_gen.engine.orchestrator.TemplateOrchestrator.get_form_fields",
+            target_name=target,
+            parent_folder_id=parent_folder_id,
+            sanitized_input={"connection": connection, **params_summary, "execution": exec_cfg},
+            trace_params=params_summary,
+            fn=_exec,
+        )
+
+    def edit_form_record(
+        self,
+        connection: ConnectionConfig,
+        *,
+        ll_seq: int,
+        form_id: str | None = None,
+        form_name: str | None = None,
+        parent_folder_id: str | None = None,
+        execution: ExecutionConfig | None = None,
+    ) -> FormRecordDetailResult:
+        """Endpoint 2: Auth -> EditForm&LL_seq=... (00_013) returning field_id, field_name, field_value."""
+        exec_cfg = execution or ExecutionConfig.from_env()
+        target = form_name or form_id or "form"
+
+        def _exec() -> FormRecordDetailResult:
+            start = time.monotonic()
+            with OtcsSession(connection, exec_cfg, transport=self._transport) as session:
+                latest_token = session.authenticate()
+                resolved_id, _, resolved_folder, _ = self._resolve_target_form(
+                    session,
+                    form_id=form_id,
+                    form_name=form_name,
+                    parent_folder_id=parent_folder_id,
+                    latest_token=latest_token,
+                )
+                return self._edit_form_record_in_session(
+                    session=session,
+                    connection=connection,
+                    form_id=resolved_id,
+                    parent_folder_id=resolved_folder,
+                    ll_seq=ll_seq,
+                    start_time=start,
+                )
+
+        params_summary = {
+            "form_id": form_id,
+            "form_name": form_name,
+            "parent_folder_id": parent_folder_id,
+            "ll_seq": ll_seq,
+        }
+        return self._run_with_audit(
+            connection=connection,
+            exec_cfg=exec_cfg,
+            operation="Orchestrator.edit_form_record",
+            qualified_fn="otcs_form_gen.engine.orchestrator.TemplateOrchestrator.edit_form_record",
+            target_name=target,
+            parent_folder_id=parent_folder_id,
+            sanitized_input={"connection": connection, **params_summary, "execution": exec_cfg},
+            trace_params=params_summary,
+            fn=_exec,
+        )
+
+    def submit_form_record(
+        self,
+        connection: ConnectionConfig,
+        *,
+        form_id: str | None = None,
+        form_name: str | None = None,
+        parent_folder_id: str | None = None,
+        ll_seq: int | None = None,
+        fields_data: dict[str, Any] | None = None,
+        sets_data: dict[str, list[dict[str, Any]]] | None = None,
+        replace_set_rows: bool = True,
+        execution: ExecutionConfig | None = None,
+    ) -> FormSubmitExecutionResult:
+        """Endpoint 3: Auth -> EditForm (00_012 or 00_013) -> form.dispatch (00_014)."""
+        exec_cfg = execution or ExecutionConfig.from_env()
+        target = form_name or form_id or "form"
+
+        def _exec() -> FormSubmitExecutionResult:
+            start = time.monotonic()
+            with OtcsSession(connection, exec_cfg, transport=self._transport) as session:
+                latest_token = session.authenticate()
+                resolved_id, _, resolved_folder, _ = self._resolve_target_form(
+                    session,
+                    form_id=form_id,
+                    form_name=form_name,
+                    parent_folder_id=parent_folder_id,
+                    latest_token=latest_token,
+                )
+                return self._submit_form_record_in_session(
+                    session=session,
+                    connection=connection,
+                    form_id=resolved_id,
+                    parent_folder_id=resolved_folder,
+                    ll_seq=ll_seq,
+                    fields_data=fields_data,
+                    sets_data=sets_data,
+                    replace_set_rows=replace_set_rows,
+                    dry_run=exec_cfg.dry_run,
+                    start_time=start,
+                )
+
+        params_summary = {
+            "form_id": form_id,
+            "form_name": form_name,
+            "parent_folder_id": parent_folder_id,
+            "ll_seq": ll_seq,
+            "field_keys": list((fields_data or {}).keys()),
+            "set_keys": list((sets_data or {}).keys()),
+            "replace_set_rows": replace_set_rows,
+            "dry_run": exec_cfg.dry_run,
+        }
+        return self._run_with_audit(
+            connection=connection,
+            exec_cfg=exec_cfg,
+            operation="Orchestrator.submit_form_record",
+            qualified_fn="otcs_form_gen.engine.orchestrator.TemplateOrchestrator.submit_form_record",
+            target_name=target,
+            parent_folder_id=parent_folder_id,
+            sanitized_input={
+                "connection": connection,
+                "form_id": form_id,
+                "form_name": form_name,
+                "parent_folder_id": parent_folder_id,
+                "ll_seq": ll_seq,
+                "fields": fields_data or {},
+                "sets": sets_data or {},
+                "execution": exec_cfg,
+            },
+            trace_params=params_summary,
+            fn=_exec,
+        )
+
+    def list_form_data(
+        self,
+        connection: ConnectionConfig,
+        *,
+        form_id: str | None = None,
+        form_name: str | None = None,
+        parent_folder_id: str | None = None,
+        execution: ExecutionConfig | None = None,
+    ) -> FormListDataResult:
+        """Endpoint 4: Auth -> ListData (00_015) + EditForm (main field IDs) without Sets."""
+        exec_cfg = execution or ExecutionConfig.from_env()
+        target = form_name or form_id or "form"
+
+        def _exec() -> FormListDataResult:
+            start = time.monotonic()
+            with OtcsSession(connection, exec_cfg, transport=self._transport) as session:
+                latest_token = session.authenticate()
+                resolved_id, _, resolved_folder, _ = self._resolve_target_form(
+                    session,
+                    form_id=form_id,
+                    form_name=form_name,
+                    parent_folder_id=parent_folder_id,
+                    latest_token=latest_token,
+                )
+                return self._list_form_data_in_session(
+                    session=session,
+                    connection=connection,
+                    form_id=resolved_id,
+                    parent_folder_id=resolved_folder,
+                    start_time=start,
+                )
+
+        params_summary = {
+            "form_id": form_id,
+            "form_name": form_name,
+            "parent_folder_id": parent_folder_id,
+        }
+        return self._run_with_audit(
+            connection=connection,
+            exec_cfg=exec_cfg,
+            operation="Orchestrator.list_form_data",
+            qualified_fn="otcs_form_gen.engine.orchestrator.TemplateOrchestrator.list_form_data",
+            target_name=target,
+            parent_folder_id=parent_folder_id,
+            sanitized_input={"connection": connection, **params_summary, "execution": exec_cfg},
+            trace_params=params_summary,
             fn=_exec,
         )

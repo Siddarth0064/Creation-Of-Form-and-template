@@ -19,7 +19,14 @@ from test_orchestrator_mocked import MockOtcsServer  # noqa: E402
 from otcs_form_gen import __version__  # noqa: E402
 from otcs_form_gen.api import create_app  # noqa: E402
 from otcs_form_gen.api.routes import get_orchestrator  # noqa: E402
-from otcs_form_gen.api.schemas import AddWebReportVersionRequest, TemplateFormCreateRequest  # noqa: E402
+from otcs_form_gen.api.schemas import (  # noqa: E402
+    AddWebReportVersionRequest,
+    EditFormRecordRequest,
+    GetFormFieldsRequest,
+    ListFormDataRequest,
+    SubmitFormRecordRequest,
+    TemplateFormCreateRequest,
+)
 from otcs_form_gen.engine import TemplateOrchestrator  # noqa: E402
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -82,6 +89,10 @@ class TestFastApiEndpoints(unittest.TestCase):
                 "POST /api/v1/template-form/create",
                 "POST /template-form/create",
                 "POST /api/v1/webreports/versions/add",
+                "POST /api/v1/forms/fields",
+                "POST /api/v1/forms/edit",
+                "POST /api/v1/forms/submit",
+                "POST /api/v1/forms/list-data",
             ],
         )
         self.assertEqual(
@@ -430,8 +441,18 @@ class TestFastApiEndpoints(unittest.TestCase):
                 "3. Create View (Planned)",
                 "4. Create Template + Table + WebReport + Form (Active)",
                 "5. Add WebReport Version (Active)",
+                "6. Get Form Fields Details (Active)",
+                "7. Edit Specific Form Record (Active)",
+                "8. Submit Form Record Create or Update (Active)",
+                "9. List Form Data (Active)",
             ],
         )
+        env_patch = {
+            "OTDS_DOMAIN": "192.168.1.89:8080",
+            "OTCS_DOMAIN": "192.168.1.89",
+            "OTCS_USERNAME": "Admin",
+            "OTCS_PASSWORD": "secret",
+        }
         # Ensure raw bodies inside Postman requests are valid JSON
         for item in data["item"]:
             body = item["request"].get("body")
@@ -441,33 +462,156 @@ class TestFastApiEndpoints(unittest.TestCase):
                 if item["name"].startswith("4."):
                     self.assertNotIn("connection", parsed_body)
                     self.assertNotIn("execution", parsed_body)
-                    with patch.dict(
-                        os.environ,
-                        {
-                            "OTDS_DOMAIN": "192.168.1.89:8080",
-                            "OTCS_DOMAIN": "192.168.1.89",
-                            "OTCS_USERNAME": "Admin",
-                            "OTCS_PASSWORD": "secret",
-                        },
-                    ):
+                    with patch.dict(os.environ, env_patch):
                         req = TemplateFormCreateRequest.model_validate(parsed_body)
                         self.assertEqual(req.template.name, "Sample_Generated_Template8")
                 elif item["name"].startswith("5."):
                     self.assertNotIn("connection", parsed_body)
                     self.assertNotIn("execution", parsed_body)
-                    with patch.dict(
-                        os.environ,
-                        {
-                            "OTDS_DOMAIN": "192.168.1.89:8080",
-                            "OTCS_DOMAIN": "192.168.1.89",
-                            "OTCS_USERNAME": "Admin",
-                            "OTCS_PASSWORD": "secret",
-                        },
-                    ):
+                    with patch.dict(os.environ, env_patch):
                         wr_req = AddWebReportVersionRequest.model_validate(parsed_body)
                         self.assertEqual(wr_req.webreport_id, "13753")
+                elif item["name"].startswith(("6.", "7.", "8.", "9.")):
+                    self.assertNotIn("connection", parsed_body)
+                    self.assertNotIn("execution", parsed_body)
+                    with patch.dict(os.environ, env_patch):
+                        if item["name"].startswith("6."):
+                            self.assertEqual(
+                                GetFormFieldsRequest.model_validate(parsed_body).form_id, "15054"
+                            )
+                        elif item["name"].startswith("7."):
+                            er = EditFormRecordRequest.model_validate(parsed_body)
+                            self.assertEqual(er.form_id, "15054")
+                            self.assertEqual(er.ll_seq, 1)
+                        elif item["name"].startswith("8."):
+                            sr = SubmitFormRecordRequest.model_validate(parsed_body)
+                            self.assertEqual(sr.form_id, "15054")
+                            self.assertIn("logbook_entries", sr.sets)
+                        else:
+                            self.assertEqual(
+                                ListFormDataRequest.model_validate(parsed_body).form_id, "15054"
+                            )
                 else:
                     self.assertIn("connection", parsed_body)
+
+    def test_form_data_endpoints_dynamic_crud_env_and_audit(self) -> None:
+        app = create_app()
+        server = MockOtcsServer()
+        app.dependency_overrides[get_orchestrator] = lambda: TemplateOrchestrator(
+            transport=httpx.MockTransport(server.handler)
+        )
+        client = TestClient(app)
+
+        env_vars = {
+            "OTDS_DOMAIN": "192.168.1.89:8080",
+            "OTCS_DOMAIN": "192.168.1.89",
+            "OTCS_USERNAME": "Admin",
+            "OTCS_PASSWORD": "secret",
+            "OTCS_AUDIT_LOG": "true",
+            "OTCS_AUDIT_DIR": self._audit_tmp.name,
+        }
+        with patch.dict(os.environ, env_vars):
+            # 1. GET Form Fields (dynamic field_id : field_name including Set)
+            r_fields = client.post("/api/v1/forms/fields", json={"form_id": "15054"})
+            self.assertEqual(r_fields.status_code, 200, msg=r_fields.text)
+            b_fields = r_fields.json()
+            self.assertEqual(b_fields["field_map"]["_1_1_2_1"], "ojt")
+            self.assertEqual(b_fields["field_map"]["_1_1_4_1_5_1"], "ojt_revision")
+            self.assertTrue(b_fields["audit_log_file"])
+            self.assertEqual(r_fields.headers.get("X-Audit-Run-Id"), b_fields["audit_run_id"])
+
+            # 2. Submit New Record (with Set row expansion)
+            r_submit = client.post(
+                "/api/v1/forms/submit?debug_html=false",
+                json={
+                    "form_id": "15054",
+                    "fields": {"ojt": "API-OJT-1", "ojt_title": "FastAPI Title"},
+                    "sets": {
+                        "logbook_entries": [
+                            {"ojt_revision": "R1", "trainee_employee_no": "10"},
+                            {"ojt_revision": "R2", "trainee_employee_no": "20"},
+                        ]
+                    },
+                },
+            )
+            self.assertEqual(r_submit.status_code, 200, msg=r_submit.text)
+            b_submit = r_submit.json()
+            self.assertEqual(b_submit["status"], "submitted")
+            self.assertEqual(b_submit["mode"], "create")
+            self.assertIn("created successfully", b_submit["message"])
+
+            # Verify GxP audit log captured OTDS -> GetRequestToken -> EditForm -> AttrValueAdd -> form.dispatch with secrets masked
+            log_path = Path(b_submit["audit_log_file"])
+            log_text = log_path.read_text(encoding="utf-8")
+            self.assertIn("authenticate_otds", log_text)
+            self.assertIn("fetch_secure_request_token", log_text)
+            self.assertIn("parse_edit_form_page", log_text)
+            self.assertIn("parse_form_submit_response", log_text)
+            self.assertIn("INTEGRITY SEAL (SHA-256)", log_text)
+            self.assertNotIn("secret", log_text)
+            self.assertNotIn(server.expected_ticket, log_text)
+
+            # Inline Set list convenience inside fields[] works transparently too
+            r_inline = client.post(
+                "/api/v1/forms/submit?dry_run=true&audit_log=false",
+                json={
+                    "form_id": "15054",
+                    "fields": {
+                        "ojt": "OJT-INLINE",
+                        "logbook_entries": [{"ojt_revision": "Rev-Inline"}],
+                    },
+                },
+            )
+            self.assertEqual(r_inline.status_code, 200, msg=r_inline.text)
+            self.assertEqual(r_inline.json()["status"], "would_submit")
+            self.assertIsNone(r_inline.json()["audit_log_file"])
+
+            # 3. Edit Specific Form (LL_seq=2)
+            r_edit = client.post("/api/v1/forms/edit", json={"form_id": "15054", "ll_seq": 2})
+            self.assertEqual(r_edit.status_code, 200, msg=r_edit.text)
+            b_edit = r_edit.json()
+            self.assertEqual(b_edit["ll_seq"], 2)
+            vals = {f["field_id"]: f["field_value"] for f in b_edit["fields"]}
+            self.assertEqual(vals["_1_1_2_1"], "API-OJT-1")
+            self.assertEqual(vals["_1_1_4_2_5_1"], "R2")
+
+            # 4. Update Record via Submit w/ LL_seq=2
+            r_upd = client.post(
+                "/api/v1/forms/submit",
+                json={
+                    "form_id": "15054",
+                    "ll_seq": 2,
+                    "fields": {"ojt": "API-OJT-1-UPD"},
+                },
+            )
+            self.assertEqual(r_upd.status_code, 200, msg=r_upd.text)
+            self.assertEqual(r_upd.json()["mode"], "update")
+            self.assertIn("LL_seq=2", r_upd.json()["message"])
+
+            # 5. List Data (max_seq & main fields without Set)
+            r_list = client.post("/api/v1/forms/list-data", json={"form_id": "15054"})
+            self.assertEqual(r_list.status_code, 200, msg=r_list.text)
+            b_list = r_list.json()
+            self.assertEqual(b_list["max_seq"], 2)
+            self.assertEqual(b_list["main_field_map"], {"_1_1_2_1": "ojt", "_1_1_3_1": "ojt_title"})
+            rec2 = {f["field_name"]: f for f in b_list["records"][1]["fields"]}
+            self.assertEqual(rec2["ojt"]["field_id"], "_1_1_2_1")
+            self.assertEqual(rec2["ojt"]["field_value"], "API-OJT-1-UPD")
+
+            # 6. Error mappings: unknown field -> 422, missing form/record -> 404/502
+            bad_fld = client.post(
+                "/api/v1/forms/submit",
+                json={"form_id": "15054", "fields": {"does_not_exist": "x"}},
+            )
+            self.assertEqual(bad_fld.status_code, 422)
+            self.assertEqual(bad_fld.json()["error"], "config_validation_error")
+
+            missing_form = client.post(
+                "/api/v1/forms/fields",
+                json={"form_name": "MissingForm", "parent_folder_id": "11391"},
+            )
+            self.assertEqual(missing_form.status_code, 404)
+            self.assertEqual(missing_form.json()["error"], "template_not_found")
 
 
 if __name__ == "__main__":

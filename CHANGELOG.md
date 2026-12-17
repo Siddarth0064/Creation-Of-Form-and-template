@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.13.0] - 2026-12-17
+### Added
+- **4 Dynamic Schema-Agnostic Form Data CRUD Endpoints (`00_012` – `00_015`, `Form_ListData`)**:
+  - Added `src/otcs_form_gen/parsers/form_data_parser.py` implementing dynamic OTCS HTML parsing across arbitrary Forms (`parse_edit_form_page`, `parse_list_data_page`, `parse_form_submit_response`, `build_form_dispatch_payload`, `build_attr_value_add_payload`, `build_attr_value_delete_payload`, `build_sample_submit_payload`) with 4-stage label discovery, widget normalization (`text`, `integer`, `textarea`, `checkbox`, `user`, `date`, `datetime`, `select`, `radio`, `custom`), multi-row Set detection, and auto-detection of both `ListData` layouts (`section_cards` with Sets & `tabular` without Sets).
+  - Added modular orchestrator methods and session helpers on `TemplateOrchestrator` (`get_form_fields`, `edit_form_record`, `submit_form_record`, `list_form_data`) authenticating exclusively via `_authenticate_otds_impl` → `authenticate_otds` → `fetch_secure_request_token`, with full GxP audit trail (`@audit_function`, `execute_api_with_audit`) and `?debug_html=` support.
+  - Added common `.env`-backed request schemas (`FormTargetRequest`, `GetFormFieldsRequest`, `EditFormRecordRequest`, `SubmitFormRecordRequest`, `ListFormDataRequest`) and FastAPI router `src/otcs_form_gen/api/routes/forms.py` exposing `POST /api/v1/forms/fields`, `POST /api/v1/forms/edit`, `POST /api/v1/forms/submit`, and `POST /api/v1/forms/list-data`.
+  - Updated `postman/OTCS_Form_Template_API.postman_collection.json`, `docs/API_ENDPOINTS.md`, `README.md`, and added parser, mocked end-to-end orchestrator, and FastAPI integration tests (`71` tests passing).
+
 ## [0.12.0] - 2026-12-17
 ### Added
 - **Add WebReport Version Endpoint (`POST /api/v1/webreports/versions/add`) & Modular REST Auth (`00_010`–`00_011`)**:

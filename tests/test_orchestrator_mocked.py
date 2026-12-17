@@ -82,6 +82,61 @@ class MockOtcsServer:
             "13753": [{"filename": "initial.html", "content": "v1..v5"}] * 5,
             "11569": [],
         }
+        # Stateful dynamic OTCS Form records for Form CRUD tests (14681=no Set, 15054=with Set, 15999=empty)
+        self.form_records: dict[str, list[dict[str, object]]] = {
+            "14681": [
+                {
+                    "seq": 1,
+                    "fields": {
+                        "document_number": "DOC-001",
+                        "form_template_id": 14990,
+                        "fields": "Initial fields",
+                        "is_active": True,
+                        "created_by": {"id": "1000", "name": "Admin"},
+                        "created_on": "2026-12-17T08:00:00",
+                    },
+                    "sets": {},
+                },
+                {
+                    "seq": 2,
+                    "fields": {
+                        "document_number": "222",
+                        "form_template_id": 222,
+                        "fields": "2",
+                        "is_active": True,
+                        "created_by": {"id": "1000", "name": "Admin"},
+                        "created_on": "2026-12-17T08:00:00",
+                    },
+                    "sets": {},
+                },
+            ],
+            "15054": [
+                {
+                    "seq": 1,
+                    "fields": {
+                        "ojt": "OJT-001",
+                        "ojt_title": "Initial Training",
+                    },
+                    "sets": {
+                        "logbook_entries": [
+                            {
+                                "ojt_revision": "Rev 1",
+                                "trainee_employee_no": "0085",
+                                "date_of_completed_training": "2026-12-23",
+                                "qa_review_initials_date": {"id": "1000", "name": "Admin"},
+                            },
+                            {
+                                "ojt_revision": "Rev 2",
+                                "trainee_employee_no": "0086",
+                                "date_of_completed_training": "2026-12-24",
+                                "qa_review_initials_date": None,
+                            },
+                        ]
+                    },
+                }
+            ],
+            "15999": [],
+        }
 
     def _next_token(self) -> str:
         self.token_seq += 1
@@ -242,6 +297,26 @@ class MockOtcsServer:
 
             if action == "editformtemplate":
                 return httpx.Response(200, text=self._render_painter_html(self.committed_attrs, cache_id="900"))
+
+            if action == "EditForm":
+                form_id = params.get("objid", "")
+                if form_id not in self.form_records:
+                    return httpx.Response(
+                        200,
+                        text="<html><head><title>Content Server Error</title></head><body><div class='errorMessage'>Form not found.</div></body></html>",
+                    )
+                seq_raw = params.get("LL_seq")
+                seq_num = int(seq_raw) if seq_raw and seq_raw.isdigit() else None
+                return httpx.Response(200, text=self._render_mock_edit_form(form_id, seq_num=seq_num))
+
+            if action == "ListData":
+                form_id = params.get("objid", "")
+                if form_id not in self.form_records:
+                    return httpx.Response(
+                        200,
+                        text="<html><head><title>Content Server Error</title></head><body><div class='errorMessage'>Form not found.</div></body></html>",
+                    )
+                return httpx.Response(200, text=self._render_mock_list_data(form_id))
 
         # POST requests to cs.exe
         fields = _parse_multipart_fields(request)
@@ -445,7 +520,362 @@ class MockOtcsServer:
                     ),
                 )
 
+        if func in ("form.AttrValueAdd", "form.AttrValueDelete"):
+            return self._handle_mock_form_row_change(fields, is_add=(func == "form.AttrValueAdd"))
+
+        if func == "form.dispatch":
+            return self._handle_mock_form_dispatch(fields)
+
         return httpx.Response(400, text=f"Unhandled action {action}")
+
+    def _render_mock_edit_form(
+        self,
+        form_id: str,
+        *,
+        seq_num: int | None = None,
+        set_row_count_override: int | None = None,
+    ) -> str:
+        tok = self._next_token()
+        records = self.form_records[form_id]
+        rec_data: dict[str, object] | None = None
+        if seq_num is not None:
+            rec_data = next((r for r in records if r["seq"] == seq_num), None)
+            if rec_data is None:
+                return "<html><head><title>Content Server Error</title></head><body><div class='errorMessage'>Record sequence not found.</div></body></html>"
+
+        seq_clause = f",'LL_Seq'={seq_num}" if seq_num is not None else ""
+        if form_id == "14681":
+            form_name = "form builder master data form"
+            parent_id = "14989"
+            tpl_id = "14990"
+            fvals = rec_data["fields"] if rec_data else {}
+            doc_num = str(fvals.get("document_number", ""))
+            tpl_int = "" if fvals.get("form_template_id") is None else str(fvals["form_template_id"])
+            notes_val = str(fvals.get("fields", ""))
+            chk_attr = " checked" if fvals.get("is_active") else ""
+            usr = fvals.get("created_by") or {}
+            uid = str(usr.get("id", "")) if isinstance(usr, dict) else ""
+            uname = str(usr.get("name", "")) if isinstance(usr, dict) else ""
+            iso_dt = str(fvals.get("created_on") or "")
+            if iso_dt and "T" in iso_dt:
+                d_part, t_part = iso_dt.split("T", 1)
+                yy, mm, dd = (int(x) for x in d_part.split("-"))
+                hh, mi, ss = (int(x) for x in t_part.split(":"))
+                oscript_dt = f"D/{yy}/{mm}/{dd}:{hh}:{mi}:{ss}"
+                picker_dt = f"{mm:02d}/{dd:02d}/{yy:04d}"
+                hr12 = str(hh % 12)
+                ampm_v = "1" if hh < 12 else "2"
+            else:
+                oscript_dt, picker_dt, hr12, mi, ampm_v = "?", "", "-1", -1, "-1"
+
+            body_rows = (
+                f"<tr><td class='label'>document_number:</td><td><input type='text' name='_1_1_2_1' title='document_number' value='{doc_num}' maxlength='32'></td></tr>"
+                f"<tr><td class='label'>form_template_id:</td><td><input type='text' name='_1_1_4_1' pattern='[-+]?[0-9]*[.,]?[0-9]+' title=\"The value of the attribute 'form_template_id' must be an integer.\" value='{tpl_int}'></td></tr>"
+                f"<tr><td class='label'>fields:</td><td><textarea name='_1_1_14_1' title='fields'>{notes_val}</textarea></td></tr>"
+                f"<tr><td class='label'>is_active:</td><td><input type='CHECKBOX' name='_1_1_15_1' value='1'{chk_attr}></td></tr>"
+                f"<tr><td class='label'>created_by:</td><td>"
+                f"<input type='hidden' name='_1_1_16_1_ID' value='{uid}'>"
+                f"<input type='hidden' name='_1_1_16_1_SavedName' value='{uname}'>"
+                f"<input type='TEXT' name='_1_1_16_1_Name' value='{uname}' alt='Select User'></td></tr>"
+                f"<tr><td class='label'>created_on:</td><td>"
+                f"<input type='hidden' name='_1_1_17_1' value='{oscript_dt}'>"
+                f"<input type='hidden' name='_1_1_17_1_dirtyFlag' value='0'>"
+                f"<input type='text' name='_datepicker__1_1_17_1' value='{picker_dt}'>"
+                f"<select name='_1_1_17_1_hour'><option value='-1' {'selected' if hr12=='-1' else ''}>Hour</option>"
+                + "".join(f"<option value='{h}' {'selected' if hr12==str(h) else ''}>{h}</option>" for h in range(12))
+                + f"</select><select name='_1_1_17_1_minute'><option value='-1' {'selected' if mi==-1 else ''}>Minute</option>"
+                + "".join(f"<option value='{m}' {'selected' if mi==m else ''}>{m:02d}</option>" for m in range(60))
+                + f"</select><select name='_1_1_17_1_ampm'><option value='-1'>AM/PM</option>"
+                + f"<option value='1' {'selected' if ampm_v=='1' else ''}>AM</option>"
+                + f"<option value='2' {'selected' if ampm_v=='2' else ''}>PM</option></select>"
+                + "<input type='hidden' name='_1_1_17_1_second' value='0'></td></tr>"
+            )
+            set_section = ""
+            state_rows = 0
+        elif form_id == "15999":
+            form_name = "Empty Custom Form"
+            parent_id = "11391"
+            tpl_id = "14800"
+            body_rows = "<tr><td class='label'>sample_code:</td><td><input type='text' name='_1_1_2_1' title='sample_code' value=''></td></tr>"
+            set_section = ""
+            state_rows = 0
+        else:
+            form_name = "Form - logbook_for_ojt"
+            parent_id = "14339"
+            tpl_id = "14786"
+            fvals = rec_data["fields"] if rec_data else {}
+            set_rows = list((rec_data["sets"] or {}).get("logbook_entries", [])) if rec_data else [{}]
+            if set_row_count_override is not None:
+                while len(set_rows) < set_row_count_override:
+                    set_rows.append({})
+                set_rows = set_rows[:set_row_count_override]
+            state_rows = len(set_rows)
+            body_rows = (
+                f"<tr><td class='label'>ojt:</td><td><input type='text' name='_1_1_2_1' title='ojt' value='{fvals.get('ojt', '')}' maxlength='254'></td></tr>"
+                f"<tr><td class='label'>ojt_title:</td><td><input type='text' name='_1_1_3_1' title='ojt_title' value='{fvals.get('ojt_title', '')}' maxlength='254'></td></tr>"
+            )
+            rows_html = []
+            for r_idx, r_data in enumerate(set_rows, start=1):
+                rev = str(r_data.get("ojt_revision", ""))
+                emp_no = str(r_data.get("trainee_employee_no", ""))
+                d_val = str(r_data.get("date_of_completed_training") or "")
+                if d_val and "-" in d_val:
+                    yy, mm, dd = (int(x) for x in d_val.split("-")[:3])
+                    os_d = f"D/{yy}/{mm}/{dd}:0:0:0"
+                    pk_d = f"{mm:02d}/{dd:02d}/{yy:04d}"
+                else:
+                    os_d, pk_d = "?", ""
+                qa = r_data.get("qa_review_initials_date") or {}
+                qa_id = str(qa.get("id", "")) if isinstance(qa, dict) else ""
+                qa_name = str(qa.get("name", "")) if isinstance(qa, dict) else ""
+                add_btn = (
+                    f"<a href='#' onclick=\"addRowSubmit( '_1_1_4', '{state_rows + 1}' )\">Add</a>"
+                    if r_idx == state_rows
+                    else ""
+                )
+                del_btn = (
+                    f"<a href='#' onclick=\"delRowSubmit( '_1_1_4_{r_idx}', 'Delete row?' )\">Del</a>"
+                    if state_rows > 1
+                    else ""
+                )
+                rows_html.append(
+                    f"<tr class='browseRow1'>"
+                    f"<td class='browseItemName'><input type='text' name='_1_1_4_{r_idx}_5_1' value='{rev}'></td>"
+                    f"<td class='browseItemName'><input type='text' name='_1_1_4_{r_idx}_6_1' value='{emp_no}'></td>"
+                    f"<td class='browseItemName'>"
+                    f"<input type='hidden' name='_1_1_4_{r_idx}_7_1' value='{os_d}'>"
+                    f"<input type='hidden' name='_1_1_4_{r_idx}_7_1_dirtyFlag' value='0'>"
+                    f"<input type='text' name='_datepicker__1_1_4_{r_idx}_7_1' value='{pk_d}'>"
+                    f"<input type='hidden' name='_1_1_4_{r_idx}_7_1_second' value='0'>"
+                    f"</td>"
+                    f"<td class='browseItemName'>"
+                    f"<input type='hidden' name='_1_1_4_{r_idx}_9_1_ID' value='{qa_id}'>"
+                    f"<input type='hidden' name='_1_1_4_{r_idx}_9_1_SavedName' value='{qa_name}'>"
+                    f"<input type='TEXT' name='_1_1_4_{r_idx}_9_1_Name' value='{qa_name}' alt='Select User'>"
+                    f"</td>"
+                    f"<td class='addDeleteBox'>{add_btn}{del_btn}</td>"
+                    f"</tr>"
+                )
+            set_section = (
+                "<tr><td><table><tr><td class='browseBoxHeader'>logbook_entries</td></tr></table></td></tr>"
+                "<tr><td><table>"
+                "<tr class='browseListHeader'>"
+                "<td class='browseListHeaderName'>ojt_revision</td>"
+                "<td class='browseListHeaderName'>trainee_employee_no</td>"
+                "<td class='browseListHeaderName'>date_of_completed_training</td>"
+                "<td class='browseListHeaderName'>qa_review_initials_date</td>"
+                "<td class='browseListHeaderName'>Row</td>"
+                "</tr>"
+                + "".join(rows_html)
+                + "</table></td></tr>"
+            )
+
+        ll_func_vals = (
+            f"A<1,?,'func'='Form.SubmitForm','LL_ReadOnly'=false{seq_clause},"
+            f"'LL_TemplateID'={tpl_id},'LL_TemplateVersion'=1,'nodeID'={form_id}>"
+        )
+        form_blob = json.dumps({"form_id": form_id, "seq": seq_num, "set_rows": state_rows})
+        otvar = (
+            "{\\u0022node\\u0022:{\\u0022ID\\u0022:"
+            + form_id
+            + ",\\u0022name\\u0022:\\u0022"
+            + form_name
+            + "\\u0022,\\u0022parentID\\u0022:"
+            + parent_id
+            + "}}"
+        )
+        return (
+            f"<html><head><title>Edit {form_name}</title>"
+            f"<script>var OTvar = jQuery.parseJSON( '{otvar}' );</script></head><body>"
+            f"<form name='myForm' action='/otcs/cs.exe' method='POST' enctype='multipart/form-data'>"
+            f"<input type='hidden' name='secureRequestToken' value='{tok}'>"
+            f"<input type='hidden' name='func' value='form.dispatch'>"
+            f"<input type='hidden' name='LL_FUNC_VALUES' value=\"{ll_func_vals}\">"
+            f"<input type='hidden' name='LL_AttrCacheID' value='0'>"
+            f"<input type='hidden' name='LL_AttrFieldName' value=''>"
+            f"<input type='hidden' name='LL_AttrFieldIndex' value='0'>"
+            f"<input type='hidden' name='LL_NextURL' value=''>"
+            f"<input type='hidden' name='LL_FormData' value='{form_blob}'>"
+            f"<table>{body_rows}{set_section}</table></form></body></html>"
+        )
+
+    def _handle_mock_form_row_change(
+        self, fields: dict[str, str], *, is_add: bool
+    ) -> httpx.Response:
+        blob = json.loads(fields["LL_FormData"])
+        form_id = str(blob["form_id"])
+        seq_num = blob.get("seq")
+        cur_rows = int(blob.get("set_rows", 1))
+        new_rows = cur_rows + 1 if is_add else max(1, cur_rows - 1)
+        return httpx.Response(
+            200,
+            text=self._render_mock_edit_form(
+                form_id, seq_num=seq_num, set_row_count_override=new_rows
+            ),
+        )
+
+    def _handle_mock_form_dispatch(self, fields: dict[str, str]) -> httpx.Response:
+        blob = json.loads(fields["LL_FormData"])
+        form_id = str(blob["form_id"])
+        seq_num = blob.get("seq")
+        set_rows_count = int(blob.get("set_rows", 0))
+
+        if form_id == "14681":
+            updated_fields: dict[str, object] = {
+                "document_number": fields.get("_1_1_2_1", ""),
+                "form_template_id": int(fields["_1_1_4_1"]) if fields.get("_1_1_4_1", "").strip() else None,
+                "fields": fields.get("_1_1_14_1", ""),
+                "is_active": fields.get("_1_1_15_1") == "1",
+                "created_by": (
+                    {"id": fields.get("_1_1_16_1_ID", ""), "name": fields.get("_1_1_16_1_Name", "")}
+                    if fields.get("_1_1_16_1_ID") or fields.get("_1_1_16_1_Name")
+                    else None
+                ),
+                "created_on": (
+                    fields.get("_1_1_17_1", "")
+                    if fields.get("_1_1_17_1", "?") != "?"
+                    else None
+                ),
+            }
+            if isinstance(updated_fields["created_on"], str) and updated_fields["created_on"].startswith("D/"):
+                parts = updated_fields["created_on"][2:].split(":")
+                yy, mm, dd = (int(x) for x in parts[0].split("/"))
+                hh, mi, ss = int(parts[1]), int(parts[2]), int(parts[3])
+                updated_fields["created_on"] = f"{yy:04d}-{mm:02d}-{dd:02d}T{hh:02d}:{mi:02d}:{ss:02d}"
+            updated_sets: dict[str, list[dict[str, object]]] = {}
+        else:
+            updated_fields = {
+                "ojt": fields.get("_1_1_2_1", ""),
+                "ojt_title": fields.get("_1_1_3_1", ""),
+            }
+            rows_out: list[dict[str, object]] = []
+            for r_idx in range(1, max(1, set_rows_count) + 1):
+                raw_dt = fields.get(f"_1_1_4_{r_idx}_7_1", "?")
+                iso_dt = None
+                if raw_dt and raw_dt.startswith("D/"):
+                    dpart = raw_dt[2:].split(":")[0].split("/")
+                    iso_dt = f"{int(dpart[0]):04d}-{int(dpart[1]):02d}-{int(dpart[2]):02d}"
+                qa_id = fields.get(f"_1_1_4_{r_idx}_9_1_ID", "")
+                qa_name = fields.get(f"_1_1_4_{r_idx}_9_1_Name", "")
+                rows_out.append(
+                    {
+                        "ojt_revision": fields.get(f"_1_1_4_{r_idx}_5_1", ""),
+                        "trainee_employee_no": fields.get(f"_1_1_4_{r_idx}_6_1", ""),
+                        "date_of_completed_training": iso_dt,
+                        "qa_review_initials_date": (
+                            {"id": qa_id, "name": qa_name} if (qa_id or qa_name) else None
+                        ),
+                    }
+                )
+            updated_sets = {"logbook_entries": rows_out}
+
+        records = self.form_records[form_id]
+        if seq_num is None:
+            new_seq = max((int(r["seq"]) for r in records), default=0) + 1
+            records.append({"seq": new_seq, "fields": updated_fields, "sets": updated_sets})
+        else:
+            target = next(r for r in records if r["seq"] == seq_num)
+            target["fields"] = updated_fields
+            target["sets"] = updated_sets
+
+        tok = self._next_token()
+        return httpx.Response(
+            200,
+            text=(
+                f"<html><head><title>Form And Template Creation PlayZone</title>"
+                f"<script>var reqAction = 'browse';</script></head><body>"
+                f"<form name='BrowseViewFrm'><input type='hidden' name='secureRequestToken' value='{tok}'></form>"
+                f"</body></html>"
+            ),
+        )
+
+    def _render_mock_list_data(self, form_id: str) -> str:
+        tok = self._next_token()
+        records = self.form_records[form_id]
+        if form_id == "14681":
+            form_name = "form builder master data form"
+            parent_id = "14989"
+            cols = ["document_number", "form_template_id", "fields", "is_active", "created_by", "created_on"]
+            hdr = (
+                "<tr class='browseListHeader'>"
+                "<td class='browseListHeaderType'>Edit</td>"
+                "<td class='browseListHeaderType'>Delete</td>"
+                + "".join(f"<td class='browseListHeaderType'>{c}</td>" for c in cols)
+                + "</tr>"
+            )
+            row_trs = []
+            for idx, r in enumerate(records):
+                seq = int(r["seq"])
+                fv = r["fields"]
+                prev_s = seq - 1 if idx > 0 else 0
+                next_s = records[idx + 1]["seq"] if idx + 1 < len(records) else seq
+                usr = fv.get("created_by")
+                usr_str = usr["name"] if isinstance(usr, dict) else ""
+                cells = [
+                    str(fv.get("document_number") or ""),
+                    "" if fv.get("form_template_id") is None else str(fv["form_template_id"]),
+                    str(fv.get("fields") or ""),
+                    str(bool(fv.get("is_active"))),
+                    usr_str,
+                    str(fv.get("created_on") or ""),
+                ]
+                row_trs.append(
+                    f"<tr class='browseRow?'>"
+                    f"<td><a href='/otcs/cs.exe?func=ll&amp;objId={form_id}&amp;objAction=EditForm&amp;LL_seq={seq}&amp;LL_seqprev={prev_s}&amp;LL_seqnext={next_s}'>Edit</a></td>"
+                    f"<td><a href='/otcs/cs.exe?func=ll&amp;objId={form_id}&amp;objAction=DeleteStored&amp;LL_Seq={seq}&amp;LL_VisualSeq={seq}'>Delete</a></td>"
+                    + "".join(f"<td>{c}</td>" for c in cells)
+                    + "</tr>"
+                )
+            table_html = f"<table>{hdr}{''.join(row_trs)}</table>"
+        elif form_id == "15999":
+            form_name = "Empty Custom Form"
+            parent_id = "11391"
+            table_html = "<p>No records</p>"
+        else:
+            form_name = "Form - logbook_for_ojt"
+            parent_id = "14339"
+            blocks = []
+            for idx, r in enumerate(records):
+                seq = int(r["seq"])
+                fv = r["fields"]
+                prev_s = seq - 1 if idx > 0 else 0
+                next_s = records[idx + 1]["seq"] if idx + 1 < len(records) else 0
+                blocks.append(
+                    f"<tr><td class='listdatasectionlabel' colspan='4'>Record {idx + 1}: "
+                    f"<a href='/otcs/cs.exe?func=ll&amp;objId={form_id}&amp;objAction=EditForm&amp;LL_seq={seq}&amp;LL_seqprev={prev_s}&amp;LL_seqnext={next_s}'>Edit</a> "
+                    f"<a href='/otcs/cs.exe?func=ll&amp;objId={form_id}&amp;objAction=DeleteStored&amp;LL_Seq={seq}&amp;LL_VisualSeq={seq}'>Delete</a></td></tr>"
+                    f"<tr><td class='label'><label for='ojt'>ojt</label></td><td class='valueStatic' id='ojt'>{fv.get('ojt', '')}</td></tr>"
+                    f"<tr><td class='label'><label for='ojt_title'>ojt_title</label></td><td class='valueStatic' id='ojt_title'>{fv.get('ojt_title', '')}</td></tr>"
+                    "<tr><td class='label' colspan='4'>Set: logbook_entries</td></tr>"
+                )
+                for sr_i, sr in enumerate(r["sets"].get("logbook_entries", []), start=1):
+                    qa = sr.get("qa_review_initials_date")
+                    qa_txt = qa["name"] if isinstance(qa, dict) else ""
+                    blocks.append(
+                        f"<tr><td class='label' colspan='4'>Row {sr_i}:</td></tr>"
+                        f"<tr><td class='label'><label for='ojt_revision'>ojt_revision</label></td><td class='valueStatic' id='ojt_revision'>{sr.get('ojt_revision', '')}</td></tr>"
+                        f"<tr><td class='label'><label for='trainee_employee_no'>trainee_employee_no</label></td><td class='valueStatic' id='trainee_employee_no'>{sr.get('trainee_employee_no', '')}</td></tr>"
+                        f"<tr><td class='label'><label for='date_of_completed_training'>date_of_completed_training</label></td><td class='valueStatic' id='date_of_completed_training'>{sr.get('date_of_completed_training') or ''}</td></tr>"
+                        f"<tr><td class='label'><label for='qa_review_initials_date'>qa_review_initials_date</label></td><td class='valueStatic' id='qa_review_initials_date'>{qa_txt}</td></tr>"
+                    )
+            table_html = f"<table>{''.join(blocks)}</table>"
+
+        otvar = (
+            "{\\u0022node\\u0022:{\\u0022ID\\u0022:"
+            + form_id
+            + ",\\u0022name\\u0022:\\u0022"
+            + form_name
+            + "\\u0022,\\u0022parentID\\u0022:"
+            + parent_id
+            + "}}"
+        )
+        return (
+            f"<html><head><title>List Data for Form {form_name}</title>"
+            f"<script>var OTvar = jQuery.parseJSON( '{otvar}' );</script></head><body>"
+            f"<form name='ListDataActions'>"
+            f"<input type='hidden' name='secureRequestToken' value='{tok}'>"
+            f"{table_html}</form></body></html>"
+        )
 
     def _render_listviews_html(self, tpl_id: str, *, tok: str) -> str:
         tpl_name = self.template_name or "Sample_Generated_Template"
@@ -1131,6 +1561,137 @@ class TestOrchestratorMocked(unittest.TestCase):
                 html_code="<div>bad auth</div>",
                 execution=bad_cfg.execution,
             )
+
+    def test_dynamic_form_data_crud_across_different_forms_and_sets(self) -> None:
+        cfg = load_param_dict(self._base_param())
+        server = MockOtcsServer()
+        orchestrator = TemplateOrchestrator(transport=httpx.MockTransport(server.handler))
+
+        # 1. Endpoint 1: Get Form Fields (no Set: 14681, with Set: 15054)
+        f14681 = orchestrator.get_form_fields(
+            cfg.connection, form_id="14681", execution=cfg.execution
+        )
+        self.assertEqual(f14681.status, "ok")
+        self.assertEqual(f14681.form_id, "14681")
+        self.assertEqual(f14681.parent_folder_id, "14989")
+        self.assertEqual(f14681.set_count, 0)
+        self.assertEqual(f14681.field_map["_1_1_2_1"], "document_number")
+        self.assertEqual(f14681.field_map["_1_1_16_1"], "created_by")
+        self.assertEqual(f14681.field_map["_1_1_17_1"], "created_on")
+        # Confirm OTDS auth + GetRequestToken ran (never REST auth)
+        self.assertTrue(any(c["step"] == "otds_auth" for c in server.calls))
+        self.assertTrue(any(c["step"] == "GetRequestToken" for c in server.calls))
+        self.assertFalse(any(c["step"] == "POST:rest_auth" for c in server.calls))
+
+        f15054 = orchestrator.get_form_fields(
+            cfg.connection, form_id="15054", execution=cfg.execution
+        )
+        self.assertEqual(f15054.set_count, 1)
+        self.assertEqual(f15054.field_map["_1_1_2_1"], "ojt")
+        self.assertEqual(f15054.field_map["_1_1_4_1_5_1"], "ojt_revision")
+        self.assertEqual(f15054.field_map["_1_1_4_1_9_1"], "qa_review_initials_date")
+
+        # 2. Endpoint 3 Dry-Run makes zero POST form.dispatch calls
+        before_posts = len([c for c in server.calls if str(c["step"]).startswith("POST:")])
+        dry = orchestrator.submit_form_record(
+            cfg.connection,
+            form_id="15054",
+            fields_data={"ojt": "OJT-DRY"},
+            sets_data={"logbook_entries": [{"ojt_revision": "R1"}]},
+            execution=load_param_dict({**self._base_param(), "execution": {"dry_run": True}}).execution,
+        )
+        self.assertEqual(dry.status, "would_submit")
+        self.assertTrue(dry.dry_run)
+        after_dry_posts = len([c for c in server.calls if str(c["step"]).startswith("POST:")])
+        self.assertEqual(before_posts, after_dry_posts)
+
+        # 3. Endpoint 3 Insert w/ Multi-Row Set (triggers AttrValueAdd before form.dispatch)
+        created = orchestrator.submit_form_record(
+            cfg.connection,
+            form_id="15054",
+            fields_data={"ojt": "OJT-NEW", "ojt_title": "Dynamic Multi Row"},
+            sets_data={
+                "logbook_entries": [
+                    {
+                        "ojt_revision": "Rev A",
+                        "trainee_employee_no": "101",
+                        "date_of_completed_training": "2026-12-20",
+                        "qa_review_initials_date": {"id": "1000", "name": "Admin"},
+                    },
+                    {
+                        "ojt_revision": "Rev B",
+                        "trainee_employee_no": "102",
+                        "date_of_completed_training": "2026-12-21",
+                    },
+                ]
+            },
+            execution=cfg.execution,
+        )
+        self.assertEqual(created.status, "submitted")
+        self.assertEqual(created.mode, "create")
+        self.assertIn("created successfully", created.message)
+
+        # 4. Endpoint 4 List Data: max_seq=2 & returns ONLY main fields with field_id (no Set)
+        listed_15054 = orchestrator.list_form_data(
+            cfg.connection, form_id="15054", execution=cfg.execution
+        )
+        self.assertEqual(listed_15054.layout_type, "section_cards")
+        self.assertEqual(listed_15054.max_seq, 2)
+        self.assertEqual(listed_15054.total_records, 2)
+        self.assertEqual(listed_15054.main_field_map, {"_1_1_2_1": "ojt", "_1_1_3_1": "ojt_title"})
+        rec2_main = {f["field_name"]: f for f in listed_15054.records[1]["fields"]}
+        self.assertEqual(rec2_main["ojt"]["field_id"], "_1_1_2_1")
+        self.assertEqual(rec2_main["ojt"]["field_value"], "OJT-NEW")
+        self.assertNotIn("ojt_revision", rec2_main)
+
+        # 5. Endpoint 2 Edit Form Record (includes Set rows and values)
+        edited_15054 = orchestrator.edit_form_record(
+            cfg.connection, form_id="15054", ll_seq=2, execution=cfg.execution
+        )
+        self.assertEqual(edited_15054.ll_seq, 2)
+        by_id = {f["field_id"]: f for f in edited_15054.fields}
+        self.assertEqual(by_id["_1_1_2_1"]["field_value"], "OJT-NEW")
+        self.assertEqual(by_id["_1_1_4_2_5_1"]["field_value"], "Rev B")
+        self.assertEqual(by_id["_1_1_4_1_9_1"]["field_value"], {"id": "1000", "name": "Admin"})
+
+        # 6. Endpoint 3 Update Record (field_id key + shrinking Set row via AttrValueDelete + partial fields)
+        updated = orchestrator.submit_form_record(
+            cfg.connection,
+            form_id="15054",
+            ll_seq=2,
+            fields_data={"_1_1_2_1": "OJT-UPDATED"},
+            sets_data={"logbook_entries": [{"ojt_revision": "Rev Single", "trainee_employee_no": "999"}]},
+            execution=cfg.execution,
+        )
+        self.assertEqual(updated.status, "submitted")
+        self.assertEqual(updated.mode, "update")
+        self.assertEqual(updated.ll_seq, 2)
+        self.assertIn("LL_seq=2", updated.message)
+
+        after_upd = orchestrator.edit_form_record(
+            cfg.connection, form_id="15054", ll_seq=2, execution=cfg.execution
+        )
+        after_map = {f["field_name"]: f["field_value"] for f in after_upd.fields}
+        self.assertEqual(after_map["ojt"], "OJT-UPDATED")
+        self.assertEqual(after_map["ojt_title"], "Dynamic Multi Row")  # untouched field preserved
+        self.assertEqual(after_upd.sets[0]["row_count"], 1)
+
+        # 7. Tabular (14681) + Empty Form (15999) ListData
+        listed_14681 = orchestrator.list_form_data(
+            cfg.connection, form_id="14681", execution=cfg.execution
+        )
+        self.assertEqual(listed_14681.layout_type, "tabular")
+        self.assertEqual(listed_14681.max_seq, 2)
+        rec1_fields = {f["field_name"]: f for f in listed_14681.records[0]["fields"]}
+        self.assertEqual(rec1_fields["document_number"]["field_id"], "_1_1_2_1")
+        self.assertEqual(rec1_fields["created_by"]["field_value"], "Admin")
+
+        listed_empty = orchestrator.list_form_data(
+            cfg.connection, form_id="15999", execution=cfg.execution
+        )
+        self.assertEqual(listed_empty.layout_type, "empty")
+        self.assertEqual(listed_empty.max_seq, 0)
+        self.assertEqual(listed_empty.main_field_map, {"_1_1_2_1": "sample_code"})
 
 
 if __name__ == "__main__":

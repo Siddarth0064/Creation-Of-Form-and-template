@@ -7,11 +7,13 @@ import unittest
 
 from otcs_form_gen.client.exceptions import (
     AuthError,
+    ConfigValidationError,
     FormParseError,
     OtcsServerError,
     TemplateNotFoundError,
 )
 from otcs_form_gen.parsers import (
+    build_form_dispatch_payload,
     find_row_by_name_and_type,
     find_template_row,
     parse_add_webreport_version_response,
@@ -19,7 +21,10 @@ from otcs_form_gen.parsers import (
     parse_create_attr_form,
     parse_create_form_step2,
     parse_create_webreport_form,
+    parse_edit_form_page,
+    parse_form_submit_response,
     parse_functions_menu_for_form,
+    parse_list_data_page,
     parse_list_views_page,
     parse_painter_form,
     parse_publish_table_response,
@@ -521,6 +526,146 @@ class TestParsersOnCaptures(unittest.TestCase):
             parse_add_webreport_version_response('{"error":"Version locked"}', status_code=400)
         with self.assertRaises(FormParseError):
             parse_add_webreport_version_response('{"unexpected": true}', status_code=200)
+
+    def test_parse_00_012_00_013_edit_form_and_custom_widgets(self) -> None:
+        # 1. Insert form without Sets (00_012)
+        f12 = parse_edit_form_page(_read_html_response("00_012_Insert_Form_Data_FromSection.html"))
+        self.assertEqual(f12.form_id, "14681")
+        self.assertEqual(f12.form_name, "form builder master data form")
+        self.assertEqual(f12.parent_folder_id, "14989")
+        self.assertIsNone(f12.ll_seq)
+        self.assertEqual(len(f12.sets), 0)
+        self.assertEqual(f12.field_map["_1_1_2_1"], "document_number")
+        self.assertEqual(f12.field_map["_1_1_14_1"], "fields")
+        self.assertEqual(f12.field_map["_1_1_15_1"], "is_active")
+        self.assertEqual(f12.field_map["_1_1_16_1"], "created_by")
+        self.assertEqual(f12.field_map["_1_1_17_1"], "created_on")
+        types = {f.field_name: f.field_type for f in f12.all_fields}
+        self.assertEqual(types["form_template_id"], "integer")
+        self.assertEqual(types["fields"], "textarea")
+        self.assertEqual(types["is_active"], "checkbox")
+        self.assertEqual(types["created_by"], "user")
+        self.assertEqual(types["created_on"], "datetime")
+
+        # 2. Insert form with Set (00_012_01)
+        f12_set = parse_edit_form_page(
+            _read_html_response("00_012_01_Insert_form_data_WithSet_FormSection.html")
+        )
+        self.assertEqual(f12_set.form_id, "15054")
+        self.assertEqual(f12_set.form_name, "Form - logbook_for_ojt")
+        self.assertEqual(f12_set.parent_folder_id, "14339")
+        self.assertEqual(len(f12_set.sets), 1)
+        logbook_set = f12_set.sets[0]
+        self.assertEqual(logbook_set.set_name, "logbook_entries")
+        self.assertEqual(logbook_set.set_id, "_1_1_4")
+        self.assertEqual(logbook_set.add_row_prefix, "_1_1_4")
+        self.assertEqual(logbook_set.add_row_next_index, "2")
+        self.assertEqual(f12_set.field_map["_1_1_4_1_5_1"], "ojt_revision")
+        self.assertEqual(f12_set.field_map["_1_1_4_1_9_1"], "qa_review_initials_date")
+        set_types = {f.field_name: f.field_type for f in logbook_set.rows[0].fields}
+        self.assertEqual(set_types["date_of_completed_training"], "date")
+        self.assertEqual(set_types["qa_review_initials_date"], "user")
+
+        # 3. Edit form saved values (00_013)
+        f13 = parse_edit_form_page(_read_html_response("00_013_Edit_Form_Data_FromSection.html"))
+        self.assertEqual(f13.ll_seq, 2)
+        vals = {f.field_name: f.field_value for f in f13.all_fields}
+        self.assertEqual(vals["document_number"], "222")
+        self.assertEqual(vals["form_template_id"], 222)
+        self.assertEqual(vals["fields"], "2")
+        self.assertIs(vals["is_active"], True)
+        self.assertEqual(vals["created_by"], {"id": "1000", "name": "Admin"})
+        self.assertEqual(vals["created_on"], "2026-12-17T08:00:00")
+        self.assertEqual(vals["modified_on"], "2026-12-18T08:00:00")
+
+        # Payload builder handles field_id or field_name, checkbox false, date, int, and validation errors
+        items = dict(
+            build_form_dispatch_payload(
+                f13,
+                fields_data={
+                    "_1_1_2_1": "DOC-999",
+                    "form_template_id": 500,
+                    "is_active": False,
+                    "created_on": "2026-12-25T14:30:00",
+                },
+            )
+        )
+        self.assertEqual(items["_1_1_2_1"], "DOC-999")
+        self.assertEqual(items["_1_1_4_1"], "500")
+        self.assertNotIn("_1_1_15_1", items)  # Unchecked checkbox omitted like browser submit
+        self.assertEqual(items["_1_1_17_1"], "D/2026/12/25:14:30:0")
+        self.assertEqual(items["_datepicker__1_1_17_1"], "12/25/2026")
+        self.assertEqual(items["_1_1_17_1_hour"], "2")
+        self.assertEqual(items["_1_1_17_1_minute"], "30")
+        self.assertEqual(items["_1_1_17_1_ampm"], "2")
+
+        with self.assertRaises(ConfigValidationError):
+            build_form_dispatch_payload(f13, fields_data={"form_template_id": "not_an_int"})
+        with self.assertRaises(ConfigValidationError):
+            build_form_dispatch_payload(f13, fields_data={"nonexistent_field": "abc"})
+
+        # 4. Custom HTML form layout fallback (<label for=...>, select, radio)
+        custom_html = """
+        <html><body>
+        <form name="CustomEntryForm" action="/otcs/cs.exe" method="POST">
+          <input type="hidden" name="secureRequestToken" value="TOK_CUST">
+          <input type="hidden" name="func" value="form.dispatch">
+          <input type="hidden" name="LL_FormData" value="BLOB">
+          <input type="hidden" name="LL_FUNC_VALUES" value="A<1,?,'nodeID'=8888,'LL_TemplateID'=777,'LL_TemplateVersion'=1>">
+          <div>
+            <label for="f_status">Approval Status:</label>
+            <select id="f_status" name="_1_1_2_1">
+              <option value="P">Pending</option>
+              <option value="A" selected>Approved</option>
+            </select>
+            <label for="r_yes">Mode Choice:</label>
+            <input type="radio" id="r_yes" name="_1_1_3_1" value="Auto" checked>
+            <input type="radio" id="r_no" name="_1_1_3_1" value="Manual">
+          </div>
+        </form></body></html>
+        """
+        custom_parsed = parse_edit_form_page(custom_html)
+        self.assertEqual(custom_parsed.form_id, "8888")
+        c_vals = {f.field_name: f.field_value for f in custom_parsed.root_fields}
+        self.assertEqual(c_vals["Approval Status"], "A")
+        self.assertEqual(c_vals["Mode Choice"], "Auto")
+
+    def test_parse_00_014_submit_and_00_015_both_listdata_layouts(self) -> None:
+        sub_res = parse_form_submit_response(_read_html_response("00_014_Submit_Records_into_Form.html"))
+        self.assertEqual(sub_res.redirect_action, "browse")
+        self.assertTrue(sub_res.secure_request_token)
+
+        # Layout A: section_cards with Sets (00_015)
+        ld_cards = parse_list_data_page(_read_html_response("00_015_ListData_Records_From.html"))
+        self.assertEqual(ld_cards.form_id, "15054")
+        self.assertEqual(ld_cards.layout_type, "section_cards")
+        self.assertEqual(ld_cards.max_seq, 4)
+        self.assertEqual(len(ld_cards.records), 4)
+        self.assertEqual(ld_cards.main_columns, ["ojt", "ojt_title"])
+        self.assertEqual(
+            ld_cards.records[0].main_fields,
+            {"ojt": "Testing Form Submission with values", "ojt_title": "Testing Form Submission with values From View"},
+        )
+        self.assertEqual(len(ld_cards.records[0].sets["logbook_entries"]), 2)
+
+        # Layout B: tabular without Sets (Form_ListData.html)
+        ld_tab = parse_list_data_page(_read_html_response("Form_ListData.html"))
+        self.assertEqual(ld_tab.form_id, "14681")
+        self.assertEqual(ld_tab.layout_type, "tabular")
+        self.assertEqual(ld_tab.max_seq, 3)
+        self.assertEqual(len(ld_tab.records), 3)
+        self.assertIn("document_number", ld_tab.main_columns)
+        self.assertEqual(ld_tab.records[0].main_fields["document_number"], "11111")
+        self.assertEqual(ld_tab.records[1].ll_seq, 2)
+
+        # Empty form ListData
+        empty_ld = parse_list_data_page(
+            "<html><head><title>List Data for Form Empty</title></head>"
+            "<body><form name='ListDataActions'><p>No records</p></form></body></html>"
+        )
+        self.assertEqual(empty_ld.layout_type, "empty")
+        self.assertEqual(empty_ld.max_seq, 0)
+        self.assertEqual(empty_ld.records, [])
 
 
 if __name__ == "__main__":
