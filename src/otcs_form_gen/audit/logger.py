@@ -550,6 +550,8 @@ def _derive_summary(outcome: Any) -> str:
             "ll_seq",
             "max_seq",
             "total_records",
+            "table_count",
+            "sql_table_name",
             "found",
             "data_id",
             "row_count",
@@ -701,10 +703,13 @@ def record_audit_final_outcome(
         audit._final_status_ref[0] = status_text  # type: ignore[attr-defined]
 
 
-def html_input_meta(html_text: str) -> dict[str, Any]:
+def html_input_meta(html_text: str, **kwargs: Any) -> dict[str, Any]:
     """Summarize raw HTML input without dumping multi-KB markup into the audit trail."""
     digest = hashlib.sha256(html_text.encode("utf-8", errors="replace")).hexdigest()[:12]
-    return {"html_bytes": len(html_text), "html_sha256": digest}
+    meta: dict[str, Any] = {"html_bytes": len(html_text), "html_sha256": digest}
+    if kwargs:
+        meta.update(kwargs)
+    return meta
 
 
 def audit_function(

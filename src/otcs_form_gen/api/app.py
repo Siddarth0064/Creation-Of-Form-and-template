@@ -94,6 +94,7 @@ def create_app() -> FastAPI:
                 "POST /api/v1/templates/create",
                 "POST /api/v1/templates/publish",
                 "POST /api/v1/templates/verify",
+                "POST /api/v1/templates/sql",
                 "POST /api/v1/template-form/create",
                 "POST /template-form/create",
                 "POST /api/v1/webreports/versions/add",

@@ -42,6 +42,7 @@ from otcs_form_gen.parsers import (
     FormSetSchema,
     ParsedEditForm,
     ParsedPainterForm,
+    SqlOutputResponse,
     VerifyTableResponse,
     build_attr_value_add_payload,
     build_attr_value_delete_payload,
@@ -63,6 +64,7 @@ from otcs_form_gen.parsers import (
     parse_list_views_page,
     parse_painter_form,
     parse_publish_table_response,
+    parse_sql_output_response,
     parse_verify_table_response,
     parse_add_webreport_version_response,
     split_fields_and_sets,
@@ -330,6 +332,31 @@ class FormListDataResult:
 
     def to_dict(self) -> dict[str, object]:
         """Convert form list-data result into a JSON-serializable dictionary."""
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class TemplateSqlSchemaResult:
+    """Structured SQL tables, fields, and dynamic read queries returned for SQLTableCreate=4."""
+
+    status: str
+    template_obj_id: str
+    sql_table_name: str
+    template_name: str | None = None
+    parent_folder_id: str | None = None
+    status_heading: str = ""
+    table_count: int = 0
+    tables: list[dict[str, Any]] = field(default_factory=list)
+    main_table: dict[str, Any] | None = None
+    set_tables: list[dict[str, Any]] = field(default_factory=list)
+    combined_read_query: str = ""
+    raw_sql: str = ""
+    duration_seconds: float = 0.0
+    audit_run_id: str | None = None
+    audit_log_file: str | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        """Convert template SQL schema result into a JSON-serializable dictionary."""
         return asdict(self)
 
 
@@ -2346,6 +2373,115 @@ class TemplateOrchestrator:
             verify_payload, step_name="00_02_verify_template"
         )
         return parse_verify_table_response(verify_html)
+
+    @audit_function(
+        "Orchestrator._execute_preview_sql",
+        params_extractor=lambda self, *, session, connection, obj_id, parent_folder_id, sql_table_name, secure_request_token: {
+            "obj_id": obj_id,
+            "parent_folder_id": parent_folder_id,
+            "sql_table_name": sql_table_name,
+            "sql_table_create": "4",
+            "secure_request_token": secure_request_token,
+        },
+        response_extractor=lambda res: res,
+    )
+    def _execute_preview_sql(
+        self,
+        *,
+        session: OtcsSession,
+        connection: ConnectionConfig,
+        obj_id: str,
+        parent_folder_id: str | None,
+        sql_table_name: str,
+        secure_request_token: str,
+    ) -> SqlOutputResponse:
+        sql_payload = self._build_create_table2_payload(
+            connection=connection,
+            obj_id=obj_id,
+            parent_folder_id=parent_folder_id,
+            sql_table_name=sql_table_name,
+            sql_table_create="4",
+            secure_request_token=secure_request_token,
+        )
+        sql_html = session.post_form(
+            sql_payload, step_name="00_02_1_sql_output_template"
+        )
+        return parse_sql_output_response(sql_html, sql_table_name=sql_table_name)
+
+    def get_template_sql_schema(
+        self,
+        connection: ConnectionConfig,
+        *,
+        sql_table_name: str,
+        template_obj_id: str | None = None,
+        template_name: str | None = None,
+        parent_folder_id: str | None = None,
+        execution: ExecutionConfig | None = None,
+    ) -> TemplateSqlSchemaResult:
+        """Execute OTDS auth -> token -> CreateTable2 (SQLTableCreate=4) and build SQL read queries."""
+        exec_cfg = execution or ExecutionConfig.from_env()
+        target = template_name or template_obj_id or sql_table_name
+
+        def _exec() -> TemplateSqlSchemaResult:
+            start = time.monotonic()
+            with OtcsSession(connection, exec_cfg, transport=self._transport) as session:
+                latest_token = session.authenticate()
+                obj_id, resolved_name, latest_token = self._resolve_table_target_template(
+                    session,
+                    template_obj_id=template_obj_id,
+                    template_name=template_name,
+                    parent_folder_id=parent_folder_id,
+                    latest_token=latest_token,
+                )
+                sql_res = self._execute_preview_sql(
+                    session=session,
+                    connection=connection,
+                    obj_id=obj_id,
+                    parent_folder_id=parent_folder_id,
+                    sql_table_name=sql_table_name,
+                    secure_request_token=latest_token,
+                )
+                serialized_tables = [t.to_dict() for t in sql_res.tables]
+                main_tbl = next(
+                    (t for t in serialized_tables if t.get("table_type") == "main"),
+                    serialized_tables[0] if serialized_tables else None,
+                )
+                set_tbls = [
+                    t for t in serialized_tables if t.get("table_type") == "set"
+                ]
+                return TemplateSqlSchemaResult(
+                    status="ok",
+                    template_obj_id=obj_id,
+                    sql_table_name=sql_table_name,
+                    template_name=resolved_name,
+                    parent_folder_id=parent_folder_id,
+                    status_heading=sql_res.status_heading,
+                    table_count=len(serialized_tables),
+                    tables=serialized_tables,
+                    main_table=main_tbl,
+                    set_tables=set_tbls,
+                    combined_read_query=sql_res.combined_read_query,
+                    raw_sql=sql_res.raw_sql,
+                    duration_seconds=round(time.monotonic() - start, 3),
+                )
+
+        params_summary = {
+            "sql_table_name": sql_table_name,
+            "template_obj_id": template_obj_id,
+            "template_name": template_name,
+            "parent_folder_id": parent_folder_id,
+        }
+        return self._run_with_audit(
+            connection=connection,
+            exec_cfg=exec_cfg,
+            operation="Orchestrator.get_template_sql_schema",
+            qualified_fn="otcs_form_gen.engine.orchestrator.TemplateOrchestrator.get_template_sql_schema",
+            target_name=target,
+            parent_folder_id=parent_folder_id,
+            sanitized_input={"connection": connection, **params_summary, "execution": exec_cfg},
+            trace_params=params_summary,
+            fn=_exec,
+        )
 
     def get_otcs_rest_ticket(
         self,

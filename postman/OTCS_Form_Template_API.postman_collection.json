@@ -115,6 +115,27 @@
       }
     },
     {
+      "name": "2c. Get Template SQL Schema & Read Queries (Active)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"template_obj_id\": \"12415\",\n  \"template_name\": \"Sample_Generated_Template8\",\n  \"parent_folder_id\": \"11391\",\n  \"sql_table_name\": \"demo4\",\n  \"execution\": {\n    \"save_debug_html\": false,\n    \"debug_dir\": \"logs/debug_html\"\n  }\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/templates/sql",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "templates", "sql"]
+        }
+      }
+    },
+    {
       "name": "3. Create View (Planned)",
       "request": {
         "method": "POST",

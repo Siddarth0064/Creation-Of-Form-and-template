@@ -12,6 +12,7 @@ from otcs_form_gen.api.schemas import (
     CreateViewRequest,
     PlannedEndpointResponse,
     PublishTemplateRequest,
+    SqlSchemaTemplateRequest,
     VerifyTemplateRequest,
 )
 from otcs_form_gen.audit import audit_session, record_audit_final_outcome
@@ -240,6 +241,57 @@ def verify_template_endpoint(
             "sql_table_name": payload.sql_table_name,
         },
         call_fn=lambda: orchestrator.verify_template_schema(
+            payload.connection,
+            sql_table_name=payload.sql_table_name,
+            template_obj_id=payload.template_obj_id,
+            template_name=payload.template_name,
+            parent_folder_id=payload.parent_folder_id,
+            execution=payload.execution,
+        ),
+    )
+
+
+@router.post(
+    "/sql",
+    summary="Get Form Template SQL tables, fields, and read SELECT queries (SQLTableCreate=4)",
+)
+def template_sql_schema_endpoint(
+    payload: SqlSchemaTemplateRequest,
+    request: Request,
+    response: Response,
+    debug_html: bool | None = Query(
+        default=None,
+        description="Override execution.save_debug_html to dump step HTML snapshots.",
+    ),
+    audit_log: bool | None = Query(
+        default=None,
+        description="Override execution.audit_log to enable or disable the GxP audit log file.",
+    ),
+    orchestrator: TemplateOrchestrator = Depends(get_orchestrator),
+) -> dict[str, object]:
+    """Authenticate via OTDS + GetRequestToken and return SQL tables, fields & SELECT queries (00_02_1)."""
+    if debug_html is not None:
+        payload.execution.save_debug_html = debug_html
+    if audit_log is not None:
+        payload.execution.audit_log = audit_log
+    target = payload.template_name or payload.template_obj_id or payload.sql_table_name
+
+    return execute_api_with_audit(
+        request=request,
+        response=response,
+        connection=payload.connection,
+        exec_cfg=payload.execution,
+        endpoint_fn_name="templates.template_sql_schema_endpoint",
+        target_name=target,
+        parent_folder_id=payload.parent_folder_id,
+        sanitized_input=payload,
+        trace_params={
+            "query_overrides": {"debug_html": debug_html, "audit_log": audit_log},
+            "template_obj_id": payload.template_obj_id,
+            "template_name": payload.template_name,
+            "sql_table_name": payload.sql_table_name,
+        },
+        call_fn=lambda: orchestrator.get_template_sql_schema(
             payload.connection,
             sql_table_name=payload.sql_table_name,
             template_obj_id=payload.template_obj_id,

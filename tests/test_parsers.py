@@ -28,6 +28,7 @@ from otcs_form_gen.parsers import (
     parse_list_views_page,
     parse_painter_form,
     parse_publish_table_response,
+    parse_sql_output_response,
     parse_verify_table_response,
 )
 
@@ -666,6 +667,76 @@ class TestParsersOnCaptures(unittest.TestCase):
         self.assertEqual(empty_ld.layout_type, "empty")
         self.assertEqual(empty_ld.max_seq, 0)
         self.assertEqual(empty_ld.records, [])
+
+    def test_parse_00_02_1_sql_output_template_with_sets_and_edge_cases(self) -> None:
+        raw_sql_html = _read_html_response("00_02_1_SQL_OutPut_Tempalte.html")
+        parsed = parse_sql_output_response(raw_sql_html, sql_table_name="demo4")
+        self.assertIn("The following SQL command would be issued", parsed.status_heading)
+        self.assertEqual(len(parsed.tables), 2)
+        self.assertTrue(parsed.secure_request_token)
+
+        main_tbl, set_tbl = parsed.tables
+        self.assertEqual(main_tbl.table_name, "demo4")
+        self.assertEqual(main_tbl.table_type, "main")
+        self.assertIsNone(main_tbl.set_name)
+        self.assertEqual(
+            main_tbl.fields,
+            ["EmployeeName", "JoiningDate", "AddressNotes", "EmployeeName1"],
+        )
+        self.assertEqual(
+            [c.sql_type for c in main_tbl.field_details],
+            ["VARCHAR(255)", "TIMESTAMP(3)", "TEXT", "VARCHAR(255)"],
+        )
+        self.assertEqual(main_tbl.indexes[0]["index_name"], "demo4_Index1")
+        self.assertEqual(
+            main_tbl.select_query,
+            "SELECT DataID, VersionNum, Seq, EmployeeName, JoiningDate, AddressNotes, EmployeeName1 FROM demo4 ORDER BY Seq, RowSeqNum;",
+        )
+        self.assertEqual(
+            main_tbl.select_fields_only_query,
+            "SELECT EmployeeName, JoiningDate, AddressNotes, EmployeeName1 FROM demo4;",
+        )
+
+        self.assertEqual(set_tbl.table_name, "demo4WorkHistory")
+        self.assertEqual(set_tbl.table_type, "set")
+        self.assertEqual(set_tbl.set_name, "WorkHistory")
+        self.assertEqual(
+            set_tbl.fields,
+            ["CompanyName", "StartDate", "Responsibilities"],
+        )
+        self.assertIn("SubSeq", set_tbl.system_columns)
+        self.assertEqual(
+            set_tbl.select_query,
+            "SELECT DataID, VersionNum, Seq, SubSeq, CompanyName, StartDate, Responsibilities FROM demo4WorkHistory ORDER BY Seq, SubSeq, RowSeqNum;",
+        )
+        self.assertIn("LEFT JOIN demo4WorkHistory s1", parsed.combined_read_query)
+        self.assertIn("s1.CompanyName AS WorkHistory_CompanyName", parsed.combined_read_query)
+
+        # Multi-precision NUMERIC(10, 2) and CONSTRAINT line handling
+        custom_sql_html = """
+        <html><body><form name="CreateTableForm">
+          <input type="hidden" name="secureRequestToken" value="TOK_SQL">
+          <table>
+            <tr><td class="important">The following SQL command would be issued</td></tr>
+            <tr><td class="explanatoryText">
+              create table custom_tbl (<br>
+                VolumeID INT8 NOT NULL,<br>
+                DataID INT8 NOT NULL,<br>
+                VersionNum INT8 NOT NULL,<br>
+                Seq INT8 NULL,<br>
+                Amount NUMERIC(10, 2) NULL,<br>
+                CONSTRAINT pk_custom PRIMARY KEY (DataID)<br>
+              )<br>/<br>
+            </td></tr>
+          </table>
+        </form></body></html>
+        """
+        custom = parse_sql_output_response(custom_sql_html, sql_table_name="custom_tbl")
+        self.assertEqual(custom.tables[0].fields, ["Amount"])
+        self.assertEqual(custom.tables[0].field_details[0].sql_type, "NUMERIC(10, 2)")
+
+        with self.assertRaises(FormParseError):
+            parse_sql_output_response("<html><body><form name='CreateTableForm'></form></body></html>")
 
 
 if __name__ == "__main__":

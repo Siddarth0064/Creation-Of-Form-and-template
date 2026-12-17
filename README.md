@@ -1,9 +1,9 @@
-# Dynamic OTCS Form Template & Field Generator (`v0.13.0`)
+# Dynamic OTCS Form Template & Field Generator (`v0.14.0`)
 
 Python CLI and library for dynamically creating and syncing OpenText Content Server (OTCS) Form Templates (`objType=230`), fields, and nested Sets from a structured `param` JSON configuration—with zero hardcoded tokens, cache IDs, or folder paths.
 
 ## Version
-- **Current Version**: `0.13.0` (`otcs-form-gen --version`)
+- **Current Version**: `0.14.0` (`otcs-form-gen --version`)
 - See [CHANGELOG.md](CHANGELOG.md) for release details.
 
 ## End-to-End API Workflow
@@ -66,6 +66,7 @@ Python CLI and library for dynamically creating and syncing OpenText Content Ser
 - **`POST /api/v1/templates/create` (Active)**: Accepts the dynamic `param` JSON body (`ParamConfig`), supports optional `?dry_run=true`, `?debug_html=true`, `?on_exists=...` query overrides, and returns `ExecutionResult` JSON.
 - **`POST /api/v1/templates/publish` (Active)**: Accepts `PublishTemplateRequest` (`connection`, `template_obj_id` or `template_name` + `parent_folder_id`, `sql_table_name`, optional `verify=true`), executes `authenticate_otds` → `fetch_secure_request_token` → Publish (`SQLTableCreate=1`) → Verify (`SQLTableCreate=3`), and returns `TableOperationResult` JSON.
 - **`POST /api/v1/templates/verify` (Active)**: Accepts `VerifyTemplateRequest`, executes `authenticate_otds` → `fetch_secure_request_token` → Verify (`SQLTableCreate=3`), and returns `TableOperationResult` JSON.
+- **`POST /api/v1/templates/sql` (Active)**: Accepts `SqlSchemaTemplateRequest` (`.env`-backed `connection`, `template_obj_id` or `template_name` + `parent_folder_id`, `sql_table_name`), executes `authenticate_otds` → `fetch_secure_request_token` → `CreateTable2` (`SQLTableCreate=4`), and returns `TemplateSqlSchemaResult` JSON with main & Set SQL tables, columns, indexes, per-table `SELECT` queries, and `combined_read_query`.
 - **`POST /template-form/create` & `POST /api/v1/template-form/create` (Active)**: End-to-end 8-phase pipeline (`Auth` → `Token` → `Template` → `Fields/Sets` → `Publish Table` → `Verify Schema` → `WebReport View` → `Form`), returning `template_obj_id`, `webreport_obj_id`, `form_obj_id`, and live `template_view` (all fields, types, IDs, and hierarchical Set/sub-indices).
 - **`POST /api/v1/webreports/versions/add` (Active)**: Authenticates via OTCS REST (`/api/v1/auth`, `00_010`) and uploads HTML/CSS/JS source as a new WebReport version (`/api/v1/nodes/{webreport_id}/versions`, `00_011`), returning `webreport_id`, `version`, `version_number`, and `message`.
 - **`POST /api/v1/forms/fields` (Active)**: Authenticates via OTDS + `GetRequestToken` and dynamically returns `field_id : field_name` (`field_map`), `fields[]`, `sets[]`, and `sample_submit_payload` from `EditForm` (`00_012` / `00_012_01`).

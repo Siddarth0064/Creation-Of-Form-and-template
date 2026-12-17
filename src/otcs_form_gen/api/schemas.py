@@ -129,6 +129,10 @@ class VerifyTemplateRequest(TemplateTableRequest):
     """Request schema for Endpoint 2b (verify Form Template relational SQL schema)."""
 
 
+class SqlSchemaTemplateRequest(TemplateTableRequest):
+    """Request schema for previewing SQL tables, fields, and read queries (SQLTableCreate=4)."""
+
+
 def _normalize_policy(value: Any) -> Any:
     if isinstance(value, str) and value.strip().lower() == "sync":
         return "reuse"

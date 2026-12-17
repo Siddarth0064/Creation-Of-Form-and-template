@@ -24,6 +24,7 @@ from otcs_form_gen.api.schemas import (  # noqa: E402
     EditFormRecordRequest,
     GetFormFieldsRequest,
     ListFormDataRequest,
+    SqlSchemaTemplateRequest,
     SubmitFormRecordRequest,
     TemplateFormCreateRequest,
 )
@@ -86,6 +87,7 @@ class TestFastApiEndpoints(unittest.TestCase):
                 "POST /api/v1/templates/create",
                 "POST /api/v1/templates/publish",
                 "POST /api/v1/templates/verify",
+                "POST /api/v1/templates/sql",
                 "POST /api/v1/template-form/create",
                 "POST /template-form/create",
                 "POST /api/v1/webreports/versions/add",
@@ -438,6 +440,7 @@ class TestFastApiEndpoints(unittest.TestCase):
                 "1b. Create Template (Dry Run)",
                 "2. Publish Template (Active)",
                 "2b. Verify Template Schema (Active)",
+                "2c. Get Template SQL Schema & Read Queries (Active)",
                 "3. Create View (Planned)",
                 "4. Create Template + Table + WebReport + Form (Active)",
                 "5. Add WebReport Version (Active)",
@@ -459,7 +462,13 @@ class TestFastApiEndpoints(unittest.TestCase):
             if body and body.get("mode") == "raw":
                 parsed_body = json.loads(body["raw"])
                 self.assertIsInstance(parsed_body, dict)
-                if item["name"].startswith("4."):
+                if item["name"].startswith("2c."):
+                    self.assertNotIn("connection", parsed_body)
+                    with patch.dict(os.environ, env_patch):
+                        sql_req = SqlSchemaTemplateRequest.model_validate(parsed_body)
+                        self.assertEqual(sql_req.template_obj_id, "12415")
+                        self.assertEqual(sql_req.sql_table_name, "demo4")
+                elif item["name"].startswith("4."):
                     self.assertNotIn("connection", parsed_body)
                     self.assertNotIn("execution", parsed_body)
                     with patch.dict(os.environ, env_patch):
@@ -612,6 +621,58 @@ class TestFastApiEndpoints(unittest.TestCase):
             )
             self.assertEqual(missing_form.status_code, 404)
             self.assertEqual(missing_form.json()["error"], "template_not_found")
+
+    def test_template_sql_schema_endpoint_and_errors(self) -> None:
+        app = create_app()
+        server = MockOtcsServer(pre_existing_template=True)
+        app.dependency_overrides[get_orchestrator] = lambda: TemplateOrchestrator(
+            transport=httpx.MockTransport(server.handler)
+        )
+        client = TestClient(app)
+
+        env_vars = {
+            "OTDS_DOMAIN": "192.168.1.89:8080",
+            "OTCS_DOMAIN": "192.168.1.89",
+            "OTCS_USERNAME": "Admin",
+            "OTCS_PASSWORD": "secret",
+            "OTCS_AUDIT_LOG": "true",
+            "OTCS_AUDIT_DIR": self._audit_tmp.name,
+        }
+        with patch.dict(os.environ, env_vars):
+            resp = client.post(
+                "/api/v1/templates/sql",
+                json={
+                    "template_obj_id": "12155",
+                    "parent_folder_id": "11391",
+                    "sql_table_name": "demo4",
+                },
+            )
+            self.assertEqual(resp.status_code, 200, msg=resp.text)
+            body = resp.json()
+            self.assertEqual(body["status"], "ok")
+            self.assertEqual(body["table_count"], 2)
+            self.assertEqual(body["main_table"]["table_name"], "demo4")
+            self.assertEqual(len(body["set_tables"]), 1)
+            self.assertEqual(body["set_tables"][0]["table_name"], "demo4WorkHistory")
+            self.assertIn("SELECT", body["main_table"]["select_query"])
+            self.assertIn("LEFT JOIN demo4WorkHistory s1", body["combined_read_query"])
+            self.assertTrue(body["audit_log_file"])
+
+            log_text = Path(body["audit_log_file"]).read_text(encoding="utf-8")
+            self.assertIn("parse_sql_output_response", log_text)
+            self.assertIn("INTEGRITY SEAL (SHA-256)", log_text)
+            self.assertNotIn("secret", log_text)
+
+            missing_resp = client.post(
+                "/api/v1/templates/sql",
+                json={
+                    "template_name": "MissingTemplate",
+                    "parent_folder_id": "11391",
+                    "sql_table_name": "demo4",
+                },
+            )
+            self.assertEqual(missing_resp.status_code, 404)
+            self.assertEqual(missing_resp.json()["error"], "template_not_found")
 
 
 if __name__ == "__main__":

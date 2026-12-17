@@ -520,6 +520,12 @@ class MockOtcsServer:
                     ),
                 )
 
+            if sql_create == "4":
+                return httpx.Response(
+                    200,
+                    text=self._render_mock_sql_output_html(table_name=table_name, tok=tok),
+                )
+
         if func in ("form.AttrValueAdd", "form.AttrValueDelete"):
             return self._handle_mock_form_row_change(fields, is_add=(func == "form.AttrValueAdd"))
 
@@ -875,6 +881,63 @@ class MockOtcsServer:
             f"<form name='ListDataActions'>"
             f"<input type='hidden' name='secureRequestToken' value='{tok}'>"
             f"{table_html}</form></body></html>"
+        )
+
+    def _render_mock_sql_output_html(self, *, table_name: str, tok: str) -> str:
+        """Render CreateTable2 SQLTableCreate=4 HTML dynamically from committed_attrs or 00_02_1 capture."""
+        root_attrs = [a for a in self.committed_attrs if a.get("parent") == "1" and a.get("type") != "-18"]
+        set_attrs = [a for a in self.committed_attrs if a.get("parent") == "1" and a.get("type") == "-18"]
+
+        def _sql_col_type(attr_type: str) -> str:
+            return {
+                "301": "TIMESTAMP(3)",
+                "11": "TEXT",
+                "14": "INT8",
+                "2": "INT8",
+            }.get(attr_type, "VARCHAR(255)")
+
+        if len(root_attrs) <= 1 and not set_attrs:
+            html = _extract_response_html("00_02_1_SQL_OutPut_Tempalte.html")
+            html = html.replace(
+                "create  table demo4", f"create  table {table_name}"
+            ).replace(
+                "create index demo4_Index1", f"create index {table_name}_Index1"
+            ).replace(
+                "on demo4 (", f"on {table_name} ("
+            ).replace(
+                "demo4WorkHistory", f"{table_name}WorkHistory"
+            ).replace(
+                'value="WYXrRLDi0Tx1TmUNuK7w0R2VOeCaxJMJzpUE18hewl4rL/1FMbXrJeR1GaXA6R6kvG5oseG5664="',
+                f'value="{tok}"',
+            )
+            return html
+
+        col_lines = [f"{a['name']} {_sql_col_type(a.get('type', '-1'))} NULL" for a in root_attrs]
+        blocks = [
+            f"create table {table_name} (<br>"
+            "VolumeID INT8 NOT NULL,<br>DataID INT8 NOT NULL,<br>VersionNum INT8 NOT NULL,<br>"
+            "Seq INT8 NULL,<br>RowSeqNum INT4 default 1 NOT NULL,<br>IterationNum INT4 default 1 NOT NULL,<br>"
+            + ",<br>".join(col_lines)
+            + f"<br>)<br>/<br>create index {table_name}_Index1 on {table_name} ( VolumeID, DataID, VersionNum, Seq )<br>/<br>"
+        ]
+        for s_attr in set_attrs:
+            s_id = s_attr["id"]
+            s_tbl = f"{table_name}{s_attr['name']}"
+            child_attrs = [a for a in self.committed_attrs if a.get("parent") == s_id]
+            s_cols = [f"{c['name']} {_sql_col_type(c.get('type', '-1'))} NULL" for c in child_attrs]
+            blocks.append(
+                f"create table {s_tbl} (<br>"
+                "VolumeID INT8 NOT NULL,<br>DataID INT8 NOT NULL,<br>VersionNum INT8 NOT NULL,<br>"
+                "Seq INT8 NULL,<br>SubSeq INT4 NULL,<br>RowSeqNum INT4 default 1 NOT NULL,<br>IterationNum INT4 default 1 NOT NULL,<br>"
+                + ",<br>".join(s_cols)
+                + f"<br>)<br>/<br>create index {s_tbl}_Index1 on {s_tbl} ( VolumeID, DataID, VersionNum, Seq )<br>/<br>"
+            )
+        return (
+            f"<html><head><title>Manage Relational Tables for {self.template_name or 'Template'}</title></head><body>"
+            "<table><tr><td class='important'><br>The following SQL command would be issued to create/update the table(s) required for this template<br><br></td></tr>"
+            f"<tr><td class='explanatoryText'><br>{''.join(blocks)}<br></td></tr></table>"
+            f"<form name='CreateTableForm'><input type='hidden' name='secureRequestToken' value='{tok}'></form>"
+            "</body></html>"
         )
 
     def _render_listviews_html(self, tpl_id: str, *, tok: str) -> str:
@@ -1692,6 +1755,47 @@ class TestOrchestratorMocked(unittest.TestCase):
         self.assertEqual(listed_empty.layout_type, "empty")
         self.assertEqual(listed_empty.max_seq, 0)
         self.assertEqual(listed_empty.main_field_map, {"_1_1_2_1": "sample_code"})
+
+    def test_get_template_sql_schema_returns_tables_fields_and_queries(self) -> None:
+        server = MockOtcsServer(pre_existing_template=True)
+        cfg = load_param_dict(self._base_param())
+        orchestrator = TemplateOrchestrator(transport=httpx.MockTransport(server.handler))
+
+        # 1. Resolve dynamically by template_name + parent_folder_id
+        sql_res = orchestrator.get_template_sql_schema(
+            cfg.connection,
+            sql_table_name="demo4",
+            template_name="Sample_Generated_Template",
+            parent_folder_id="11391",
+            execution=cfg.execution,
+        )
+        self.assertEqual(sql_res.status, "ok")
+        self.assertEqual(sql_res.template_obj_id, "12155")
+        self.assertEqual(sql_res.table_count, 2)
+        self.assertEqual(sql_res.main_table["table_name"], "demo4")
+        self.assertEqual(
+            sql_res.main_table["fields"],
+            ["EmployeeName", "JoiningDate", "AddressNotes", "EmployeeName1"],
+        )
+        self.assertIn("FROM demo4", sql_res.main_table["select_query"])
+        self.assertEqual(len(sql_res.set_tables), 1)
+        self.assertEqual(sql_res.set_tables[0]["table_name"], "demo4WorkHistory")
+        self.assertEqual(sql_res.set_tables[0]["set_name"], "WorkHistory")
+        self.assertEqual(
+            sql_res.set_tables[0]["fields"],
+            ["CompanyName", "StartDate", "Responsibilities"],
+        )
+        self.assertIn("FROM demo4WorkHistory", sql_res.set_tables[0]["select_query"])
+        self.assertIn("LEFT JOIN demo4WorkHistory s1", sql_res.combined_read_query)
+
+        sql_posts = [
+            c["fields"]
+            for c in server.calls
+            if c["step"] == "POST:CreateTable2" and c["fields"].get("SQLTableCreate") == "4"
+        ]
+        self.assertEqual(len(sql_posts), 1)
+        self.assertEqual(sql_posts[0]["objID"], "12155")
+        self.assertEqual(sql_posts[0]["SQLTableName"], "demo4")
 
 
 if __name__ == "__main__":

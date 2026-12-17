@@ -56,8 +56,12 @@ from otcs_form_gen.parsers.painter_parser import (
 )
 from otcs_form_gen.parsers.table_parser import (
     PublishTableResponse,
+    SqlColumnDefinition,
+    SqlOutputResponse,
+    SqlTableDefinition,
     VerifyTableResponse,
     parse_publish_table_response,
+    parse_sql_output_response,
     parse_verify_table_response,
 )
 from otcs_form_gen.parsers.webreport_parser import (
@@ -94,6 +98,9 @@ __all__ = [
     "PublishTableResponse",
     "SelectControl",
     "SelectOption",
+    "SqlColumnDefinition",
+    "SqlOutputResponse",
+    "SqlTableDefinition",
     "VerifyTableResponse",
     "WebReportVersionResponse",
     "build_attr_value_add_payload",
@@ -120,6 +127,7 @@ __all__ = [
     "parse_list_views_page",
     "parse_painter_form",
     "parse_publish_table_response",
+    "parse_sql_output_response",
     "parse_verify_table_response",
     "split_fields_and_sets",
 ]

@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.14.0] - 2026-12-17
+
+### Added
+- **`POST /api/v1/templates/sql` endpoint & dynamic SQL DDL schema reader**:
+  - Added `parse_sql_output_response` (`SqlOutputResponse`, `SqlTableDefinition`, `SqlColumnDefinition`) in `otcs_form_gen.parsers.table_parser` to parse OTCS `CreateTable2` (`SQLTableCreate=4`) HTML responses for main and Set tables, extract column types/nullability/defaults/indexes, separate OTCS system columns from user business fields, and build per-table `select_query`, `select_fields_only_query`, `select_by_data_id_query`, and `combined_read_query`.
+  - Added `TemplateOrchestrator.get_template_sql_schema` (`TemplateSqlSchemaResult`) and `POST /api/v1/templates/sql` (`SqlSchemaTemplateRequest`) with GxP audit logging, `/health` discovery entry, Postman item `"2c. Get Template SQL Schema & Read Queries (Active)"`, and documentation updates.
+
 ## [0.13.0] - 2026-12-17
 ### Added
 - **4 Dynamic Schema-Agnostic Form Data CRUD Endpoints (`00_012` – `00_015`, `Form_ListData`)**:
