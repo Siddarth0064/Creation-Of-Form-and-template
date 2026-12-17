@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import httpx
 
+from otcs_form_gen.audit import get_current_audit_logger
 from otcs_form_gen.client.exceptions import AuthError
 from otcs_form_gen.config.models import ConnectionConfig
 
 
-def authenticate_otds(
+def _authenticate_otds_impl(
     http_client: httpx.Client,
     connection: ConnectionConfig,
-) -> str:
-    """Authenticate against OTDS REST endpoint (01_OTDS_Auth) and return otdsTicket."""
+) -> tuple[str, int]:
+    """Perform OTDS REST credential POST and return (ticket, http_status)."""
     payload = {
         "userName": connection.username,
         "password": connection.password.get_secret_value(),
@@ -65,15 +66,42 @@ def authenticate_otds(
     if not ticket or not isinstance(ticket, str):
         raise AuthError("OTDS response did not include a valid 'ticket'.")
 
-    return ticket
+    return ticket, response.status_code
 
 
-def fetch_secure_request_token(
+def authenticate_otds(
+    http_client: httpx.Client,
+    connection: ConnectionConfig,
+) -> str:
+    """Authenticate against OTDS REST endpoint (01_OTDS_Auth) and return otdsTicket."""
+    audit = get_current_audit_logger()
+    if audit is None:
+        ticket, _ = _authenticate_otds_impl(http_client, connection)
+        return ticket
+
+    with audit.trace(
+        "Auth.authenticate_otds",
+        "otcs_form_gen.client.auth.authenticate_otds",
+        {
+            "url": connection.otds_auth_url,
+            "userName": connection.username,
+            "password": connection.password,
+        },
+    ) as span:
+        ticket, status_code = _authenticate_otds_impl(http_client, connection)
+        span.set_response(
+            {"http_status": status_code, "ticket": ticket},
+            summary=f"http_status={status_code}, authenticated={connection.username}",
+        )
+        return ticket
+
+
+def _fetch_secure_request_token_impl(
     http_client: httpx.Client,
     connection: ConnectionConfig,
     otds_ticket: str,
-) -> str:
-    """Call func=ll.GetRequestToken (02_Secure_token) to establish cookies and get token."""
+) -> tuple[str, int]:
+    """POST ll.GetRequestToken and return (secureRequestToken, http_status)."""
     headers = {"otdsticket": otds_ticket}
     files = [("func", (None, "ll.GetRequestToken"))]
     try:
@@ -107,4 +135,34 @@ def fetch_secure_request_token(
     if not token or not isinstance(token, str):
         raise AuthError("OTCS GetRequestToken response did not contain a 'token'.")
 
-    return token
+    return token, response.status_code
+
+
+def fetch_secure_request_token(
+    http_client: httpx.Client,
+    connection: ConnectionConfig,
+    otds_ticket: str,
+) -> str:
+    """Call func=ll.GetRequestToken (02_Secure_token) to establish cookies and get token."""
+    audit = get_current_audit_logger()
+    if audit is None:
+        token, _ = _fetch_secure_request_token_impl(http_client, connection, otds_ticket)
+        return token
+
+    with audit.trace(
+        "Auth.fetch_secure_request_token",
+        "otcs_form_gen.client.auth.fetch_secure_request_token",
+        {
+            "url": connection.otcs_url,
+            "func": "ll.GetRequestToken",
+            "otdsticket": otds_ticket,
+        },
+    ) as span:
+        token, status_code = _fetch_secure_request_token_impl(
+            http_client, connection, otds_ticket
+        )
+        span.set_response(
+            {"http_status": status_code, "ok": True, "token": token},
+            summary=f"http_status={status_code}, ok=True",
+        )
+        return token

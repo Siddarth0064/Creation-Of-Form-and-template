@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 import httpx
@@ -22,6 +25,13 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 
 
 class TestFastApiEndpoints(unittest.TestCase):
+    def setUp(self) -> None:
+        self._audit_tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._audit_tmp.cleanup)
+        self._env_patch = patch.dict(os.environ, {"OTCS_AUDIT_DIR": self._audit_tmp.name})
+        self._env_patch.start()
+        self.addCleanup(self._env_patch.stop)
+
     def _sample_payload(self, **template_overrides) -> dict:
         return {
             "connection": {

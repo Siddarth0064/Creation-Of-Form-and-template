@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.10.0] - 2026-12-17
+### Added
+- **Production Pharmaceutical Audit Trail (GxP / ALCOA+)**:
+  - Added `src/otcs_form_gen/audit/` (`AuditLogger`, `AuditSpan`, `audit_session`, `audit_function`, `sanitize_for_audit`) generating one single correlated `.log` file per API/CLI execution under `execution.audit_dir` (default: `logs/audit`, overrideable via `OTCS_AUDIT_DIR`).
+  - Added `audit_log: bool = True` and `audit_dir: str = "logs/audit"` to `ExecutionConfig` (`config/models.py`), `?audit_log=` query overrides on active FastAPI routes, `--audit-log/--no-audit-log` & `--audit-dir` on CLI `run`, and updated `configs/param.template_form.sample.json`.
+  - Instrumented FastAPI routes (`/api/v1/template-form/create`, `/template-form/create`, `/api/v1/templates/*`), `TemplateOrchestrator`, `auth.py`, `OtcsSession` (`HTTP.GET`/`POST` + linked `debug_html_file` paths), `BaseFieldHandler.build_attrcreate2_payload`, and all HTML parsers so every run captures ISO-8601 UTC & local timestamps, function names, sanitized parameters, responses, step summary table, final outcome (both `COMPLETED` and `FAILED`), and a cumulative SHA-256 Content Integrity Seal.
+  - Added `audit_run_id` / `audit_log_file` correlation fields and `X-Audit-Run-Id` / `X-Audit-Log-File` response headers (both success and domain errors).
+  - Updated `README.md`, `docs/API_ENDPOINTS.md`, and added `tests/test_audit_log.py` (`61` tests passing).
+
 ## [0.9.0] - 2026-12-16
 ### Added
 - **Hierarchical Field, Set Index & Child Sub-Index Metadata**:

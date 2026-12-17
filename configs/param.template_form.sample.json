@@ -286,6 +286,8 @@
     "verify_after_commit": true,
     "retry_attempts": 3,
     "save_debug_html": false,
-    "debug_dir": "logs/debug_html"
+    "debug_dir": "logs/debug_html",
+    "audit_log": true,
+    "audit_dir": "logs/audit"
   }
 }

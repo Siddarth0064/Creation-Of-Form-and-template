@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 import time
-from typing import Any
+from typing import Any, TypeVar
 from urllib.parse import quote
+
+TResult = TypeVar("TResult")
 
 import httpx
 
+from otcs_form_gen.audit import (
+    audit_function,
+    audit_session,
+    get_current_audit_logger,
+    record_audit_final_outcome,
+)
 from otcs_form_gen.client.exceptions import (
     ConfigValidationError,
     FormParseError,
@@ -80,6 +89,8 @@ class ExecutionResult:
     attributes: list[AttributeExecutionItem] = field(default_factory=list)
     existing_template_fields: list[dict[str, Any]] = field(default_factory=list)
     comparison: dict[str, Any] | None = None
+    audit_run_id: str | None = None
+    audit_log_file: str | None = None
 
     def to_dict(self) -> dict[str, object]:
         """Convert result into a JSON-serializable dictionary."""
@@ -100,6 +111,8 @@ class TableOperationResult:
     verify_status: str = ""
     verify_message: str = ""
     duration_seconds: float = 0.0
+    audit_run_id: str | None = None
+    audit_log_file: str | None = None
 
     def to_dict(self) -> dict[str, object]:
         """Convert table operation result into a JSON-serializable dictionary."""
@@ -118,6 +131,8 @@ class WebReportOperationResult:
     reportview_list: str = "BlankReport"
     dry_run: bool = False
     duration_seconds: float = 0.0
+    audit_run_id: str | None = None
+    audit_log_file: str | None = None
 
     def to_dict(self) -> dict[str, object]:
         """Convert WebReport operation result into a JSON-serializable dictionary."""
@@ -139,6 +154,8 @@ class FormOperationResult:
     submit_mechanism: str = "1"
     dry_run: bool = False
     duration_seconds: float = 0.0
+    audit_run_id: str | None = None
+    audit_log_file: str | None = None
 
     def to_dict(self) -> dict[str, object]:
         """Convert Form operation result into a JSON-serializable dictionary."""
@@ -164,12 +181,24 @@ class TemplateFormExecutionResult:
     template_view: dict[str, Any] = field(default_factory=dict)
     steps: dict[str, Any] = field(default_factory=dict)
     duration_seconds: float = 0.0
+    audit_run_id: str | None = None
+    audit_log_file: str | None = None
 
     def to_dict(self) -> dict[str, object]:
         """Convert end-to-end execution result into a JSON-serializable dictionary."""
         return asdict(self)
 
 
+@audit_function(
+    "Orchestrator.pre_flight_validate",
+    params_extractor=lambda param: {
+        "template_name": param.template.name,
+        "parent_folder_id": param.template.parent_folder_id,
+        "root_item_count": len(param.iter_root_items()),
+        "strict_types": param.execution.strict_types,
+    },
+    response_extractor=lambda types: {"validated_types": types},
+)
 def pre_flight_validate(param: ParamConfig) -> list[str]:
     """Validate all configured field/set types and options prior to any network call."""
     validated_types: list[str] = []
@@ -194,26 +223,122 @@ class TemplateOrchestrator:
     def __init__(self, *, transport: httpx.BaseTransport | None = None) -> None:
         self._transport = transport
 
+    @staticmethod
+    def _audit_ctx(
+        *,
+        connection: ConnectionConfig,
+        exec_cfg: ExecutionConfig,
+        operation: str,
+        target_name: str,
+        parent_folder_id: str | None = None,
+        sanitized_input: Any = None,
+    ):
+        policy = {
+            "dry_run": exec_cfg.dry_run,
+            "strict_types": exec_cfg.strict_types,
+            "verify_after_commit": exec_cfg.verify_after_commit,
+            "retry_attempts": exec_cfg.retry_attempts,
+            "save_debug_html": exec_cfg.save_debug_html,
+            "audit_log": exec_cfg.audit_log,
+        }
+        return audit_session(
+            enabled=exec_cfg.audit_log,
+            audit_dir=exec_cfg.audit_dir,
+            operation=operation,
+            target_name=target_name,
+            parent_folder_id=parent_folder_id,
+            actor=connection.username,
+            otds_endpoint=connection.otds_auth_url,
+            otcs_endpoint=connection.otcs_url,
+            execution_policy=policy,
+            sanitized_input=sanitized_input,
+        )
+
+    def _run_with_audit(
+        self,
+        *,
+        connection: ConnectionConfig,
+        exec_cfg: ExecutionConfig,
+        operation: str,
+        qualified_fn: str,
+        target_name: str,
+        parent_folder_id: str | None = None,
+        sanitized_input: Any = None,
+        trace_params: dict[str, Any] | None = None,
+        fn: Callable[[], TResult],
+    ) -> TResult:
+        """Execute fn inside a unified GxP audit session when execution.audit_log is enabled."""
+        with self._audit_ctx(
+            connection=connection,
+            exec_cfg=exec_cfg,
+            operation=operation,
+            target_name=target_name,
+            parent_folder_id=parent_folder_id,
+            sanitized_input=sanitized_input,
+        ) as audit:
+            if audit is None:
+                return fn()
+            with audit.trace(operation, qualified_fn, trace_params or {}) as span:
+                res = fn()
+                record_audit_final_outcome(audit, res)
+                span.set_response(res)
+                return res
+
     def run(self, param: ParamConfig) -> ExecutionResult:
         """Run pre-flight checks and execute dynamic Form Template & field creation/sync."""
-        start = time.monotonic()
-        pre_flight_validate(param)
 
-        with OtcsSession(
-            param.connection,
-            param.execution,
-            transport=self._transport,
-        ) as session:
-            # Steps 1 & 2: OTDS Auth + ll.GetRequestToken
-            latest_token = session.authenticate()
-            result, _, _ = self._run_template_sync_in_session(
-                session=session,
-                param=param,
-                latest_token=latest_token,
-                start_time=start,
-            )
-            return result
+        def _exec() -> ExecutionResult:
+            start = time.monotonic()
+            pre_flight_validate(param)
+            with OtcsSession(
+                param.connection,
+                param.execution,
+                transport=self._transport,
+            ) as session:
+                # Steps 1 & 2: OTDS Auth + ll.GetRequestToken
+                latest_token = session.authenticate()
+                result, _, _ = self._run_template_sync_in_session(
+                    session=session,
+                    param=param,
+                    latest_token=latest_token,
+                    start_time=start,
+                )
+                return result
 
+        return self._run_with_audit(
+            connection=param.connection,
+            exec_cfg=param.execution,
+            operation="Orchestrator.run",
+            qualified_fn="otcs_form_gen.engine.orchestrator.TemplateOrchestrator.run",
+            target_name=param.template.name,
+            parent_folder_id=param.template.parent_folder_id,
+            sanitized_input=param,
+            trace_params={
+                "template_name": param.template.name,
+                "parent_folder_id": param.template.parent_folder_id,
+                "on_exists": param.template.on_exists,
+                "dry_run": param.execution.dry_run,
+            },
+            fn=_exec,
+        )
+
+    @audit_function(
+        "Orchestrator._run_template_sync_in_session",
+        params_extractor=lambda self, *, session, param, latest_token, start_time: {
+            "template_name": param.template.name,
+            "parent_folder_id": param.template.parent_folder_id,
+            "on_exists": param.template.on_exists,
+            "dry_run": param.execution.dry_run,
+            "latest_token": latest_token,
+        },
+        response_extractor=lambda res: {
+            "status": res[0].status,
+            "template_obj_id": res[0].template_obj_id,
+            "verified": res[0].verified,
+            "attribute_count": len(res[0].attributes),
+            "latest_token": res[1],
+        },
+    )
     def _run_template_sync_in_session(
         self,
         *,
@@ -407,6 +532,19 @@ class TemplateOrchestrator:
             final_painter,
         )
 
+    @audit_function(
+        "Orchestrator._view_template",
+        params_extractor=lambda self, session, param, obj_id, *, step_name: {
+            "obj_id": obj_id,
+            "step_name": step_name,
+            "template_name": param.template.name,
+        },
+        response_extractor=lambda res: {
+            "cache_id": res.cache_id,
+            "attribute_count": len(res.attributes),
+            "secure_request_token": res.secure_request_token,
+        },
+    )
     def _view_template(
         self,
         session: OtcsSession,
@@ -432,6 +570,18 @@ class TemplateOrchestrator:
         )
         return parse_painter_form(html)
 
+    @audit_function(
+        "Orchestrator._compare_param_with_existing",
+        params_extractor=lambda self, items, existing_painter, *, dry_run: {
+            "configured_root_items": [item.name for item in items],
+            "existing_count": len(existing_painter.attributes),
+            "dry_run": dry_run,
+        },
+        response_extractor=lambda res: {
+            "comparison": res[0],
+            "planned_count": len(res[1]),
+        },
+    )
     def _compare_param_with_existing(
         self,
         items: list[BaseAttributeConfig | SetConfig],
@@ -588,6 +738,22 @@ class TemplateOrchestrator:
         html = session.get_page(params, step_name=step_name)
         return parse_browse_page(html)
 
+    @audit_function(
+        "Orchestrator._find_row_in_folder",
+        params_extractor=lambda self, session, folder_id, item_name, *, obj_type, type_name=None, step_name: {
+            "folder_id": folder_id,
+            "item_name": item_name,
+            "obj_type": obj_type,
+            "type_name": type_name,
+            "step_name": step_name,
+        },
+        response_extractor=lambda res: {
+            "found": res[0] is not None,
+            "data_id": res[0].data_id if res[0] else None,
+            "folder_name": res[2],
+            "latest_token": res[1],
+        },
+    )
     def _find_row_in_folder(
         self,
         session: OtcsSession,
@@ -647,6 +813,16 @@ class TemplateOrchestrator:
         )
         return row, latest_token
 
+    @audit_function(
+        "Orchestrator._create_template",
+        params_extractor=lambda self, session, param, *, latest_token: {
+            "template_name": param.template.name,
+            "parent_folder_id": param.template.parent_folder_id,
+            "auto_discover_create_defaults": param.template.auto_discover_create_defaults,
+            "latest_token": latest_token,
+        },
+        response_extractor=lambda tok: {"latest_token": tok},
+    )
     def _create_template(
         self,
         session: OtcsSession,
@@ -711,6 +887,18 @@ class TemplateOrchestrator:
         next_token = extract_secure_request_token(resp_doc)
         return next_token or latest_token
 
+    @audit_function(
+        "Orchestrator._process_items",
+        params_extractor=lambda self, *, session, param, items, obj_id, ver_num, attr_parent_id, latest_token, known_parent_ids, existing_painter, results, root_index=None, parent_index_path="": {
+            "obj_id": obj_id,
+            "attr_parent_id": attr_parent_id,
+            "items": [{"name": i.name, "type": i.type} for i in items],
+            "root_index": root_index,
+            "parent_index_path": parent_index_path,
+            "latest_token": latest_token,
+        },
+        response_extractor=lambda tok: {"latest_token": tok},
+    )
     def _process_items(
         self,
         *,
@@ -908,16 +1096,43 @@ class TemplateOrchestrator:
         painter: ParsedPainterForm,
     ) -> None:
         """Update attr_id, index, sub_index, and index_path from live PainterForm order."""
-        for item in results:
-            live_attr = painter.get_attribute(item.name, parent_id=item.parent_id)
-            if live_attr is None:
-                continue
-            item.attr_id = live_attr.attr_id
-            if live_attr.index is not None:
-                item.index = live_attr.index
-            item.sub_index = live_attr.sub_index
-            if live_attr.index_path:
-                item.index_path = live_attr.index_path
+        audit = get_current_audit_logger()
+
+        def _sync() -> None:
+            for item in results:
+                live_attr = painter.get_attribute(item.name, parent_id=item.parent_id)
+                if live_attr is None:
+                    continue
+                item.attr_id = live_attr.attr_id
+                if live_attr.index is not None:
+                    item.index = live_attr.index
+                item.sub_index = live_attr.sub_index
+                if live_attr.index_path:
+                    item.index_path = live_attr.index_path
+
+        if audit is None:
+            _sync()
+            return
+
+        with audit.trace(
+            "Orchestrator._sync_indices_from_painter",
+            "otcs_form_gen.engine.orchestrator.TemplateOrchestrator._sync_indices_from_painter",
+            {"attribute_count": len(results), "painter_attributes": len(painter.attributes)},
+        ) as span:
+            _sync()
+            span.set_response(
+                [
+                    {
+                        "name": a.name,
+                        "attr_id": a.attr_id,
+                        "parent_id": a.parent_id,
+                        "index": a.index,
+                        "sub_index": a.sub_index,
+                        "index_path": a.index_path,
+                    }
+                    for a in results
+                ]
+            )
 
     def _verify_template(
         self,
@@ -953,31 +1168,65 @@ class TemplateOrchestrator:
         execution: ExecutionConfig | None = None,
     ) -> TableOperationResult:
         """Execute 1. authenticate_otds -> 2. fetch_secure_request_token -> 3. Publish -> 4. Verify."""
-        start = time.monotonic()
         exec_cfg = execution or ExecutionConfig()
-        with OtcsSession(connection, exec_cfg, transport=self._transport) as session:
-            # Steps 1 & 2: OTDS auth + GetRequestToken
-            latest_token = session.authenticate()
-            obj_id, resolved_name, latest_token = self._resolve_table_target_template(
-                session,
-                template_obj_id=template_obj_id,
-                template_name=template_name,
-                parent_folder_id=parent_folder_id,
-                latest_token=latest_token,
-            )
-            result, _ = self._publish_and_verify_in_session(
-                session=session,
-                connection=connection,
-                obj_id=obj_id,
-                resolved_name=resolved_name,
-                parent_folder_id=parent_folder_id,
-                sql_table_name=sql_table_name,
-                latest_token=latest_token,
-                verify=verify,
-                start_time=start,
-            )
-            return result
+        target = template_name or template_obj_id or sql_table_name
 
+        def _exec() -> TableOperationResult:
+            start = time.monotonic()
+            with OtcsSession(connection, exec_cfg, transport=self._transport) as session:
+                # Steps 1 & 2: OTDS auth + GetRequestToken
+                latest_token = session.authenticate()
+                obj_id, resolved_name, latest_token = self._resolve_table_target_template(
+                    session,
+                    template_obj_id=template_obj_id,
+                    template_name=template_name,
+                    parent_folder_id=parent_folder_id,
+                    latest_token=latest_token,
+                )
+                result, _ = self._publish_and_verify_in_session(
+                    session=session,
+                    connection=connection,
+                    obj_id=obj_id,
+                    resolved_name=resolved_name,
+                    parent_folder_id=parent_folder_id,
+                    sql_table_name=sql_table_name,
+                    latest_token=latest_token,
+                    verify=verify,
+                    start_time=start,
+                )
+                return result
+
+        params_summary = {
+            "sql_table_name": sql_table_name,
+            "template_obj_id": template_obj_id,
+            "template_name": template_name,
+            "parent_folder_id": parent_folder_id,
+            "verify": verify,
+        }
+        return self._run_with_audit(
+            connection=connection,
+            exec_cfg=exec_cfg,
+            operation="Orchestrator.publish_template",
+            qualified_fn="otcs_form_gen.engine.orchestrator.TemplateOrchestrator.publish_template",
+            target_name=target,
+            parent_folder_id=parent_folder_id,
+            sanitized_input={"connection": connection, **params_summary, "execution": exec_cfg},
+            trace_params=params_summary,
+            fn=_exec,
+        )
+
+    @audit_function(
+        "Orchestrator._publish_and_verify_in_session",
+        params_extractor=lambda self, *, session, connection, obj_id, resolved_name, parent_folder_id, sql_table_name, latest_token, verify, start_time: {
+            "obj_id": obj_id,
+            "template_name": resolved_name,
+            "parent_folder_id": parent_folder_id,
+            "sql_table_name": sql_table_name,
+            "verify": verify,
+            "latest_token": latest_token,
+        },
+        response_extractor=lambda res: {"table_result": res[0], "latest_token": res[1]},
+    )
     def _publish_and_verify_in_session(
         self,
         *,
@@ -1071,31 +1320,53 @@ class TemplateOrchestrator:
         execution: ExecutionConfig | None = None,
     ) -> WebReportOperationResult:
         """Standalone operation: create or reuse a Custom WebReport View (objType=30303) inside a Form Template."""
-        start = time.monotonic()
         exec_cfg = execution or ExecutionConfig()
-        with OtcsSession(connection, exec_cfg, transport=self._transport) as session:
-            latest_token = session.authenticate()
-            obj_id, resolved_name, latest_token = self._resolve_table_target_template(
-                session,
-                template_obj_id=template_obj_id,
-                template_name=template_name,
-                parent_folder_id=parent_folder_id,
-                latest_token=latest_token,
-            )
-            res, _ = self._create_webreport_view_in_session(
-                session=session,
-                connection=connection,
-                obj_id=obj_id,
-                template_name=resolved_name,
-                parent_folder_id=parent_folder_id,
-                webreport_name=webreport_name,
-                comment=comment,
-                reportview_list=reportview_list,
-                on_exists=on_exists,
-                latest_token=latest_token,
-                start_time=start,
-            )
-            return res
+
+        def _exec() -> WebReportOperationResult:
+            start = time.monotonic()
+            with OtcsSession(connection, exec_cfg, transport=self._transport) as session:
+                latest_token = session.authenticate()
+                obj_id, resolved_name, latest_token = self._resolve_table_target_template(
+                    session,
+                    template_obj_id=template_obj_id,
+                    template_name=template_name,
+                    parent_folder_id=parent_folder_id,
+                    latest_token=latest_token,
+                )
+                res, _ = self._create_webreport_view_in_session(
+                    session=session,
+                    connection=connection,
+                    obj_id=obj_id,
+                    template_name=resolved_name,
+                    parent_folder_id=parent_folder_id,
+                    webreport_name=webreport_name,
+                    comment=comment,
+                    reportview_list=reportview_list,
+                    on_exists=on_exists,
+                    latest_token=latest_token,
+                    start_time=start,
+                )
+                return res
+
+        params_summary = {
+            "webreport_name": webreport_name,
+            "template_obj_id": template_obj_id,
+            "template_name": template_name,
+            "parent_folder_id": parent_folder_id,
+            "reportview_list": reportview_list,
+            "on_exists": on_exists,
+        }
+        return self._run_with_audit(
+            connection=connection,
+            exec_cfg=exec_cfg,
+            operation="Orchestrator.create_webreport_view",
+            qualified_fn="otcs_form_gen.engine.orchestrator.TemplateOrchestrator.create_webreport_view",
+            target_name=webreport_name,
+            parent_folder_id=parent_folder_id,
+            sanitized_input={"connection": connection, **params_summary, "execution": exec_cfg},
+            trace_params=params_summary,
+            fn=_exec,
+        )
 
     def create_form(
         self,
@@ -1114,35 +1385,60 @@ class TemplateOrchestrator:
         execution: ExecutionConfig | None = None,
     ) -> FormOperationResult:
         """Standalone operation: create or reuse an OTCS Form (objType=223) from a Form Template."""
-        start = time.monotonic()
         exec_cfg = execution or ExecutionConfig()
         lookup_folder = template_parent_folder_id or form_parent_folder_id
-        with OtcsSession(connection, exec_cfg, transport=self._transport) as session:
-            latest_token = session.authenticate()
-            obj_id, resolved_name, latest_token = self._resolve_table_target_template(
-                session,
-                template_obj_id=template_obj_id,
-                template_name=template_name,
-                parent_folder_id=lookup_folder,
-                latest_token=latest_token,
-            )
-            res, _ = self._create_form_in_session(
-                session=session,
-                connection=connection,
-                obj_id=obj_id,
-                template_name=resolved_name,
-                template_parent_folder_id=lookup_folder,
-                form_parent_folder_id=form_parent_folder_id,
-                form_name=form_name,
-                webreport_name=webreport_name,
-                comment=comment,
-                storage_mechanism=storage_mechanism,
-                submit_mechanism=submit_mechanism,
-                on_exists=on_exists,
-                latest_token=latest_token,
-                start_time=start,
-            )
-            return res
+
+        def _exec() -> FormOperationResult:
+            start = time.monotonic()
+            with OtcsSession(connection, exec_cfg, transport=self._transport) as session:
+                latest_token = session.authenticate()
+                obj_id, resolved_name, latest_token = self._resolve_table_target_template(
+                    session,
+                    template_obj_id=template_obj_id,
+                    template_name=template_name,
+                    parent_folder_id=lookup_folder,
+                    latest_token=latest_token,
+                )
+                res, _ = self._create_form_in_session(
+                    session=session,
+                    connection=connection,
+                    obj_id=obj_id,
+                    template_name=resolved_name,
+                    template_parent_folder_id=lookup_folder,
+                    form_parent_folder_id=form_parent_folder_id,
+                    form_name=form_name,
+                    webreport_name=webreport_name,
+                    comment=comment,
+                    storage_mechanism=storage_mechanism,
+                    submit_mechanism=submit_mechanism,
+                    on_exists=on_exists,
+                    latest_token=latest_token,
+                    start_time=start,
+                )
+                return res
+
+        params_summary = {
+            "form_name": form_name,
+            "template_obj_id": template_obj_id,
+            "template_name": template_name,
+            "template_parent_folder_id": template_parent_folder_id,
+            "form_parent_folder_id": form_parent_folder_id,
+            "webreport_name": webreport_name,
+            "storage_mechanism": storage_mechanism,
+            "submit_mechanism": submit_mechanism,
+            "on_exists": on_exists,
+        }
+        return self._run_with_audit(
+            connection=connection,
+            exec_cfg=exec_cfg,
+            operation="Orchestrator.create_form",
+            qualified_fn="otcs_form_gen.engine.orchestrator.TemplateOrchestrator.create_form",
+            target_name=form_name,
+            parent_folder_id=lookup_folder,
+            sanitized_input={"connection": connection, **params_summary, "execution": exec_cfg},
+            trace_params=params_summary,
+            fn=_exec,
+        )
 
     def create_template_form_end_to_end(
         self,
@@ -1162,149 +1458,203 @@ class TemplateOrchestrator:
         form_on_exists: str = "reuse",
     ) -> TemplateFormExecutionResult:
         """Execute full 8-phase flow: Auth -> Token -> Template -> Fields -> SQL Table -> Verify -> WebReport -> Form."""
-        start = time.monotonic()
-        pre_flight_validate(param)
         target_form_folder = form_parent_folder_id or param.template.parent_folder_id
 
-        with OtcsSession(
-            param.connection,
-            param.execution,
-            transport=self._transport,
-        ) as session:
-            # Phases 1 & 2: OTDS auth + fetch_secure_request_token
-            latest_token = session.authenticate()
+        def _exec() -> TemplateFormExecutionResult:
+            start = time.monotonic()
+            pre_flight_validate(param)
 
-            # Phases 3 & 4: Create/Sync Form Template & Fields/Sets
-            tpl_res, latest_token, painter_snapshot = self._run_template_sync_in_session(
-                session=session,
-                param=param,
-                latest_token=latest_token,
-                start_time=start,
-            )
+            with OtcsSession(
+                param.connection,
+                param.execution,
+                transport=self._transport,
+            ) as session:
+                # Phases 1 & 2: OTDS auth + fetch_secure_request_token
+                latest_token = session.authenticate()
 
-            if param.execution.dry_run:
-                template_view = (
-                    {
-                        "template_obj_id": tpl_res.template_obj_id,
-                        "template_name": param.template.name,
-                        "field_count": len(tpl_res.existing_template_fields),
-                        "fields": tpl_res.existing_template_fields,
-                    }
-                    if tpl_res.existing_template_fields
-                    else {}
+                # Phases 3 & 4: Create/Sync Form Template & Fields/Sets
+                tpl_res, latest_token, painter_snapshot = self._run_template_sync_in_session(
+                    session=session,
+                    param=param,
+                    latest_token=latest_token,
+                    start_time=start,
                 )
-                return TemplateFormExecutionResult(
-                    status="would_execute",
-                    template_obj_id=tpl_res.template_obj_id,
+
+                if param.execution.dry_run:
+                    template_view = (
+                        {
+                            "template_obj_id": tpl_res.template_obj_id,
+                            "template_name": param.template.name,
+                            "field_count": len(tpl_res.existing_template_fields),
+                            "fields": tpl_res.existing_template_fields,
+                        }
+                        if tpl_res.existing_template_fields
+                        else {}
+                    )
+                    return TemplateFormExecutionResult(
+                        status="would_execute",
+                        template_obj_id=tpl_res.template_obj_id,
+                        template_name=param.template.name,
+                        parent_folder_id=param.template.parent_folder_id,
+                        webreport_obj_id=None,
+                        webreport_name=webreport_name,
+                        form_obj_id=None,
+                        form_name=form_name,
+                        sql_table_name=sql_table_name,
+                        table_published=False,
+                        table_verified=False,
+                        dry_run=True,
+                        template_view=template_view,
+                        steps={"template": tpl_res.to_dict()},
+                        duration_seconds=round(time.monotonic() - start, 3),
+                    )
+
+                obj_id = tpl_res.template_obj_id
+                if not obj_id:
+                    raise TemplateNotFoundError(
+                        f"Form Template '{param.template.name}' did not yield a template_obj_id."
+                    )
+
+                # Capture full Template View (all fields, types, IDs) via 03.2_View_Templates if not already fetched
+                if painter_snapshot is None:
+                    painter_snapshot = self._view_template(
+                        session, param, obj_id, step_name="03.2_view_template_full"
+                    )
+                    if painter_snapshot.secure_request_token:
+                        latest_token = painter_snapshot.secure_request_token
+                    self._sync_indices_from_painter(tpl_res.attributes, painter_snapshot)
+
+                template_view: dict[str, Any] = {
+                    "template_obj_id": obj_id,
+                    "template_name": param.template.name,
+                    "field_count": len(painter_snapshot.attributes),
+                    "fields": painter_snapshot.to_structure_summary(),
+                }
+
+                # Phases 5 & 6: Publish SQL table & Verify Template Schema
+                table_start = time.monotonic()
+                table_res, latest_token = self._publish_and_verify_in_session(
+                    session=session,
+                    connection=param.connection,
+                    obj_id=obj_id,
+                    resolved_name=param.template.name,
+                    parent_folder_id=param.template.parent_folder_id,
+                    sql_table_name=sql_table_name,
+                    latest_token=latest_token,
+                    verify=verify_table,
+                    start_time=table_start,
+                )
+
+                # Phase 7: Create / Reuse WebReport View inside Template
+                wr_start = time.monotonic()
+                wr_res, latest_token = self._create_webreport_view_in_session(
+                    session=session,
+                    connection=param.connection,
+                    obj_id=obj_id,
                     template_name=param.template.name,
                     parent_folder_id=param.template.parent_folder_id,
-                    webreport_obj_id=None,
                     webreport_name=webreport_name,
-                    form_obj_id=None,
+                    comment=webreport_comment,
+                    reportview_list=reportview_list,
+                    on_exists=webreport_on_exists,
+                    latest_token=latest_token,
+                    start_time=wr_start,
+                )
+
+                # Phase 8: Create / Reuse Form linked to Template & WebReport
+                form_start = time.monotonic()
+                form_res, _ = self._create_form_in_session(
+                    session=session,
+                    connection=param.connection,
+                    obj_id=obj_id,
+                    template_name=param.template.name,
+                    template_parent_folder_id=param.template.parent_folder_id,
+                    form_parent_folder_id=target_form_folder,
                     form_name=form_name,
+                    webreport_name=wr_res.webreport_name,
+                    comment=form_comment,
+                    storage_mechanism=storage_mechanism,
+                    submit_mechanism=submit_mechanism,
+                    on_exists=form_on_exists,
+                    latest_token=latest_token,
+                    start_time=form_start,
+                )
+
+                return TemplateFormExecutionResult(
+                    status="completed",
+                    template_obj_id=obj_id,
+                    template_name=param.template.name,
+                    parent_folder_id=param.template.parent_folder_id,
+                    webreport_obj_id=wr_res.webreport_obj_id,
+                    webreport_name=wr_res.webreport_name,
+                    form_obj_id=form_res.form_obj_id,
+                    form_name=form_res.form_name,
                     sql_table_name=sql_table_name,
-                    table_published=False,
-                    table_verified=False,
-                    dry_run=True,
+                    table_published=table_res.published,
+                    table_verified=table_res.verified,
+                    dry_run=False,
                     template_view=template_view,
-                    steps={"template": tpl_res.to_dict()},
+                    steps={
+                        "template": tpl_res.to_dict(),
+                        "table": table_res.to_dict(),
+                        "webreport": wr_res.to_dict(),
+                        "form": form_res.to_dict(),
+                    },
                     duration_seconds=round(time.monotonic() - start, 3),
                 )
 
-            obj_id = tpl_res.template_obj_id
-            if not obj_id:
-                raise TemplateNotFoundError(
-                    f"Form Template '{param.template.name}' did not yield a template_obj_id."
-                )
-
-            # Capture full Template View (all fields, types, IDs) via 03.2_View_Templates if not already fetched
-            if painter_snapshot is None:
-                painter_snapshot = self._view_template(
-                    session, param, obj_id, step_name="03.2_view_template_full"
-                )
-                if painter_snapshot.secure_request_token:
-                    latest_token = painter_snapshot.secure_request_token
-                self._sync_indices_from_painter(tpl_res.attributes, painter_snapshot)
-
-            template_view: dict[str, Any] = {
-                "template_obj_id": obj_id,
-                "template_name": param.template.name,
-                "field_count": len(painter_snapshot.attributes),
-                "fields": painter_snapshot.to_structure_summary(),
-            }
-
-            # Phases 5 & 6: Publish SQL table & Verify Template Schema
-            table_start = time.monotonic()
-            table_res, latest_token = self._publish_and_verify_in_session(
-                session=session,
-                connection=param.connection,
-                obj_id=obj_id,
-                resolved_name=param.template.name,
-                parent_folder_id=param.template.parent_folder_id,
-                sql_table_name=sql_table_name,
-                latest_token=latest_token,
-                verify=verify_table,
-                start_time=table_start,
-            )
-
-            # Phase 7: Create / Reuse WebReport View inside Template
-            wr_start = time.monotonic()
-            wr_res, latest_token = self._create_webreport_view_in_session(
-                session=session,
-                connection=param.connection,
-                obj_id=obj_id,
-                template_name=param.template.name,
-                parent_folder_id=param.template.parent_folder_id,
-                webreport_name=webreport_name,
-                comment=webreport_comment,
-                reportview_list=reportview_list,
-                on_exists=webreport_on_exists,
-                latest_token=latest_token,
-                start_time=wr_start,
-            )
-
-            # Phase 8: Create / Reuse Form linked to Template & WebReport
-            form_start = time.monotonic()
-            form_res, _ = self._create_form_in_session(
-                session=session,
-                connection=param.connection,
-                obj_id=obj_id,
-                template_name=param.template.name,
-                template_parent_folder_id=param.template.parent_folder_id,
-                form_parent_folder_id=target_form_folder,
-                form_name=form_name,
-                webreport_name=wr_res.webreport_name,
-                comment=form_comment,
-                storage_mechanism=storage_mechanism,
-                submit_mechanism=submit_mechanism,
-                on_exists=form_on_exists,
-                latest_token=latest_token,
-                start_time=form_start,
-            )
-
-            return TemplateFormExecutionResult(
-                status="completed",
-                template_obj_id=obj_id,
-                template_name=param.template.name,
-                parent_folder_id=param.template.parent_folder_id,
-                webreport_obj_id=wr_res.webreport_obj_id,
-                webreport_name=wr_res.webreport_name,
-                form_obj_id=form_res.form_obj_id,
-                form_name=form_res.form_name,
-                sql_table_name=sql_table_name,
-                table_published=table_res.published,
-                table_verified=table_res.verified,
-                dry_run=False,
-                template_view=template_view,
-                steps={
-                    "template": tpl_res.to_dict(),
-                    "table": table_res.to_dict(),
-                    "webreport": wr_res.to_dict(),
-                    "form": form_res.to_dict(),
+        pipeline_params = {
+            "template_name": param.template.name,
+            "parent_folder_id": param.template.parent_folder_id,
+            "sql_table_name": sql_table_name,
+            "verify_table": verify_table,
+            "webreport_name": webreport_name,
+            "form_name": form_name,
+            "form_parent_folder_id": target_form_folder,
+            "dry_run": param.execution.dry_run,
+        }
+        return self._run_with_audit(
+            connection=param.connection,
+            exec_cfg=param.execution,
+            operation="Orchestrator.create_template_form_end_to_end",
+            qualified_fn="otcs_form_gen.engine.orchestrator.TemplateOrchestrator.create_template_form_end_to_end",
+            target_name=param.template.name,
+            parent_folder_id=param.template.parent_folder_id,
+            sanitized_input={
+                "param": param,
+                "table": {"sql_table_name": sql_table_name, "verify": verify_table},
+                "webreport": {
+                    "name": webreport_name,
+                    "comment": webreport_comment,
+                    "reportview_list": reportview_list,
+                    "on_exists": webreport_on_exists,
                 },
-                duration_seconds=round(time.monotonic() - start, 3),
-            )
+                "form": {
+                    "name": form_name,
+                    "comment": form_comment,
+                    "parent_folder_id": target_form_folder,
+                    "storage_mechanism": storage_mechanism,
+                    "submit_mechanism": submit_mechanism,
+                    "on_exists": form_on_exists,
+                },
+            },
+            trace_params=pipeline_params,
+            fn=_exec,
+        )
 
+    @audit_function(
+        "Orchestrator._create_webreport_view_in_session",
+        params_extractor=lambda self, *, session, connection, obj_id, template_name, parent_folder_id, webreport_name, comment, reportview_list, on_exists, latest_token, start_time: {
+            "obj_id": obj_id,
+            "template_name": template_name,
+            "parent_folder_id": parent_folder_id,
+            "webreport_name": webreport_name,
+            "reportview_list": reportview_list,
+            "on_exists": on_exists,
+            "latest_token": latest_token,
+        },
+        response_extractor=lambda res: {"webreport_result": res[0], "latest_token": res[1]},
+    )
     def _create_webreport_view_in_session(
         self,
         *,
@@ -1471,6 +1821,22 @@ class TemplateOrchestrator:
             latest_token,
         )
 
+    @audit_function(
+        "Orchestrator._create_form_in_session",
+        params_extractor=lambda self, *, session, connection, obj_id, template_name, template_parent_folder_id, form_parent_folder_id, form_name, webreport_name, comment, storage_mechanism, submit_mechanism, on_exists, latest_token, start_time: {
+            "obj_id": obj_id,
+            "template_name": template_name,
+            "template_parent_folder_id": template_parent_folder_id,
+            "form_parent_folder_id": form_parent_folder_id,
+            "form_name": form_name,
+            "webreport_name": webreport_name,
+            "storage_mechanism": storage_mechanism,
+            "submit_mechanism": submit_mechanism,
+            "on_exists": on_exists,
+            "latest_token": latest_token,
+        },
+        response_extractor=lambda res: {"form_result": res[0], "latest_token": res[1]},
+    )
     def _create_form_in_session(
         self,
         *,
@@ -1694,40 +2060,61 @@ class TemplateOrchestrator:
         execution: ExecutionConfig | None = None,
     ) -> TableOperationResult:
         """Execute 1. authenticate_otds -> 2. fetch_secure_request_token -> 3. Verify (SQLTableCreate=3)."""
-        start = time.monotonic()
         exec_cfg = execution or ExecutionConfig()
-        with OtcsSession(connection, exec_cfg, transport=self._transport) as session:
-            # Steps 1 & 2: OTDS auth + GetRequestToken
-            latest_token = session.authenticate()
-            obj_id, resolved_name, latest_token = self._resolve_table_target_template(
-                session,
-                template_obj_id=template_obj_id,
-                template_name=template_name,
-                parent_folder_id=parent_folder_id,
-                latest_token=latest_token,
-            )
+        target = template_name or template_obj_id or sql_table_name
 
-            # Step 3: Verify Template Schema (CreateTable2, SQLTableCreate=3)
-            verify_res = self._execute_verify_table(
-                session=session,
-                connection=connection,
-                obj_id=obj_id,
-                parent_folder_id=parent_folder_id,
-                sql_table_name=sql_table_name,
-                secure_request_token=latest_token,
-            )
-            return TableOperationResult(
-                status="verified" if verify_res.verified else "not_verified",
-                template_obj_id=obj_id,
-                template_name=resolved_name,
-                parent_folder_id=parent_folder_id,
-                sql_table_name=sql_table_name,
-                published=False,
-                verified=verify_res.verified,
-                verify_status=verify_res.status_heading,
-                verify_message=verify_res.message,
-                duration_seconds=round(time.monotonic() - start, 3),
-            )
+        def _exec() -> TableOperationResult:
+            start = time.monotonic()
+            with OtcsSession(connection, exec_cfg, transport=self._transport) as session:
+                # Steps 1 & 2: OTDS auth + GetRequestToken
+                latest_token = session.authenticate()
+                obj_id, resolved_name, latest_token = self._resolve_table_target_template(
+                    session,
+                    template_obj_id=template_obj_id,
+                    template_name=template_name,
+                    parent_folder_id=parent_folder_id,
+                    latest_token=latest_token,
+                )
+
+                # Step 3: Verify Template Schema (CreateTable2, SQLTableCreate=3)
+                verify_res = self._execute_verify_table(
+                    session=session,
+                    connection=connection,
+                    obj_id=obj_id,
+                    parent_folder_id=parent_folder_id,
+                    sql_table_name=sql_table_name,
+                    secure_request_token=latest_token,
+                )
+                return TableOperationResult(
+                    status="verified" if verify_res.verified else "not_verified",
+                    template_obj_id=obj_id,
+                    template_name=resolved_name,
+                    parent_folder_id=parent_folder_id,
+                    sql_table_name=sql_table_name,
+                    published=False,
+                    verified=verify_res.verified,
+                    verify_status=verify_res.status_heading,
+                    verify_message=verify_res.message,
+                    duration_seconds=round(time.monotonic() - start, 3),
+                )
+
+        params_summary = {
+            "sql_table_name": sql_table_name,
+            "template_obj_id": template_obj_id,
+            "template_name": template_name,
+            "parent_folder_id": parent_folder_id,
+        }
+        return self._run_with_audit(
+            connection=connection,
+            exec_cfg=exec_cfg,
+            operation="Orchestrator.verify_template_schema",
+            qualified_fn="otcs_form_gen.engine.orchestrator.TemplateOrchestrator.verify_template_schema",
+            target_name=target,
+            parent_folder_id=parent_folder_id,
+            sanitized_input={"connection": connection, **params_summary, "execution": exec_cfg},
+            trace_params=params_summary,
+            fn=_exec,
+        )
 
     def _resolve_table_target_template(
         self,
@@ -1783,6 +2170,16 @@ class TemplateOrchestrator:
             "SQLTableCreate": sql_table_create,
         }
 
+    @audit_function(
+        "Orchestrator._execute_verify_table",
+        params_extractor=lambda self, *, session, connection, obj_id, parent_folder_id, sql_table_name, secure_request_token: {
+            "obj_id": obj_id,
+            "parent_folder_id": parent_folder_id,
+            "sql_table_name": sql_table_name,
+            "secure_request_token": secure_request_token,
+        },
+        response_extractor=lambda res: res,
+    )
     def _execute_verify_table(
         self,
         *,

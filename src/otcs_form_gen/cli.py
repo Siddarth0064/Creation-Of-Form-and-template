@@ -81,6 +81,17 @@ def validate_cmd(param_path: Path, env_file: Path | None) -> None:
     help="Save HTML responses for every step into execution.debug_dir.",
 )
 @click.option(
+    "--audit-log/--no-audit-log",
+    default=None,
+    help="Enable or disable GxP audit trail log file generation (defaults to execution.audit_log).",
+)
+@click.option(
+    "--audit-dir",
+    default=None,
+    type=str,
+    help="Override directory where the single per-run audit log file is saved.",
+)
+@click.option(
     "--on-exists",
     type=click.Choice(["reuse", "sync", "skip", "error"], case_sensitive=False),
     default=None,
@@ -91,6 +102,8 @@ def run_cmd(
     env_file: Path | None,
     dry_run: bool,
     debug_html: bool,
+    audit_log: bool | None,
+    audit_dir: str | None,
     on_exists: str | None,
 ) -> None:
     """Execute dynamic Form Template, Field, and Set creation against OTCS."""
@@ -100,6 +113,10 @@ def run_cmd(
             cfg.execution.dry_run = True
         if debug_html:
             cfg.execution.save_debug_html = True
+        if audit_log is not None:
+            cfg.execution.audit_log = audit_log
+        if audit_dir is not None:
+            cfg.execution.audit_dir = audit_dir
         if on_exists is not None:
             normalized = "reuse" if on_exists.lower() == "sync" else on_exists.lower()
             cfg.template.on_exists = normalized  # type: ignore[assignment]

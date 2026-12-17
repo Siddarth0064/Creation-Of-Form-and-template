@@ -1,4 +1,4 @@
-# OTCS Form Template Generator — End-to-End API Reference (`v0.9.0`)
+# OTCS Form Template Generator — End-to-End API Reference (`v0.10.0`)
 
 Complete REST API specification, OTCS HTTP flow mapping, request/response schemas, query overrides, error mappings, and Postman / cURL / PowerShell examples.
 
@@ -112,7 +112,7 @@ Returns service health, installed version, active field handler keys, and endpoi
 ```json
 {
   "status": "ok",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "active_field_types": [
     "date_field",
     "integer_field",
@@ -148,6 +148,7 @@ Creates a new OTCS Form Template (`objType=230`) or inspects an existing templat
 |---|---|---|---|
 | `dry_run` | `boolean` | `true` / `false` | Overrides `execution.dry_run`; authenticates & diffs without mutating OTCS |
 | `debug_html` | `boolean` | `true` / `false` | Overrides `execution.save_debug_html`; saves step HTML snapshots to `execution.debug_dir` |
+| `audit_log` | `boolean` | `true` / `false` | Overrides `execution.audit_log`; writes one GxP/ALCOA+ audit `.log` file per run |
 | `on_exists` | `string` | `reuse`, `sync`, `skip`, `error` | Overrides `template.on_exists` (`sync` normalizes to `reuse`) |
 
 #### Request Body (`ParamConfig`)
@@ -157,7 +158,7 @@ Creates a new OTCS Form Template (`objType=230`) or inspects an existing templat
 | `template` | `TemplateConfig` | Yes | Target Form Template metadata & existence policy |
 | `fields` | `array<FieldConfig \| SetConfig>` | No (`[]`) | Root attributes (can include inline `type="set"` blocks) |
 | `sets` | `array<SetConfig>` | No (`[]`) | Dedicated root Set containers executed after `fields[]` |
-| `execution` | `ExecutionConfig` | No | `dry_run` (`false`), `strict_types` (`true`), `verify_after_commit` (`true`), `retry_attempts` (`3`), `save_debug_html` (`false`), `debug_dir` (`"logs/debug_html"`) |
+| `execution` | `ExecutionConfig` | No | `dry_run` (`false`), `strict_types` (`true`), `verify_after_commit` (`true`), `retry_attempts` (`3`), `save_debug_html` (`false`), `debug_dir` (`"logs/debug_html"`), `audit_log` (`true`), `audit_dir` (`"logs/audit"`) |
 
 ##### `template` Object
 | Field | Type | Default | Description |
@@ -396,7 +397,7 @@ Executes all 8 OTCS phases in a single authenticated session:
 7. Open template `functionsmenu2` (`00_07`) → create token (`00_08`) → submit Form step 1 (`00_09_01` `LL_FormView`) → submit Form step 2 (`00_09_02` `objType=223`) → `form_obj_id`
 
 - **URL:** `POST /template-form/create` *(or `POST /api/v1/template-form/create`)*
-- **Optional Query Params:** `?dry_run=true`, `?debug_html=true`, `?verify_table=false`
+- **Optional Query Params:** `?dry_run=true`, `?debug_html=true`, `?verify_table=false`, `?audit_log=true`
 - **Sample Param JSON:** [`configs/param.template_form.sample.json`](../configs/param.template_form.sample.json)
 
 #### Request Schema (`TemplateFormCreateRequest`)
@@ -450,7 +451,9 @@ Accepts `connection`, `template`, `fields`, `sets`, `execution`, plus:
     "webreport": {},
     "form": {}
   },
-  "duration_seconds": 2.15
+  "duration_seconds": 2.15,
+  "audit_run_id": "13248977-5c5c-4e7a-bc17-7a17c941c4ee",
+  "audit_log_file": "logs/audit/20261217_105310_POST_api_v1_template-form_create_Sample_Generated_Template8_13248977.log"
 }
 ```
 
@@ -502,14 +505,30 @@ Scaffolded route reserved for **Endpoint 3** (OTCS Form View generation). Accept
 
 ## 6. Error Handling & HTTP Status Codes
 
-All domain exceptions return structured JSON:
+All domain exceptions return structured JSON (with `audit_run_id`, `audit_log_file`, and matching `X-Audit-Run-Id` / `X-Audit-Log-File` response headers when audit logging is active):
 
 ```json
 {
   "error": "<error_code>",
-  "detail": "<human-readable explanation>"
+  "detail": "<human-readable explanation>",
+  "audit_run_id": "13248977-5c5c-4e7a-bc17-7a17c941c4ee",
+  "audit_log_file": "logs/audit/20261217_105310_POST_api_v1_template-form_create_Sample_Generated_Template8_13248977.log"
 }
 ```
+
+### Production Pharmaceutical Audit Trail (`execution.audit_log`)
+
+When `execution.audit_log` is `true` (enabled by default in production), every API or CLI execution writes **one unified, tamper-evident audit `.log` file** into `execution.audit_dir` (default: `logs/audit`, overrideable via `OTCS_AUDIT_DIR`):
+
+- **Filename format:** `<YYYYMMDD>_<HHMMSS>_<operation>_<target>_<run_id[:8]>.log`
+- **Response correlation:** Returned in both `audit_run_id` / `audit_log_file` JSON fields and `X-Audit-Run-Id` / `X-Audit-Log-File` HTTP headers (for both `200 OK` and failed responses).
+- **Log Sections (GxP / ALCOA+):**
+  - **Header**: Run UUID, application version, endpoint/route, UTC + local ISO-8601 timestamps, operator username & source IP, OTDS/OTCS URLs, target resource, execution policy, host/PID.
+  - **Section 1**: Full sanitized input configuration (passwords masked `***REDACTED***`; session tokens/tickets masked per run with HMAC tags `<REDACTED_TOKEN#...>`).
+  - **Section 2**: Chronological `[SEQ NNN]` trace of every executed function (`API`, `Orchestrator`, `Session`, `Auth`, `HTTP.GET`/`POST` including `debug_html_file` paths when enabled, `FieldHandler`, and `Parser`), including START/END UTC + local timestamps, duration (`ms`), parameters, responses, and failures.
+  - **Section 3**: Compact Execution Step Summary Table.
+  - **Section 4**: Final Execution Status (`COMPLETED` / `WOULD_EXECUTE` / `FAILED`), total duration, and final payload or error traceback.
+  - **Integrity Seal**: Cumulative `Content SHA-256` digest over all preceding log content so auditors can detect any post-write tampering.
 
 | HTTP Status | `error` Code | Trigger Condition |
 |---|---|---|

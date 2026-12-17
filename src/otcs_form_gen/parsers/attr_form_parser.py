@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from otcs_form_gen.audit import audit_function, html_input_meta
 from otcs_form_gen.client.exceptions import FormParseError
 from otcs_form_gen.parsers.common import (
     extract_error_summary,
@@ -75,6 +76,16 @@ class ParsedAttrCreateForm:
     cache_id: str
 
 
+@audit_function(
+    "Parser.parse_create_attr_form",
+    params_extractor=html_input_meta,
+    response_extractor=lambda res: {
+        "cache_id": res.cache_id,
+        "selects": sorted(res.selects.keys()),
+        "checkboxes": sorted(res.checkboxes.keys()),
+        "secure_request_token": res.secure_request_token,
+    },
+)
 def parse_create_attr_form(html_text: str) -> ParsedAttrCreateForm:
     """Parse CreateAttrForm controls, hidden tokens, CacheID, and select options."""
     doc = parse_html(html_text)

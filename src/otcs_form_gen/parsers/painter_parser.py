@@ -8,6 +8,7 @@ from typing import Any
 
 from lxml.html import HtmlElement
 
+from otcs_form_gen.audit import audit_function, html_input_meta
 from otcs_form_gen.client.exceptions import FormParseError
 from otcs_form_gen.parsers.common import (
     extract_error_summary,
@@ -243,6 +244,25 @@ def _extract_root_row_metadata(link: HtmlElement) -> tuple[str, str, HtmlElement
     return "", "", None
 
 
+@audit_function(
+    "Parser.parse_painter_form",
+    params_extractor=html_input_meta,
+    response_extractor=lambda res: {
+        "cache_id": res.cache_id,
+        "attribute_count": len(res.attributes),
+        "attributes": [
+            {
+                "name": a.name,
+                "attr_id": a.attr_id,
+                "parent_id": a.parent_id,
+                "index_path": a.index_path,
+                "type_label": a.type_label,
+            }
+            for a in res.attributes
+        ],
+        "secure_request_token": res.secure_request_token,
+    },
+)
 def parse_painter_form(html_text: str) -> ParsedPainterForm:
     """Parse PainterForm hidden controls, full field/set hierarchy, and Add Attribute menus."""
     doc = parse_html(html_text)

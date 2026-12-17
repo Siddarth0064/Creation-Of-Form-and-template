@@ -8,6 +8,7 @@ from typing import Any, ClassVar
 
 from pydantic import BaseModel, ValidationError
 
+from otcs_form_gen.audit import audit_function
 from otcs_form_gen.client.exceptions import ConfigValidationError, UnsupportedFieldTypeError
 from otcs_form_gen.config.models import BaseAttributeConfig
 from otcs_form_gen.fields.registry_catalog import OTCS_ATTR_TYPE_CATALOG
@@ -73,6 +74,17 @@ class BaseFieldHandler(ABC):
                 f"Invalid options for '{attr_cfg.name}' (type='{attr_cfg.type}'): {exc}"
             ) from exc
 
+    @audit_function(
+        "FieldHandler.build_attrcreate2_payload",
+        params_extractor=lambda self, attr_cfg, form, *, next_url: {
+            "type_key": self.type_key,
+            "attr_type_code": self.attr_type_code,
+            "attribute": attr_cfg,
+            "cache_id": form.cache_id,
+            "next_url": next_url,
+        },
+        response_extractor=lambda payload: {"attrcreate2_payload": payload},
+    )
     def build_attrcreate2_payload(
         self,
         attr_cfg: BaseAttributeConfig,

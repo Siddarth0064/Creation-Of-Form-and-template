@@ -326,6 +326,8 @@ class ExecutionConfig(BaseModel):
     retry_attempts: int = Field(default=3, ge=1, le=10)
     save_debug_html: bool = False
     debug_dir: str = "logs/debug_html"
+    audit_log: bool = True
+    audit_dir: str = "logs/audit"
 
 
 class ParamConfig(BaseModel):

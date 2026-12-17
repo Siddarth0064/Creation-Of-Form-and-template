@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from html import unescape
 import re
 
+from otcs_form_gen.audit import audit_function, html_input_meta
 from otcs_form_gen.client.exceptions import FormParseError
 from otcs_form_gen.parsers.attr_form_parser import SelectControl, extract_select_controls
 from otcs_form_gen.parsers.common import (
@@ -65,6 +66,16 @@ def _decode_js_hex_escapes(value: str) -> str:
     return re.sub(r"\\x([0-9A-Fa-f]{2})", lambda m: chr(int(m.group(1), 16)), unescape(value))
 
 
+@audit_function(
+    "Parser.parse_list_views_page",
+    params_extractor=html_input_meta,
+    response_extractor=lambda res: {
+        "template_title": res.template_title,
+        "item_count": len(res.items),
+        "items": [{"obj_id": i.obj_id, "name": i.name} for i in res.items],
+        "secure_request_token": res.secure_request_token,
+    },
+)
 def parse_list_views_page(html_text: str) -> ListViewsData:
     """Parse OTCS objAction=listviews HTML (00_04 / 00_06) for existing custom views & WR Add URL."""
     doc = parse_html(html_text)
@@ -114,6 +125,18 @@ def parse_list_views_page(html_text: str) -> ListViewsData:
     )
 
 
+@audit_function(
+    "Parser.parse_create_webreport_form",
+    params_extractor=html_input_meta,
+    response_extractor=lambda res: {
+        "reportview_options": (
+            [o.value for o in res.selects["reportviewList"].options]
+            if "reportviewList" in res.selects
+            else []
+        ),
+        "secure_request_token": res.secure_request_token,
+    },
+)
 def parse_create_webreport_form(html_text: str) -> CreateWebReportFormDefaults:
     """Parse CreateForm hidden defaults, selects, and token for WebReport creation (00_05)."""
     doc = parse_html(html_text)

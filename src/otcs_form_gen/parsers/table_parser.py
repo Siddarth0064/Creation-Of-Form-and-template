@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from otcs_form_gen.audit import audit_function, html_input_meta
 from otcs_form_gen.client.exceptions import FormParseError, OtcsServerError
 from otcs_form_gen.parsers.common import (
     extract_error_summary,
@@ -65,6 +66,16 @@ def _has_server_error_banner(doc) -> bool:
     return False
 
 
+@audit_function(
+    "Parser.parse_publish_table_response",
+    params_extractor=html_input_meta,
+    response_extractor=lambda res: {
+        "published": res.published,
+        "status_heading": res.status_heading,
+        "message": res.message,
+        "secure_request_token": res.secure_request_token,
+    },
+)
 def parse_publish_table_response(html_text: str) -> PublishTableResponse:
     """Parse response HTML after POST CreateTable2 (SQLTableCreate=1)."""
     doc = parse_html(html_text)
@@ -102,6 +113,16 @@ def parse_publish_table_response(html_text: str) -> PublishTableResponse:
     )
 
 
+@audit_function(
+    "Parser.parse_verify_table_response",
+    params_extractor=html_input_meta,
+    response_extractor=lambda res: {
+        "verified": res.verified,
+        "status_heading": res.status_heading,
+        "message": res.message,
+        "secure_request_token": res.secure_request_token,
+    },
+)
 def parse_verify_table_response(html_text: str) -> VerifyTableResponse:
     """Parse response HTML after POST CreateTable2 (SQLTableCreate=3)."""
     doc = parse_html(html_text)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from otcs_form_gen.audit import audit_function, html_input_meta
 from otcs_form_gen.parsers.common import (
     extract_hidden_inputs,
     extract_secure_request_token,
@@ -19,6 +20,16 @@ class CreateTemplateDefaults:
     secure_request_token: str | None
 
 
+@audit_function(
+    "Parser.parse_create_template_form",
+    params_extractor=html_input_meta,
+    response_extractor=lambda res: {
+        "field_keys": sorted(res.form_fields.keys()),
+        "CTT_ID": res.form_fields.get("CTT_ID"),
+        "CTT_Path": res.form_fields.get("CTT_Path"),
+        "secure_request_token": res.secure_request_token,
+    },
+)
 def parse_create_template_form(html_text: str) -> CreateTemplateDefaults:
     """Extract hidden/default inputs and token from the Add Form Template page."""
     doc = parse_html(html_text)

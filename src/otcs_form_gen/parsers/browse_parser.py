@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import json
 from typing import Any
 
+from otcs_form_gen.audit import audit_function, html_input_meta
 from otcs_form_gen.client.exceptions import FormParseError
 from otcs_form_gen.parsers.common import (
     extract_error_summary,
@@ -81,6 +82,16 @@ def _extract_js_string_arg(text: str, marker: str = "DataStringToVariables") -> 
     return None
 
 
+@audit_function(
+    "Parser.parse_browse_page",
+    params_extractor=html_input_meta,
+    response_extractor=lambda res: {
+        "folder_name": res.folder_name,
+        "row_count": len(res.rows),
+        "total_pages": res.total_pages,
+        "secure_request_token": res.secure_request_token,
+    },
+)
 def parse_browse_page(html_text: str) -> BrowsePageData:
     """Parse DataStringToVariables JSON and BrowseViewFrm token from an OTCS browse page."""
     doc = parse_html(html_text)

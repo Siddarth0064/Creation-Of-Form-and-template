@@ -39,9 +39,20 @@ def _register_exception_handlers(app: FastAPI) -> None:
     for exc_cls, status_code, error_code in status_map:
         def _make_handler(code: int, err_key: str):
             async def _handler(_request: Request, exc: OtcsFormGenError) -> JSONResponse:
+                body: dict[str, object] = {"error": err_key, "detail": str(exc)}
+                headers: dict[str, str] = {}
+                run_id = getattr(exc, "_audit_run_id", None)
+                log_file = getattr(exc, "_audit_log_file", None)
+                if run_id:
+                    body["audit_run_id"] = run_id
+                    headers["X-Audit-Run-Id"] = str(run_id)
+                if log_file:
+                    body["audit_log_file"] = log_file
+                    headers["X-Audit-Log-File"] = str(log_file)
                 return JSONResponse(
                     status_code=code,
-                    content={"error": err_key, "detail": str(exc)},
+                    content=body,
+                    headers=headers,
                 )
 
             return _handler

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import re
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from otcs_form_gen.audit import audit_function, html_input_meta
 from otcs_form_gen.client.exceptions import FormParseError
 from otcs_form_gen.parsers.attr_form_parser import SelectControl, extract_select_controls
 from otcs_form_gen.parsers.common import (
@@ -44,6 +45,16 @@ class CreateFormStep2Defaults:
     secure_request_token: str
 
 
+@audit_function(
+    "Parser.parse_functions_menu_for_form",
+    params_extractor=html_input_meta,
+    response_extractor=lambda res: {
+        "aft_id": res.aft_id,
+        "aft_path": res.aft_path,
+        "parent_id": res.parent_id,
+        "folder_name": res.folder_name,
+    },
+)
 def parse_functions_menu_for_form(html_text: str) -> MakeFormMenuLinks:
     """Extract Make Form URL, AFT_ID, AFT_PATH, and parentid from functionsmenu2 HTML (00_07)."""
     if not html_text or not html_text.strip():
@@ -81,6 +92,18 @@ def parse_functions_menu_for_form(html_text: str) -> MakeFormMenuLinks:
     )
 
 
+@audit_function(
+    "Parser.parse_create_form_step2",
+    params_extractor=html_input_meta,
+    response_extractor=lambda res: {
+        "ll_form_view_options": (
+            [o.value for o in res.selects["LL_FormView"].options]
+            if "LL_FormView" in res.selects
+            else []
+        ),
+        "secure_request_token": res.secure_request_token,
+    },
+)
 def parse_create_form_step2(html_text: str) -> CreateFormStep2Defaults:
     """Parse OTCS Add Form step-2 response (00_09_01) for CreateForm fields, LL_FormView, & token."""
     doc = parse_html(html_text)

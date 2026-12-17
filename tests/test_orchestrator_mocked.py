@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 from urllib.parse import quote
 
 import httpx
@@ -528,6 +531,13 @@ class MockOtcsServer:
 
 
 class TestOrchestratorMocked(unittest.TestCase):
+    def setUp(self) -> None:
+        self._audit_tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._audit_tmp.cleanup)
+        self._env_patch = patch.dict(os.environ, {"OTCS_AUDIT_DIR": self._audit_tmp.name})
+        self._env_patch.start()
+        self.addCleanup(self._env_patch.stop)
+
     def _base_param(self, **template_overrides) -> dict:
         return {
             "connection": {

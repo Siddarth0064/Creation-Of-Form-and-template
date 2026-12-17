@@ -1,9 +1,9 @@
-# Dynamic OTCS Form Template & Field Generator (`v0.9.0`)
+# Dynamic OTCS Form Template & Field Generator (`v0.10.0`)
 
 Python CLI and library for dynamically creating and syncing OpenText Content Server (OTCS) Form Templates (`objType=230`), fields, and nested Sets from a structured `param` JSON configuration—with zero hardcoded tokens, cache IDs, or folder paths.
 
 ## Version
-- **Current Version**: `0.9.0` (`otcs-form-gen --version`)
+- **Current Version**: `0.10.0` (`otcs-form-gen --version`)
 - See [CHANGELOG.md](CHANGELOG.md) for release details.
 
 ## End-to-End API Workflow
@@ -52,10 +52,13 @@ Python CLI and library for dynamically creating and syncing OpenText Content Ser
 - **`set_field.SetFieldHandler`**: Handles `set` (`AttrType=-18`) containers with recursive child field wiring.
 - **`registry_catalog.OTCS_ATTR_TYPE_CATALOG`**: Complete catalog of all 16 OTCS `AttrType` codes discovered from the `1M` Add Attribute menu.
 
+### `otcs_form_gen.audit` — Pharmaceutical Production Audit Trail (GxP / ALCOA+)
+- **`logger.AuditLogger` / `audit_session()` / `audit_function()`**: Writes one unified, tamper-evident `.log` file per API/CLI execution (`logs/audit/<stamp>_<op>_<target>_<run_id>.log`) containing Header metadata, Section 1 (sanitized configuration), Section 2 (`[SEQ NNN]` end-to-end trace across API routes, orchestrator, auth, HTTP calls + linked `debug_html_file` paths, field handlers, and parsers with UTC & local timestamps, params, responses, and timings), Section 3 (Execution Step Summary Table), Section 4 (Final Status / Error Traceback), and a cumulative `Content SHA-256` Integrity Seal.
+
 ### `otcs_form_gen.engine` & `otcs_form_gen.cli`
 - **`orchestrator.pre_flight_validate()`**: Validates all field types and options offline prior to any OTCS call.
 - **`orchestrator.TemplateOrchestrator`**: Executes Endpoint 1 creation/sync (`01` → `02` → `03.2` or `03` → `04` → selective `x.1` → `x.2` → `x.3`), Endpoint 2a publish + verify (`01` → `02` → `00_01` → `00_02`), Endpoint 2b schema verify (`01` → `02` → `00_02`), modular `create_webreport_view()` (`00_04`–`00_06`), modular `create_form()` (`00_07`–`00_09_02`), and unified `create_template_form_end_to_end()`.
-- **`cli.main`**: Click CLI exposing `--version`, `validate`, `run` (`--dry-run`, `--debug-html`, `--on-exists`), `list-types`, and `serve` (launches FastAPI server).
+- **`cli.main`**: Click CLI exposing `--version`, `validate`, `run` (`--dry-run`, `--debug-html`, `--audit-log/--no-audit-log`, `--audit-dir`, `--on-exists`), `list-types`, and `serve` (launches FastAPI server).
 
 ### `otcs_form_gen.api` — REST API for Postman
 - **`GET /health`**: Service health, version, active field types, active endpoints, and planned endpoints.
