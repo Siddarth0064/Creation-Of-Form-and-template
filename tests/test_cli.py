@@ -21,7 +21,7 @@ class TestCliAndCreateFormParser(unittest.TestCase):
         result = runner.invoke(main, ["--version"])
         self.assertEqual(result.exit_code, 0, msg=result.output)
         self.assertIn(__version__, result.output)
-        self.assertIn("0.10.0", result.output)
+        self.assertIn("0.11.0", result.output)
 
     def test_cli_validate_sample_param_succeeds(self) -> None:
         runner = CliRunner()

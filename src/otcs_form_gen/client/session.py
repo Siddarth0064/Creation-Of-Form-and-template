@@ -31,7 +31,7 @@ class OtcsSession:
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self.connection = connection
-        self.execution = execution or ExecutionConfig()
+        self.execution = execution or ExecutionConfig.from_env()
         self._client = httpx.Client(
             verify=connection.verify_ssl,
             timeout=connection.timeout_seconds,

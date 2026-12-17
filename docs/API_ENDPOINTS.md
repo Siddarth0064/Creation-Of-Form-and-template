@@ -1,4 +1,4 @@
-# OTCS Form Template Generator — End-to-End API Reference (`v0.10.0`)
+# OTCS Form Template Generator — End-to-End API Reference (`v0.11.0`)
 
 Complete REST API specification, OTCS HTTP flow mapping, request/response schemas, query overrides, error mappings, and Postman / cURL / PowerShell examples.
 
@@ -112,7 +112,7 @@ Returns service health, installed version, active field handler keys, and endpoi
 ```json
 {
   "status": "ok",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "active_field_types": [
     "date_field",
     "integer_field",
@@ -154,11 +154,11 @@ Creates a new OTCS Form Template (`objType=230`) or inspects an existing templat
 #### Request Body (`ParamConfig`)
 | Section | Type | Required | Description |
 |---|---|---|---|
-| `connection` | `ConnectionConfig` | Yes | OTDS & OTCS connection credentials and endpoints |
+| `connection` | `ConnectionConfig` | No (from `.env`) | Optional OTDS & OTCS connection overrides; omitted fields load automatically from `.env` (`OTDS_DOMAIN`, `OTCS_DOMAIN`, `OTCS_USERNAME`, `OTCS_PASSWORD`, `OTCS_SCHEME`, `OTCS_CS_PATH`, `OTDS_AUTH_PATH`, `OTCS_VERIFY_SSL`, `OTCS_TIMEOUT_SECONDS`) |
 | `template` | `TemplateConfig` | Yes | Target Form Template metadata & existence policy |
 | `fields` | `array<FieldConfig \| SetConfig>` | No (`[]`) | Root attributes (can include inline `type="set"` blocks) |
 | `sets` | `array<SetConfig>` | No (`[]`) | Dedicated root Set containers executed after `fields[]` |
-| `execution` | `ExecutionConfig` | No | `dry_run` (`false`), `strict_types` (`true`), `verify_after_commit` (`true`), `retry_attempts` (`3`), `save_debug_html` (`false`), `debug_dir` (`"logs/debug_html"`), `audit_log` (`true`), `audit_dir` (`"logs/audit"`) |
+| `execution` | `ExecutionConfig` | No (from `.env`) | Optional runtime overrides; omitted fields load from `.env` (`OTCS_DRY_RUN`, `OTCS_STRICT_TYPES`, `OTCS_VERIFY_AFTER_COMMIT`, `OTCS_RETRY_ATTEMPTS`, `OTCS_SAVE_DEBUG_HTML`, `OTCS_DEBUG_DIR`, `OTCS_AUDIT_LOG`, `OTCS_AUDIT_DIR`) |
 
 ##### `template` Object
 | Field | Type | Default | Description |
@@ -401,12 +401,14 @@ Executes all 8 OTCS phases in a single authenticated session:
 - **Sample Param JSON:** [`configs/param.template_form.sample.json`](../configs/param.template_form.sample.json)
 
 #### Request Schema (`TemplateFormCreateRequest`)
-Accepts `connection`, `template`, `fields`, `sets`, `execution`, plus:
+`connection` and `execution` are **optional** and automatically loaded from `.env` when omitted! Only the target domain sections are needed in your JSON body:
+- `template`: `{ "name": "...", "comment": "...", "parent_folder_id": "11391", "on_exists": "reuse" }`
+- `fields` / `sets`: attribute & Set definitions
 - `table`: `{ "sql_table_name": "demo4", "verify": true }`
 - `webreport`: `{ "name": "testing3", "comment": "", "reportview_list": "BlankReport", "on_exists": "reuse" }`
 - `form`: `{ "name": "TestingForm", "comment": "", "parent_folder_id": null, "storage_mechanism": "0", "submit_mechanism": "1", "on_exists": "reuse" }`
 
-*(Flat aliases `sql_table_name`, `webreport_name`, and `form_name` are also promoted automatically when nested sections are omitted.)*
+*(Flat aliases `sql_table_name`, `webreport_name`, and `form_name` are also promoted automatically when nested sections are omitted. Optional `connection` or `execution` blocks can still be supplied in JSON to override `.env` per request.)*
 
 #### Sample Response (`200 OK`)
 ```json

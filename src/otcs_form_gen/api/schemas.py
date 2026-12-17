@@ -21,6 +21,7 @@ from otcs_form_gen.config.models import (
     SetConfig,
     TemplateConfig,
     interpolate_env_vars,
+    normalize_env_backed_sections,
 )
 
 
@@ -39,7 +40,7 @@ class TemplateTableRequest(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
 
-    connection: ConnectionConfig
+    connection: ConnectionConfig = Field(default_factory=ConnectionConfig.from_env)
     template_obj_id: str | None = Field(
         default=None,
         validation_alias=AliasChoices("template_obj_id", "obj_id", "objID"),
@@ -60,7 +61,7 @@ class TemplateTableRequest(BaseModel):
         validation_alias=AliasChoices("sql_table_name", "table_name", "SQLTableName"),
         description="Relational SQL table name mapped to the Form Template (e.g. demo4).",
     )
-    execution: ExecutionConfig = Field(default_factory=ExecutionConfig)
+    execution: ExecutionConfig = Field(default_factory=ExecutionConfig.from_env)
     options: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="before")
@@ -68,7 +69,7 @@ class TemplateTableRequest(BaseModel):
     def _expand_table_env_vars(cls, data: Any) -> Any:
         if not isinstance(data, dict):
             return data
-        payload = dict(data)
+        payload = normalize_env_backed_sections(dict(data))
         for key in (
             "template_obj_id",
             "obj_id",
@@ -247,14 +248,14 @@ class TemplateFormCreateRequest(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
 
-    connection: ConnectionConfig
+    connection: ConnectionConfig = Field(default_factory=ConnectionConfig.from_env)
     template: TemplateConfig
     fields: list[FieldConfig | SetConfig] = Field(default_factory=list)
     sets: list[SetConfig] = Field(default_factory=list)
     table: TablePublishConfig
     webreport: WebReportConfig
     form: FormObjectConfig
-    execution: ExecutionConfig = Field(default_factory=ExecutionConfig)
+    execution: ExecutionConfig = Field(default_factory=ExecutionConfig.from_env)
 
     @model_validator(mode="before")
     @classmethod
@@ -294,12 +295,22 @@ class CreateViewRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    connection: ConnectionConfig
+    connection: ConnectionConfig = Field(default_factory=ConnectionConfig.from_env)
     template_obj_id: str | None = None
     template_name: str | None = None
     parent_folder_id: str | None = None
     view_name: str = Field(..., min_length=1, max_length=248)
     options: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_view_env(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            payload = dict(data)
+            if payload.get("connection") is None:
+                payload["connection"] = {}
+            return payload
+        return data
 
 
 class PlannedEndpointResponse(BaseModel):

@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.11.0] - 2026-12-17
+### Changed
+- **Env-First `connection` and `execution` Defaults (Optional in Request JSON)**:
+  - Made `connection` and `execution` optional across `ParamConfig`, `TemplateTableRequest` (`PublishTemplateRequest`, `VerifyTemplateRequest`), `TemplateFormCreateRequest`, and `CreateViewRequest` (`config/models.py`, `api/schemas.py`).
+  - Added `_CONNECTION_ENV_DEFAULTS`, `_EXECUTION_ENV_DEFAULTS`, `normalize_env_backed_sections()`, `ConnectionConfig.from_env()`, and `ExecutionConfig.from_env()` so omitted/`null` connection and runtime settings are resolved dynamically from `.env` / environment variables (`OTDS_DOMAIN`, `OTCS_DOMAIN`, `OTCS_SCHEME`, `OTCS_CS_PATH`, `OTDS_AUTH_PATH`, `OTCS_USERNAME`, `OTCS_PASSWORD`, `OTCS_VERIFY_SSL`, `OTCS_TIMEOUT_SECONDS`, `OTCS_DRY_RUN`, `OTCS_STRICT_TYPES`, `OTCS_VERIFY_AFTER_COMMIT`, `OTCS_RETRY_ATTEMPTS`, `OTCS_SAVE_DEBUG_HTML`, `OTCS_DEBUG_DIR`, `OTCS_AUDIT_LOG`, `OTCS_AUDIT_DIR`) while preserving partial JSON overrides and full backward compatibility.
+  - Updated `OtcsSession` and `TemplateOrchestrator` default `ExecutionConfig` creation to use `ExecutionConfig.from_env()`.
+  - Updated `.env.example`, `configs/param.template_form.sample.json`, `postman/OTCS_Form_Template_API.postman_collection.json`, `README.md`, `docs/API_ENDPOINTS.md`, and tests (`63` tests passing).
+
 ## [0.10.0] - 2026-12-17
 ### Added
 - **Production Pharmaceutical Audit Trail (GxP / ALCOA+)**:

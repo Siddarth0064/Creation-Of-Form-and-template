@@ -1168,7 +1168,7 @@ class TemplateOrchestrator:
         execution: ExecutionConfig | None = None,
     ) -> TableOperationResult:
         """Execute 1. authenticate_otds -> 2. fetch_secure_request_token -> 3. Publish -> 4. Verify."""
-        exec_cfg = execution or ExecutionConfig()
+        exec_cfg = execution or ExecutionConfig.from_env()
         target = template_name or template_obj_id or sql_table_name
 
         def _exec() -> TableOperationResult:
@@ -1320,7 +1320,7 @@ class TemplateOrchestrator:
         execution: ExecutionConfig | None = None,
     ) -> WebReportOperationResult:
         """Standalone operation: create or reuse a Custom WebReport View (objType=30303) inside a Form Template."""
-        exec_cfg = execution or ExecutionConfig()
+        exec_cfg = execution or ExecutionConfig.from_env()
 
         def _exec() -> WebReportOperationResult:
             start = time.monotonic()
@@ -1385,7 +1385,7 @@ class TemplateOrchestrator:
         execution: ExecutionConfig | None = None,
     ) -> FormOperationResult:
         """Standalone operation: create or reuse an OTCS Form (objType=223) from a Form Template."""
-        exec_cfg = execution or ExecutionConfig()
+        exec_cfg = execution or ExecutionConfig.from_env()
         lookup_folder = template_parent_folder_id or form_parent_folder_id
 
         def _exec() -> FormOperationResult:
@@ -2060,7 +2060,7 @@ class TemplateOrchestrator:
         execution: ExecutionConfig | None = None,
     ) -> TableOperationResult:
         """Execute 1. authenticate_otds -> 2. fetch_secure_request_token -> 3. Verify (SQLTableCreate=3)."""
-        exec_cfg = execution or ExecutionConfig()
+        exec_cfg = execution or ExecutionConfig.from_env()
         target = template_name or template_obj_id or sql_table_name
 
         def _exec() -> TableOperationResult:

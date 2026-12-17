@@ -65,6 +65,39 @@ _COMMON_FIELD_KEYS = frozenset(
 )
 
 
+_CONNECTION_ENV_DEFAULTS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("otds_domain", "OTDS_DOMAIN", ("otds_domain", "otdsdomain")),
+    ("otcs_domain", "OTCS_DOMAIN", ("otcs_domain", "otcsdomain")),
+    ("scheme", "OTCS_SCHEME", ("scheme",)),
+    ("cs_path", "OTCS_CS_PATH", ("cs_path",)),
+    ("otds_auth_path", "OTDS_AUTH_PATH", ("otds_auth_path",)),
+    ("username", "OTCS_USERNAME", ("username",)),
+    ("password", "OTCS_PASSWORD", ("password",)),
+    ("verify_ssl", "OTCS_VERIFY_SSL", ("verify_ssl",)),
+    ("timeout_seconds", "OTCS_TIMEOUT_SECONDS", ("timeout_seconds",)),
+)
+
+_EXECUTION_ENV_DEFAULTS: tuple[tuple[str, str], ...] = (
+    ("dry_run", "OTCS_DRY_RUN"),
+    ("strict_types", "OTCS_STRICT_TYPES"),
+    ("verify_after_commit", "OTCS_VERIFY_AFTER_COMMIT"),
+    ("retry_attempts", "OTCS_RETRY_ATTEMPTS"),
+    ("save_debug_html", "OTCS_SAVE_DEBUG_HTML"),
+    ("debug_dir", "OTCS_DEBUG_DIR"),
+    ("audit_log", "OTCS_AUDIT_LOG"),
+    ("audit_dir", "OTCS_AUDIT_DIR"),
+)
+
+
+def normalize_env_backed_sections(payload: dict[str, Any]) -> dict[str, Any]:
+    """Ensure omitted or null connection/execution blocks validate from environment variables."""
+    if payload.get("connection") is None:
+        payload["connection"] = {}
+    if payload.get("execution") is None:
+        payload["execution"] = {}
+    return payload
+
+
 def interpolate_env_vars(value: Any) -> Any:
     """Recursively expand ${VAR}, ${VAR:default}, and ${VAR:-default} in strings."""
     if isinstance(value, str):
@@ -117,22 +150,48 @@ class ConnectionConfig(BaseModel):
     verify_ssl: bool = True
     timeout_seconds: float = Field(default=30.0, gt=0)
 
+    @classmethod
+    def from_env(cls) -> ConnectionConfig:
+        """Build ConnectionConfig resolving fields dynamically from environment / .env variables."""
+        return cls.model_validate({})
+
     @model_validator(mode="before")
     @classmethod
     def _normalize_urls_and_env(cls, data: Any) -> Any:
-        if not isinstance(data, dict):
+        if data is None:
+            resolved: dict[str, Any] = {}
+        elif not isinstance(data, dict):
             return data
-        resolved = interpolate_env_vars(dict(data))
+        else:
+            resolved = interpolate_env_vars(dict(data))
+
+        # Populate any omitted/null keys dynamically from .env / environment variables
+        for target_key, env_name, aliases in _CONNECTION_ENV_DEFAULTS:
+            if target_key == "scheme":
+                continue  # Apply OTCS_SCHEME only if domain prefix didn't dictate http/https
+            if not any(alias in resolved and resolved[alias] is not None for alias in aliases):
+                env_val = os.environ.get(env_name)
+                if env_val is not None and env_val.strip() != "":
+                    resolved[target_key] = env_val.strip()
+
         for key in ("otds_domain", "otdsdomain", "otcs_domain", "otcsdomain"):
             if key in resolved and isinstance(resolved[key], str):
                 raw = resolved[key].strip().rstrip("/")
                 if raw.startswith("https://"):
-                    resolved.setdefault("scheme", "https")
+                    if "scheme" not in resolved or resolved["scheme"] is None:
+                        resolved["scheme"] = "https"
                     raw = raw[len("https://") :]
                 elif raw.startswith("http://"):
-                    resolved.setdefault("scheme", "http")
+                    if "scheme" not in resolved or resolved["scheme"] is None:
+                        resolved["scheme"] = "http"
                     raw = raw[len("http://") :]
                 resolved[key] = raw
+
+        if "scheme" not in resolved or resolved["scheme"] is None:
+            env_scheme = os.environ.get("OTCS_SCHEME")
+            if env_scheme is not None and env_scheme.strip() != "":
+                resolved["scheme"] = env_scheme.strip().lower()
+
         if "cs_path" in resolved and isinstance(resolved["cs_path"], str):
             path = resolved["cs_path"].strip()
             if not path.startswith("/"):
@@ -329,17 +388,39 @@ class ExecutionConfig(BaseModel):
     audit_log: bool = True
     audit_dir: str = "logs/audit"
 
+    @classmethod
+    def from_env(cls) -> ExecutionConfig:
+        """Build ExecutionConfig resolving omitted fields dynamically from environment / .env."""
+        return cls.model_validate({})
+
+    @model_validator(mode="before")
+    @classmethod
+    def _apply_execution_env(cls, data: Any) -> Any:
+        if data is None:
+            resolved: dict[str, Any] = {}
+        elif not isinstance(data, dict):
+            return data
+        else:
+            resolved = interpolate_env_vars(dict(data))
+
+        for field_name, env_name in _EXECUTION_ENV_DEFAULTS:
+            if field_name not in resolved or resolved[field_name] is None:
+                env_val = os.environ.get(env_name)
+                if env_val is not None and env_val.strip() != "":
+                    resolved[field_name] = env_val.strip()
+        return resolved
+
 
 class ParamConfig(BaseModel):
     """Root param JSON model driving dynamic Form Template and field creation."""
 
     model_config = ConfigDict(extra="forbid")
 
-    connection: ConnectionConfig
+    connection: ConnectionConfig = Field(default_factory=ConnectionConfig.from_env)
     template: TemplateConfig
     fields: list[FieldConfig | SetConfig] = Field(default_factory=list)
     sets: list[SetConfig] = Field(default_factory=list)
-    execution: ExecutionConfig = Field(default_factory=ExecutionConfig)
+    execution: ExecutionConfig = Field(default_factory=ExecutionConfig.from_env)
 
     @model_validator(mode="before")
     @classmethod
@@ -347,7 +428,7 @@ class ParamConfig(BaseModel):
         """Ensure inline items with type='set' inside fields[] are parsed as SetConfig."""
         if not isinstance(data, dict):
             return data
-        payload = dict(data)
+        payload = normalize_env_backed_sections(dict(data))
         raw_fields = payload.get("fields")
         if isinstance(raw_fields, list):
             normalized_fields = []

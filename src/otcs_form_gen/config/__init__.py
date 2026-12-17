@@ -9,6 +9,7 @@ from otcs_form_gen.config.models import (
     ParamConfig,
     SetConfig,
     TemplateConfig,
+    normalize_env_backed_sections,
 )
 
 __all__ = [
@@ -21,4 +22,5 @@ __all__ = [
     "TemplateConfig",
     "load_param_dict",
     "load_param_file",
+    "normalize_env_backed_sections",
 ]

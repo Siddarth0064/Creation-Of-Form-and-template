@@ -1,9 +1,9 @@
-# Dynamic OTCS Form Template & Field Generator (`v0.10.0`)
+# Dynamic OTCS Form Template & Field Generator (`v0.11.0`)
 
 Python CLI and library for dynamically creating and syncing OpenText Content Server (OTCS) Form Templates (`objType=230`), fields, and nested Sets from a structured `param` JSON configuration—with zero hardcoded tokens, cache IDs, or folder paths.
 
 ## Version
-- **Current Version**: `0.10.0` (`otcs-form-gen --version`)
+- **Current Version**: `0.11.0` (`otcs-form-gen --version`)
 - See [CHANGELOG.md](CHANGELOG.md) for release details.
 
 ## End-to-End API Workflow
@@ -21,8 +21,8 @@ Python CLI and library for dynamically creating and syncing OpenText Content Ser
 ## Module & Function Reference
 
 ### `otcs_form_gen.config` — Param Schema & Loader
-- **`models.ParamConfig`**: Root Pydantic configuration model (`connection`, `template`, `fields`, `sets`, `execution`), supporting inline `type="set"` inside `fields[]` as well as top-level `sets[]`, duplicate name validation, `iter_root_items()`, and `collect_all_types()`.
-- **`models.ConnectionConfig`**: Validates OTDS/OTCS domains (accepting `otdsdomain`/`otds_domain` aliases), HTTP/HTTPS schemes, masked `SecretStr` credentials, and `${VAR}` / `${VAR:default}` environment variable expansion via `interpolate_env_vars()`.
+- **`models.ParamConfig`**: Root Pydantic configuration model (`connection` [optional/env-backed], `template`, `fields`, `sets`, `execution` [optional/env-backed]), supporting inline `type="set"` inside `fields[]` as well as top-level `sets[]`, duplicate name validation, `iter_root_items()`, and `collect_all_types()`.
+- **`models.ConnectionConfig` / `models.ExecutionConfig`**: Automatically resolve omitted/`null` connection credentials and execution/audit flags from `.env` (`OTDS_DOMAIN`, `OTCS_DOMAIN`, `OTCS_USERNAME`, `OTCS_PASSWORD`, `OTCS_SCHEME`, `OTCS_CS_PATH`, `OTCS_AUDIT_*`, `OTCS_SAVE_DEBUG_HTML`, etc.) while supporting explicit per-request JSON overrides and `${VAR}` expansion.
 - **`models.TemplateConfig`**: Validates `name`, `parent_folder_id`, optional `ctt_path` / `template_type`, auto-discovery toggle, and `on_exists` policy (`reuse` [default, alias `sync`] | `skip` | `error`).
 - **`models.FieldConfig` / `models.SetConfig`**: Normalizes shorthand types (`text` → `text_field`, `date` → `date_field`), lifts flat legacy keys (`length`, `format`, `valid_values`) into `options`, and enforces OTCS row constraints (`num_rows <= max_rows`; `num_rows == max_rows` when `fixed_rows=True`).
 - **`loader.load_param_file()` / `loader.load_param_dict()`**: Loads `.env` overrides and validates JSON files or dictionaries into `ParamConfig`.

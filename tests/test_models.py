@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from pydantic import ValidationError
 
-from otcs_form_gen.api.schemas import TemplateFormCreateRequest
+from otcs_form_gen.api.schemas import PublishTemplateRequest, TemplateFormCreateRequest
 
 from otcs_form_gen.client.exceptions import UnsupportedFieldTypeError
 from otcs_form_gen.config import load_param_dict, load_param_file
@@ -32,8 +32,39 @@ class TestParamModels(unittest.TestCase):
         raw = json.loads(
             (ROOT_DIR / "configs" / "param.template_form.sample.json").read_text(encoding="utf-8")
         )
-        with patch.dict(os.environ, {"OTCS_PASSWORD": "unit-test-password"}):
+        self.assertNotIn("connection", raw)
+        self.assertNotIn("execution", raw)
+        env_values = {
+            "OTDS_DOMAIN": "https://192.168.1.89:8080/",
+            "OTCS_DOMAIN": "192.168.1.89",
+            "OTCS_SCHEME": "http",
+            "OTCS_CS_PATH": "/otcs/cs.exe",
+            "OTDS_AUTH_PATH": "/otdsws/rest/authentication/credentials",
+            "OTCS_USERNAME": "Admin",
+            "OTCS_PASSWORD": "unit-test-password",
+            "OTCS_VERIFY_SSL": "false",
+            "OTCS_TIMEOUT_SECONDS": "45",
+            "OTCS_DRY_RUN": "true",
+            "OTCS_STRICT_TYPES": "true",
+            "OTCS_VERIFY_AFTER_COMMIT": "true",
+            "OTCS_RETRY_ATTEMPTS": "4",
+            "OTCS_SAVE_DEBUG_HTML": "true",
+            "OTCS_DEBUG_DIR": "logs/custom_debug",
+            "OTCS_AUDIT_LOG": "true",
+            "OTCS_AUDIT_DIR": "logs/custom_audit",
+        }
+        with patch.dict(os.environ, env_values, clear=True):
             req = TemplateFormCreateRequest.model_validate(raw)
+        self.assertEqual(req.connection.scheme, "https")
+        self.assertEqual(req.connection.otds_domain, "192.168.1.89:8080")
+        self.assertEqual(req.connection.username, "Admin")
+        self.assertFalse(req.connection.verify_ssl)
+        self.assertEqual(req.connection.timeout_seconds, 45.0)
+        self.assertTrue(req.execution.dry_run)
+        self.assertEqual(req.execution.retry_attempts, 4)
+        self.assertTrue(req.execution.save_debug_html)
+        self.assertEqual(req.execution.audit_dir, "logs/custom_audit")
+
         param_cfg = req.to_param_config()
         types = pre_flight_validate(param_cfg)
         self.assertEqual(
@@ -48,6 +79,42 @@ class TestParamModels(unittest.TestCase):
                 child_types,
                 {"text_field", "date_field", "text_multiline", "user_field", "integer_field"},
             )
+
+    def test_omitted_connection_and_execution_require_env_and_support_partial_overrides(self) -> None:
+        minimal_payload = {
+            "template": {"name": "EnvOnlyTemplate", "parent_folder_id": "11391"},
+            "fields": [{"type": "text_field", "name": "EmployeeName"}],
+        }
+        # Fails cleanly when neither JSON nor env provides required credentials
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(ValidationError):
+                load_param_dict(minimal_payload)
+
+        # Partial connection override uses JSON field while reading missing fields from env
+        env_values = {
+            "OTDS_DOMAIN": "192.168.1.89:8080",
+            "OTCS_DOMAIN": "192.168.1.89",
+            "OTCS_USERNAME": "Admin",
+            "OTCS_PASSWORD": "unit-test-password",
+            "OTCS_RETRY_ATTEMPTS": "5",
+        }
+        with patch.dict(os.environ, env_values, clear=True):
+            cfg = load_param_dict(
+                {
+                    **minimal_payload,
+                    "connection": {"username": "OverrideAdmin"},
+                    "execution": None,
+                }
+            )
+            self.assertEqual(cfg.connection.username, "OverrideAdmin")
+            self.assertEqual(cfg.connection.otds_domain, "192.168.1.89:8080")
+            self.assertEqual(cfg.execution.retry_attempts, 5)
+
+            pub_req = PublishTemplateRequest.model_validate(
+                {"template_obj_id": "12155", "sql_table_name": "demo4"}
+            )
+            self.assertEqual(pub_req.connection.otcs_domain, "192.168.1.89")
+            self.assertEqual(pub_req.execution.retry_attempts, 5)
 
     def test_placeholder_password_rejected_before_otds_call(self) -> None:
         for placeholder in ("change_me", "your_password_here"):

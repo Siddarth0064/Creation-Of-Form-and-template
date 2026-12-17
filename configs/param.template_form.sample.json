@@ -1,14 +1,4 @@
 {
-  "connection": {
-    "otds_domain": "${OTDS_DOMAIN:192.168.1.89:8080}",
-    "otcs_domain": "${OTCS_DOMAIN:192.168.1.89}",
-    "scheme": "http",
-    "cs_path": "/otcs/cs.exe",
-    "username": "${OTCS_USERNAME:Admin}",
-    "password": "${OTCS_PASSWORD}",
-    "verify_ssl": true,
-    "timeout_seconds": 30
-  },
   "template": {
     "name": "Sample_Generated_Template8",
     "comment": "Generated end-to-end via /template-form/create",
@@ -279,15 +269,5 @@
     "storage_mechanism": "0",
     "submit_mechanism": "1",
     "on_exists": "reuse"
-  },
-  "execution": {
-    "dry_run": false,
-    "strict_types": true,
-    "verify_after_commit": true,
-    "retry_attempts": 3,
-    "save_debug_html": false,
-    "debug_dir": "logs/debug_html",
-    "audit_log": true,
-    "audit_dir": "logs/audit"
   }
 }

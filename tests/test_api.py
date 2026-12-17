@@ -19,6 +19,7 @@ from test_orchestrator_mocked import MockOtcsServer  # noqa: E402
 from otcs_form_gen import __version__  # noqa: E402
 from otcs_form_gen.api import create_app  # noqa: E402
 from otcs_form_gen.api.routes import get_orchestrator  # noqa: E402
+from otcs_form_gen.api.schemas import TemplateFormCreateRequest  # noqa: E402
 from otcs_form_gen.engine import TemplateOrchestrator  # noqa: E402
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -312,6 +313,47 @@ class TestFastApiEndpoints(unittest.TestCase):
         self.assertEqual(conflict_resp.status_code, 409)
         self.assertEqual(conflict_resp.json()["error"], "template_already_exists")
 
+    def test_template_form_endpoint_loads_connection_and_execution_from_env(self) -> None:
+        app = create_app()
+        server = MockOtcsServer()
+        app.dependency_overrides[get_orchestrator] = lambda: TemplateOrchestrator(
+            transport=httpx.MockTransport(server.handler)
+        )
+        client = TestClient(app)
+
+        # Body contains NO 'connection' and NO 'execution' sections
+        env_only_payload = {
+            "template": {
+                "name": "Env_Only_Template",
+                "comment": "Env-backed test",
+                "parent_folder_id": "11391",
+            },
+            "fields": [
+                {"type": "text_field", "name": "EmployeeName"},
+            ],
+            "table": {"sql_table_name": "demo4", "verify": True},
+            "webreport": {"name": "testing_env"},
+            "form": {"name": "TestingEnvForm"},
+        }
+        env_vars = {
+            "OTDS_DOMAIN": "192.168.1.89:8080",
+            "OTCS_DOMAIN": "192.168.1.89",
+            "OTCS_USERNAME": "Admin",
+            "OTCS_PASSWORD": "secret",
+            "OTCS_VERIFY_SSL": "true",
+            "OTCS_TIMEOUT_SECONDS": "30",
+            "OTCS_DRY_RUN": "false",
+            "OTCS_AUDIT_LOG": "true",
+            "OTCS_AUDIT_DIR": self._audit_tmp.name,
+        }
+        with patch.dict(os.environ, env_vars):
+            resp = client.post("/api/v1/template-form/create", json=env_only_payload)
+        self.assertEqual(resp.status_code, 200, msg=resp.text)
+        body = resp.json()
+        self.assertEqual(body["status"], "completed")
+        self.assertEqual(body["template_obj_id"], "12155")
+        self.assertTrue(body["audit_log_file"])
+
     def test_postman_collection_json_is_valid_and_has_all_endpoints(self) -> None:
         collection_path = ROOT_DIR / "postman" / "OTCS_Form_Template_API.postman_collection.json"
         data = json.loads(collection_path.read_text(encoding="utf-8"))
@@ -333,7 +375,23 @@ class TestFastApiEndpoints(unittest.TestCase):
             body = item["request"].get("body")
             if body and body.get("mode") == "raw":
                 parsed_body = json.loads(body["raw"])
-                self.assertIn("connection", parsed_body)
+                self.assertIsInstance(parsed_body, dict)
+                if item["name"].startswith("4."):
+                    self.assertNotIn("connection", parsed_body)
+                    self.assertNotIn("execution", parsed_body)
+                    with patch.dict(
+                        os.environ,
+                        {
+                            "OTDS_DOMAIN": "192.168.1.89:8080",
+                            "OTCS_DOMAIN": "192.168.1.89",
+                            "OTCS_USERNAME": "Admin",
+                            "OTCS_PASSWORD": "secret",
+                        },
+                    ):
+                        req = TemplateFormCreateRequest.model_validate(parsed_body)
+                        self.assertEqual(req.template.name, "Sample_Generated_Template8")
+                else:
+                    self.assertIn("connection", parsed_body)
 
 
 if __name__ == "__main__":
