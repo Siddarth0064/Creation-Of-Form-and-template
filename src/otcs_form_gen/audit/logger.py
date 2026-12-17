@@ -57,6 +57,8 @@ _TOKEN_KEYS = frozenset(
     {
         "otdsticket",
         "otds_ticket",
+        "otcsticket",
+        "otcs_ticket",
         "ticket",
         "securerequesttoken",
         "secure_request_token",

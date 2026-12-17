@@ -227,6 +227,15 @@ class ConnectionConfig(BaseModel):
         """Full OTCS cs.exe endpoint URL."""
         return f"{self.scheme}://{self.otcs_domain}{self.cs_path}"
 
+    @property
+    def otcs_rest_auth_url(self) -> str:
+        """Full OTCS REST v1 authentication URL (/api/v1/auth)."""
+        return f"{self.otcs_url.rstrip('/')}/api/v1/auth"
+
+    def otcs_node_versions_url(self, node_id: str) -> str:
+        """Build OTCS REST v1 node versions URL (/api/v1/nodes/{node_id}/versions)."""
+        return f"{self.otcs_url.rstrip('/')}/api/v1/nodes/{str(node_id).strip()}/versions"
+
 
 class TemplateConfig(BaseModel):
     """Target Form Template metadata and creation policy."""

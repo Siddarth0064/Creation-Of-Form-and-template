@@ -10,7 +10,11 @@ from unittest.mock import patch
 
 from pydantic import ValidationError
 
-from otcs_form_gen.api.schemas import PublishTemplateRequest, TemplateFormCreateRequest
+from otcs_form_gen.api.schemas import (
+    AddWebReportVersionRequest,
+    PublishTemplateRequest,
+    TemplateFormCreateRequest,
+)
 
 from otcs_form_gen.client.exceptions import UnsupportedFieldTypeError
 from otcs_form_gen.config import load_param_dict, load_param_file
@@ -115,6 +119,49 @@ class TestParamModels(unittest.TestCase):
             )
             self.assertEqual(pub_req.connection.otcs_domain, "192.168.1.89")
             self.assertEqual(pub_req.execution.retry_attempts, 5)
+
+    def test_add_webreport_version_request_preserves_js_template_literals_and_uses_env(self) -> None:
+        html_css_js = (
+            "<style>.card { color: #222; }</style>"
+            "<div id='app'>Hi</div>"
+            "<script>const row = `${unmatchedJsTemplateVar}`; console.log(row);</script>"
+        )
+        with patch.dict(
+            os.environ,
+            {
+                "OTDS_DOMAIN": "192.168.1.89:8080",
+                "OTCS_DOMAIN": "192.168.1.89",
+                "OTCS_USERNAME": "Admin",
+                "OTCS_PASSWORD": "unit-test-password",
+            },
+            clear=True,
+        ):
+            req = AddWebReportVersionRequest.model_validate(
+                {
+                    "webreport_id": 13753,
+                    "html_code": html_css_js,
+                }
+            )
+        self.assertEqual(req.webreport_id, "13753")
+        self.assertEqual(req.filename, "webreport_view.html")
+        # JS `${...}` literals inside html_code must never trigger env interpolation errors
+        self.assertEqual(req.html_code, html_css_js)
+        self.assertEqual(req.connection.otcs_domain, "192.168.1.89")
+
+        with patch.dict(
+            os.environ,
+            {
+                "OTDS_DOMAIN": "192.168.1.89:8080",
+                "OTCS_DOMAIN": "192.168.1.89",
+                "OTCS_USERNAME": "Admin",
+                "OTCS_PASSWORD": "unit-test-password",
+            },
+            clear=True,
+        ):
+            with self.assertRaises(ValidationError):
+                AddWebReportVersionRequest.model_validate(
+                    {"webreport_id": "13753", "html_code": "   "}
+                )
 
     def test_placeholder_password_rejected_before_otds_call(self) -> None:
         for placeholder in ("change_me", "your_password_here"):

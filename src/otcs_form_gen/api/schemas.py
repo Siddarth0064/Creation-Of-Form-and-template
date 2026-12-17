@@ -319,3 +319,67 @@ class PlannedEndpointResponse(BaseModel):
     status: str = "planned"
     endpoint: str
     detail: str
+
+
+class AddWebReportVersionRequest(BaseModel):
+    """Request schema for adding a new HTML/CSS/JS version to an OTCS WebReport."""
+
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    connection: ConnectionConfig = Field(default_factory=ConnectionConfig.from_env)
+    webreport_id: str = Field(
+        ...,
+        min_length=1,
+        max_length=64,
+        validation_alias=AliasChoices("webreport_id", "webreportId", "obj_id", "objID", "id"),
+        description="Target OTCS WebReport object ID (e.g. 13753).",
+    )
+    html_code: str = Field(
+        ...,
+        min_length=1,
+        validation_alias=AliasChoices("html_code", "html", "code", "content", "webreport_code"),
+        description="HTML/CSS/JS source code uploaded as the new WebReport version.",
+    )
+    filename: str = Field(
+        default="webreport_view.html",
+        min_length=1,
+        max_length=248,
+        description="Filename sent in multipart FormData 'file' upload.",
+    )
+    execution: ExecutionConfig = Field(default_factory=ExecutionConfig.from_env)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_sections(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        payload = normalize_env_backed_sections(dict(data))
+        for key in ("webreport_id", "webreportId", "obj_id", "objID", "id"):
+            if key in payload and payload[key] is not None:
+                payload[key] = interpolate_env_vars(payload[key])
+        return payload
+
+    @field_validator("webreport_id", mode="before")
+    @classmethod
+    def _clean_webreport_id(cls, value: Any) -> str:
+        if value is None:
+            raise ValueError("webreport_id is required and must not be blank.")
+        text = str(value).strip()
+        if not text:
+            raise ValueError("webreport_id must not be blank.")
+        return text
+
+    @field_validator("html_code")
+    @classmethod
+    def _validate_non_blank_html(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("html_code must not be empty or whitespace only.")
+        return value
+
+    @field_validator("filename", mode="before")
+    @classmethod
+    def _clean_filename(cls, value: Any) -> str:
+        if value is None:
+            return "webreport_view.html"
+        text = str(value).strip()
+        return text or "webreport_view.html"

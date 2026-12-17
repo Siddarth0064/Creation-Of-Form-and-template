@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.12.0] - 2026-12-17
+### Added
+- **Add WebReport Version Endpoint (`POST /api/v1/webreports/versions/add`) & Modular REST Auth (`00_010`–`00_011`)**:
+  - Added modular `authenticate_otcs_rest()` in `client/auth.py`, `OtcsSession.authenticate_rest()` & `OtcsSession.post_rest_multipart()` (sharing `_request_with_retry()`), and `ConnectionConfig.otcs_rest_auth_url` / `otcs_node_versions_url()` (`config/models.py`) to authenticate via `POST /otcs/cs.exe/api/v1/auth` (`00_010_Get_OTCS_Ticket`).
+  - Added `WebReportVersionResponse` and `parse_add_webreport_version_response()` in `parsers/webreport_parser.py` for `POST /otcs/cs.exe/api/v1/nodes/{id}/versions` (`00_011_Add_Version_Webreport`), handling HTTP `401`/`404`/`4xx` REST errors cleanly.
+  - Added standalone modular `TemplateOrchestrator.get_otcs_rest_ticket()`, `_add_webreport_version_in_session()`, and `add_webreport_version()` (`RestTicketResult`, `WebReportVersionResult`) in `engine/orchestrator.py`.
+  - Added `AddWebReportVersionRequest` (`api/schemas.py`, preserving JS `${...}` template literals inside `html_code` while reading `connection`/`execution` from `.env`), mounted `POST /api/v1/webreports/versions/add` in `api/routes/webreports.py` & `app.py`, and ensured `OTCSTicket` headers are redacted in GxP audit logs (`audit/logger.py`).
+  - Added `00_010_Get_OTCS_Ticket.html` and `00_011_Add_Version_Webreport.html` captures, updated Postman collection, `README.md`, `docs/API_ENDPOINTS.md`, and added parser, model, mocked orchestrator, and API tests (`67` tests passing).
+
 ## [0.11.0] - 2026-12-17
 ### Changed
 - **Env-First `connection` and `execution` Defaults (Optional in Request JSON)**:

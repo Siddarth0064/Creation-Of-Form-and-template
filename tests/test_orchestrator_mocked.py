@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -12,7 +13,7 @@ from urllib.parse import quote
 
 import httpx
 
-from otcs_form_gen.client.exceptions import TemplateExistsError
+from otcs_form_gen.client.exceptions import AuthError, TemplateExistsError, TemplateNotFoundError
 from otcs_form_gen.config import load_param_dict
 from otcs_form_gen.engine import TemplateOrchestrator
 
@@ -24,18 +25,28 @@ def _extract_response_html(filename: str) -> str:
     return raw.split("Response:", 1)[1].strip()
 
 
-def _parse_multipart_fields(request: httpx.Request) -> dict[str, str]:
-    """Decode multipart/form-data fields from an httpx Request."""
+def _parse_multipart_parts(request: httpx.Request) -> tuple[dict[str, str], dict[str, str]]:
+    """Decode multipart/form-data field values and optional filenames from an httpx Request."""
     content_type = request.headers.get("content-type", "")
     boundary = content_type.split("boundary=")[-1].strip().strip('"')
     raw_body = request.content.decode("utf-8", errors="replace")
     fields: dict[str, str] = {}
+    filenames: dict[str, str] = {}
     for part in raw_body.split(f"--{boundary}"):
         if 'name="' not in part:
             continue
         header_block, _, value_block = part.partition("\r\n\r\n")
         name = header_block.split('name="', 1)[1].split('"', 1)[0]
         fields[name] = value_block.rstrip("\r\n")
+        m_fn = re.search(r'filename="([^"]*)"', header_block)
+        if m_fn:
+            filenames[name] = m_fn.group(1)
+    return fields, filenames
+
+
+def _parse_multipart_fields(request: httpx.Request) -> dict[str, str]:
+    """Decode multipart/form-data fields from an httpx Request."""
+    fields, _ = _parse_multipart_parts(request)
     return fields
 
 
@@ -50,6 +61,7 @@ class MockOtcsServer:
     ) -> None:
         self.calls: list[dict[str, object]] = []
         self.expected_ticket = "*OTDSSSO*MOCK_TICKET_1"
+        self.expected_rest_ticket = "OTCS_REST_TICKET_001"
         self.valid_token = "TOKEN_001"
         self.token_seq = 1
         self.cache_seq = 1000
@@ -66,6 +78,10 @@ class MockOtcsServer:
         self.next_form_id = 13553
         self.webreports: dict[str, list[dict[str, str]]] = {}
         self.forms: list[dict[str, str]] = []
+        self.webreport_versions: dict[str, list[dict[str, str]]] = {
+            "13753": [{"filename": "initial.html", "content": "v1..v5"}] * 5,
+            "11569": [],
+        }
 
     def _next_token(self) -> str:
         self.token_seq += 1
@@ -80,6 +96,46 @@ class MockOtcsServer:
             return httpx.Response(
                 200,
                 json={"ticket": self.expected_ticket, "failureReason": None, "continuation": False},
+            )
+
+        if path.endswith("/api/v1/auth"):
+            fields, _ = _parse_multipart_parts(request)
+            username = fields.get("username", "")
+            password = fields.get("password", "")
+            self.calls.append({"step": "POST:rest_auth", "username": username})
+            if not username or password == "wrong_password":
+                return httpx.Response(401, json={"error": "Invalid username/password specified."})
+            return httpx.Response(200, json={"ticket": self.expected_rest_ticket})
+
+        m_ver = re.match(r".*/api/v1/nodes/([^/]+)/versions$", path)
+        if m_ver and request.method == "POST":
+            wr_id = m_ver.group(1)
+            ticket_hdr = request.headers.get("OTCSTicket") or ""
+            fields, filenames = _parse_multipart_parts(request)
+            self.calls.append(
+                {
+                    "step": "POST:add_webreport_version",
+                    "webreport_id": wr_id,
+                    "otcsticket": ticket_hdr,
+                    "filename": filenames.get("file"),
+                    "file_content": fields.get("file"),
+                }
+            )
+            if ticket_hdr != self.expected_rest_ticket:
+                return httpx.Response(401, json={"error": "Authentication required."})
+            if wr_id not in self.webreport_versions:
+                return httpx.Response(404, json={"error": "Requested object could not be found."})
+            if "file" not in fields:
+                return httpx.Response(400, json={"error": "Missing file upload."})
+            versions = self.webreport_versions[wr_id]
+            versions.append({"filename": filenames.get("file", ""), "content": fields["file"]})
+            new_ver = len(versions)
+            return httpx.Response(
+                200,
+                json={
+                    "id": int(wr_id) if wr_id.isdigit() else wr_id,
+                    "version_number": new_ver,
+                },
             )
 
         if request.method == "GET":
@@ -1011,6 +1067,70 @@ class TestOrchestratorMocked(unittest.TestCase):
         )
         self.assertEqual(form_new.status, "created")
         self.assertEqual(form_new.form_obj_id, "13554")
+
+    def test_get_otcs_rest_ticket_and_add_webreport_version_modular(self) -> None:
+        cfg = load_param_dict(self._base_param())
+        server = MockOtcsServer()
+        orchestrator = TemplateOrchestrator(transport=httpx.MockTransport(server.handler))
+
+        # 1. Modular standalone Function 1: get_otcs_rest_ticket (00_010)
+        ticket_res = orchestrator.get_otcs_rest_ticket(cfg.connection, execution=cfg.execution)
+        self.assertEqual(ticket_res.status, "authenticated")
+        self.assertEqual(ticket_res.otcs_ticket, server.expected_rest_ticket)
+
+        # 2. Combined flow: get OTCS ticket (00_010) + upload HTML/CSS/JS version (00_011)
+        html_css_js = (
+            "<!DOCTYPE html><html><head><style>.wr{color:red}</style></head>"
+            "<body><div class='wr'>Hello ${var}</div><script>const x=1;</script></body></html>"
+        )
+        ver_res = orchestrator.add_webreport_version(
+            cfg.connection,
+            webreport_id="13753",
+            html_code=html_css_js,
+            filename="custom_tag.html",
+            execution=cfg.execution,
+        )
+        self.assertEqual(ver_res.status, "version_added")
+        self.assertEqual(ver_res.webreport_id, "13753")
+        self.assertEqual(ver_res.version, 6)
+        self.assertEqual(ver_res.version_number, 6)
+        self.assertIn("6", ver_res.message)
+        self.assertIn("13753", ver_res.message)
+
+        upload_calls = [c for c in server.calls if c["step"] == "POST:add_webreport_version"]
+        self.assertEqual(len(upload_calls), 1)
+        self.assertEqual(upload_calls[0]["otcsticket"], server.expected_rest_ticket)
+        self.assertEqual(upload_calls[0]["filename"], "custom_tag.html")
+        self.assertEqual(upload_calls[0]["file_content"], html_css_js)
+
+        # 3. Missing WebReport ID maps cleanly to TemplateNotFoundError
+        with self.assertRaises(TemplateNotFoundError):
+            orchestrator.add_webreport_version(
+                cfg.connection,
+                webreport_id="999999",
+                html_code="<div>missing</div>",
+                execution=cfg.execution,
+            )
+
+        # 4. Invalid REST credentials map cleanly to AuthError
+        bad_cfg = load_param_dict(
+            {
+                **self._base_param(),
+                "connection": {
+                    "otds_domain": "192.168.1.89:8080",
+                    "otcs_domain": "192.168.1.89",
+                    "username": "Admin",
+                    "password": "wrong_password",
+                },
+            }
+        )
+        with self.assertRaises(AuthError):
+            orchestrator.add_webreport_version(
+                bad_cfg.connection,
+                webreport_id="13753",
+                html_code="<div>bad auth</div>",
+                execution=bad_cfg.execution,
+            )
 
 
 if __name__ == "__main__":

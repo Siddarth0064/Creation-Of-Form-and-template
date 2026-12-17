@@ -4,10 +4,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from html import unescape
+import json
 import re
 
 from otcs_form_gen.audit import audit_function, html_input_meta
-from otcs_form_gen.client.exceptions import FormParseError
+from otcs_form_gen.client.exceptions import (
+    AuthError,
+    FormParseError,
+    OtcsServerError,
+    TemplateNotFoundError,
+)
 from otcs_form_gen.parsers.attr_form_parser import SelectControl, extract_select_controls
 from otcs_form_gen.parsers.common import (
     extract_error_summary,
@@ -173,4 +179,93 @@ def parse_create_webreport_form(html_text: str) -> CreateWebReportFormDefaults:
         form_fields=fields,
         selects=selects,
         secure_request_token=token,
+    )
+
+
+@dataclass(slots=True)
+class WebReportVersionResponse:
+    """Parsed JSON outcome from POST /api/v1/nodes/{webreport_id}/versions (00_011)."""
+
+    webreport_id: str
+    version_number: int
+    message: str
+
+
+@audit_function(
+    "Parser.parse_add_webreport_version_response",
+    params_extractor=lambda json_text, *, status_code=200, expected_id=None: {
+        "status_code": status_code,
+        "expected_id": expected_id,
+        "response_bytes": len(json_text),
+    },
+    response_extractor=lambda res: {
+        "webreport_id": res.webreport_id,
+        "version_number": res.version_number,
+        "message": res.message,
+    },
+)
+def parse_add_webreport_version_response(
+    json_text: str,
+    *,
+    status_code: int = 200,
+    expected_id: str | None = None,
+) -> WebReportVersionResponse:
+    """Parse OTCS REST v1 JSON returned by POST /api/v1/nodes/{id}/versions."""
+    try:
+        data = json.loads(json_text) if json_text and json_text.strip() else {}
+    except ValueError as exc:
+        if status_code >= 400:
+            raise OtcsServerError(
+                f"OTCS REST /versions failed: {json_text[:300]}",
+                step="00_011_add_webreport_version",
+                status_code=status_code,
+            ) from exc
+        raise FormParseError(
+            f"OTCS REST /versions returned non-JSON response: {json_text[:300]}"
+        ) from exc
+
+    err_detail = data.get("error") if isinstance(data, dict) else None
+    if status_code == 401:
+        raise AuthError(
+            f"OTCS REST rejected OTCSTicket while adding WebReport version (HTTP 401: {err_detail or json_text[:200]})."
+        )
+    if status_code == 404:
+        target_desc = expected_id or "unknown"
+        raise TemplateNotFoundError(
+            f"WebReport node {target_desc} was not found in OTCS (HTTP 404: {err_detail or 'not found'})."
+        )
+    if status_code >= 400:
+        raise OtcsServerError(
+            f"Failed to add WebReport version: {err_detail or json_text[:300]}",
+            step="00_011_add_webreport_version",
+            status_code=status_code,
+        )
+    if err_detail:
+        raise OtcsServerError(
+            f"OTCS REST /versions returned error: {err_detail}",
+            step="00_011_add_webreport_version",
+            status_code=status_code,
+        )
+    if not isinstance(data, dict):
+        raise FormParseError(f"Expected JSON object from OTCS /versions, got {type(data).__name__}.")
+
+    raw_id = data.get("id") if data.get("id") is not None else expected_id
+    raw_ver = data.get("version_number") if data.get("version_number") is not None else data.get("version")
+    if raw_id is None or raw_ver is None:
+        raise FormParseError(
+            f"OTCS REST /versions response missing expected 'id' or 'version_number': {data!r}"
+        )
+
+    try:
+        version_num = int(raw_ver)
+    except (TypeError, ValueError) as exc:
+        raise FormParseError(
+            f"OTCS REST /versions returned invalid version_number: {raw_ver!r}"
+        ) from exc
+
+    wr_id_str = str(raw_id).strip()
+    return WebReportVersionResponse(
+        webreport_id=wr_id_str,
+        version_number=version_num,
+        message=f"Added version {version_num} to WebReport {wr_id_str} successfully.",
     )

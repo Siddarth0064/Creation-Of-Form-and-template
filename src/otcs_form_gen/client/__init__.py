@@ -1,6 +1,10 @@
 """OTDS/OTCS HTTP client and exceptions."""
 
-from otcs_form_gen.client.auth import authenticate_otds, fetch_secure_request_token
+from otcs_form_gen.client.auth import (
+    authenticate_otcs_rest,
+    authenticate_otds,
+    fetch_secure_request_token,
+)
 from otcs_form_gen.client.exceptions import (
     AuthError,
     ConfigValidationError,
@@ -25,6 +29,7 @@ __all__ = [
     "TemplateExistsError",
     "TemplateNotFoundError",
     "UnsupportedFieldTypeError",
+    "authenticate_otcs_rest",
     "authenticate_otds",
     "fetch_secure_request_token",
 ]

@@ -1,4 +1,4 @@
-# OTCS Form Template Generator — End-to-End API Reference (`v0.11.0`)
+# OTCS Form Template Generator — End-to-End API Reference (`v0.12.0`)
 
 Complete REST API specification, OTCS HTTP flow mapping, request/response schemas, query overrides, error mappings, and Postman / cURL / PowerShell examples.
 
@@ -69,6 +69,7 @@ Client / Postman
 | `POST` | `/api/v1/templates/publish` | **Active (`200`)** | Publish relational SQL table (`SQLTableCreate=1`) and verify schema (`SQLTableCreate=3`) |
 | `POST` | `/api/v1/templates/verify` | **Active (`200`)** | Verify existing relational SQL table compatibility (`SQLTableCreate=3`) |
 | `POST` | `/api/v1/template-form/create` (alias `/template-form/create`) | **Active (`200`)** | End-to-end Auth → Template → Fields/Sets → SQL Table → Verify → WebReport → Form; returns all IDs & `template_view` |
+| `POST` | `/api/v1/webreports/versions/add` | **Active (`200`)** | Authenticate OTCS REST (`00_010`) and upload HTML/CSS/JS as a new WebReport version (`00_011`) |
 | `POST` | `/api/v1/templates/views/create` | **Planned (`501`)** | Scaffolded schema & route for standalone Form Views |
 
 ---
@@ -112,7 +113,7 @@ Returns service health, installed version, active field handler keys, and endpoi
 ```json
 {
   "status": "ok",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "active_field_types": [
     "date_field",
     "integer_field",
@@ -126,7 +127,8 @@ Returns service health, installed version, active field handler keys, and endpoi
     "POST /api/v1/templates/publish",
     "POST /api/v1/templates/verify",
     "POST /api/v1/template-form/create",
-    "POST /template-form/create"
+    "POST /template-form/create",
+    "POST /api/v1/webreports/versions/add"
   ],
   "planned_endpoints": [
     "POST /api/v1/templates/views/create"
@@ -470,6 +472,45 @@ Scaffolded route reserved for **Endpoint 3** (OTCS Form View generation). Accept
   "status": "planned",
   "endpoint": "create_view",
   "detail": "Endpoint '/api/v1/templates/views/create' is planned for a future release."
+}
+```
+
+---
+
+### 4.7 `POST /api/v1/webreports/versions/add` — Add New HTML/CSS/JS Version to WebReport
+
+Authenticates against OTCS REST API (`POST /otcs/cs.exe/api/v1/auth`, capture `00_010`) to obtain `OTCSTicket`, then uploads the caller's HTML/CSS/JS code as multipart `file` to `POST /otcs/cs.exe/api/v1/nodes/{webreport_id}/versions` (capture `00_011`).
+
+- **URL:** `POST /api/v1/webreports/versions/add`
+- **Optional Query Params:** `?debug_html=true`, `?audit_log=true`
+
+#### Request Schema (`AddWebReportVersionRequest`)
+`connection` and `execution` are optional (loaded automatically from `.env`):
+- `webreport_id` *(required, aliases: `webreportId`, `obj_id`, `objID`, `id`)*: Target WebReport node ID (e.g. `"13753"`).
+- `html_code` *(required, aliases: `html`, `code`, `content`, `webreport_code`)*: Raw HTML/CSS/JS code string uploaded as the new version (`${...}` JS template literals inside `<script>` are preserved verbatim).
+- `filename` *(optional, default `"webreport_view.html"`)*: Filename metadata sent in the multipart `file` part.
+
+#### Sample Request & Response (`200 OK`)
+```json
+{
+  "webreport_id": "13753",
+  "html_code": "<style>.card{padding:8px}</style><div class='card'>Ready</div><script>console.log('v6');</script>"
+}
+```
+
+```json
+{
+  "status": "version_added",
+  "webreport_id": "13753",
+  "version": 6,
+  "version_number": 6,
+  "message": "Added version 6 to WebReport 13753 successfully.",
+  "filename": "webreport_view.html",
+  "content_bytes": 91,
+  "content_sha256": "...",
+  "duration_seconds": 0.214,
+  "audit_run_id": "...",
+  "audit_log_file": "logs/audit/..."
 }
 ```
 

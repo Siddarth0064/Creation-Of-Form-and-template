@@ -166,3 +166,75 @@ def fetch_secure_request_token(
             summary=f"http_status={status_code}, ok=True",
         )
         return token
+
+
+def _authenticate_otcs_rest_impl(
+    http_client: httpx.Client,
+    connection: ConnectionConfig,
+) -> tuple[str, int]:
+    """POST username/password FormData to OTCS /api/v1/auth and return (ticket, status_code)."""
+    auth_url = connection.otcs_rest_auth_url
+    files = [
+        ("username", (None, connection.username)),
+        ("password", (None, connection.password.get_secret_value())),
+    ]
+    try:
+        response = http_client.post(auth_url, files=files)
+    except httpx.HTTPError as exc:
+        raise AuthError(
+            f"Failed connecting to OTCS REST auth endpoint {auth_url}: {exc}"
+        ) from exc
+
+    if response.status_code >= 400:
+        detail = response.text[:300]
+        if response.status_code == 401:
+            raise AuthError(
+                f"OTCS REST /api/v1/auth rejected credentials for user '{connection.username}' "
+                f"at {auth_url} (HTTP 401: {detail})."
+            )
+        raise AuthError(
+            f"OTCS REST authentication failed with HTTP {response.status_code}: {detail}"
+        )
+
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise AuthError(
+            f"OTCS REST /api/v1/auth returned non-JSON response: {response.text[:300]}"
+        ) from exc
+
+    if isinstance(data, dict) and data.get("error"):
+        raise AuthError(f"OTCS REST /api/v1/auth error: {data.get('error')}")
+
+    ticket = data.get("ticket") if isinstance(data, dict) else None
+    if not ticket or not isinstance(ticket, str):
+        raise AuthError("OTCS REST /api/v1/auth response did not include a valid 'ticket'.")
+
+    return ticket, response.status_code
+
+
+def authenticate_otcs_rest(
+    http_client: httpx.Client,
+    connection: ConnectionConfig,
+) -> str:
+    """Authenticate against OTCS REST API (00_010_Get_OTCS_Ticket: /api/v1/auth) and return OTCSTicket."""
+    audit = get_current_audit_logger()
+    if audit is None:
+        ticket, _ = _authenticate_otcs_rest_impl(http_client, connection)
+        return ticket
+
+    with audit.trace(
+        "Auth.authenticate_otcs_rest",
+        "otcs_form_gen.client.auth.authenticate_otcs_rest",
+        {
+            "url": connection.otcs_rest_auth_url,
+            "username": connection.username,
+            "password": connection.password,
+        },
+    ) as span:
+        ticket, status_code = _authenticate_otcs_rest_impl(http_client, connection)
+        span.set_response(
+            {"http_status": status_code, "otcsticket": ticket},
+            summary=f"http_status={status_code}, authenticated={connection.username}",
+        )
+        return ticket

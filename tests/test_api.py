@@ -19,7 +19,7 @@ from test_orchestrator_mocked import MockOtcsServer  # noqa: E402
 from otcs_form_gen import __version__  # noqa: E402
 from otcs_form_gen.api import create_app  # noqa: E402
 from otcs_form_gen.api.routes import get_orchestrator  # noqa: E402
-from otcs_form_gen.api.schemas import TemplateFormCreateRequest  # noqa: E402
+from otcs_form_gen.api.schemas import AddWebReportVersionRequest, TemplateFormCreateRequest  # noqa: E402
 from otcs_form_gen.engine import TemplateOrchestrator  # noqa: E402
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -81,6 +81,7 @@ class TestFastApiEndpoints(unittest.TestCase):
                 "POST /api/v1/templates/verify",
                 "POST /api/v1/template-form/create",
                 "POST /template-form/create",
+                "POST /api/v1/webreports/versions/add",
             ],
         )
         self.assertEqual(
@@ -354,6 +355,66 @@ class TestFastApiEndpoints(unittest.TestCase):
         self.assertEqual(body["template_obj_id"], "12155")
         self.assertTrue(body["audit_log_file"])
 
+    def test_add_webreport_version_endpoint_and_errors(self) -> None:
+        app = create_app()
+        server = MockOtcsServer()
+        app.dependency_overrides[get_orchestrator] = lambda: TemplateOrchestrator(
+            transport=httpx.MockTransport(server.handler)
+        )
+        client = TestClient(app)
+
+        html_css_js = (
+            "<!DOCTYPE html><html><head><style>.btn{color:blue}</style></head>"
+            "<body><button class='btn'>Save</button>"
+            "<script>const tpl = `${dynamicVar}`; console.log(tpl);</script></body></html>"
+        )
+        env_vars = {
+            "OTDS_DOMAIN": "192.168.1.89:8080",
+            "OTCS_DOMAIN": "192.168.1.89",
+            "OTCS_USERNAME": "Admin",
+            "OTCS_PASSWORD": "secret",
+            "OTCS_AUDIT_LOG": "true",
+            "OTCS_AUDIT_DIR": self._audit_tmp.name,
+        }
+        with patch.dict(os.environ, env_vars):
+            resp = client.post(
+                "/api/v1/webreports/versions/add",
+                json={"webreport_id": "13753", "html_code": html_css_js},
+            )
+        self.assertEqual(resp.status_code, 200, msg=resp.text)
+        body = resp.json()
+        self.assertEqual(body["status"], "version_added")
+        self.assertEqual(body["webreport_id"], "13753")
+        self.assertEqual(body["version"], 6)
+        self.assertEqual(body["version_number"], 6)
+        self.assertIn("6", body["message"])
+        self.assertIn("13753", body["message"])
+        self.assertTrue(body["audit_log_file"])
+
+        # Verify OTCSTicket and raw HTML/CSS/JS were sent correctly and redacted in audit log
+        log_text = Path(body["audit_log_file"]).read_text(encoding="utf-8")
+        self.assertIn("authenticate_otcs_rest", log_text)
+        self.assertIn("parse_add_webreport_version_response", log_text)
+        self.assertNotIn(server.expected_rest_ticket, log_text)
+
+        # 404 when WebReport ID is not found
+        with patch.dict(os.environ, env_vars):
+            missing_resp = client.post(
+                "/api/v1/webreports/versions/add",
+                json={"webreport_id": "999999", "html_code": "<div>test</div>"},
+            )
+        self.assertEqual(missing_resp.status_code, 404)
+        self.assertEqual(missing_resp.json()["error"], "template_not_found")
+
+        # 401 on wrong REST credentials
+        with patch.dict(os.environ, {**env_vars, "OTCS_PASSWORD": "wrong_password"}):
+            auth_resp = client.post(
+                "/api/v1/webreports/versions/add",
+                json={"webreport_id": "13753", "html_code": "<div>test</div>"},
+            )
+        self.assertEqual(auth_resp.status_code, 401)
+        self.assertEqual(auth_resp.json()["error"], "authentication_failed")
+
     def test_postman_collection_json_is_valid_and_has_all_endpoints(self) -> None:
         collection_path = ROOT_DIR / "postman" / "OTCS_Form_Template_API.postman_collection.json"
         data = json.loads(collection_path.read_text(encoding="utf-8"))
@@ -368,6 +429,7 @@ class TestFastApiEndpoints(unittest.TestCase):
                 "2b. Verify Template Schema (Active)",
                 "3. Create View (Planned)",
                 "4. Create Template + Table + WebReport + Form (Active)",
+                "5. Add WebReport Version (Active)",
             ],
         )
         # Ensure raw bodies inside Postman requests are valid JSON
@@ -390,6 +452,20 @@ class TestFastApiEndpoints(unittest.TestCase):
                     ):
                         req = TemplateFormCreateRequest.model_validate(parsed_body)
                         self.assertEqual(req.template.name, "Sample_Generated_Template8")
+                elif item["name"].startswith("5."):
+                    self.assertNotIn("connection", parsed_body)
+                    self.assertNotIn("execution", parsed_body)
+                    with patch.dict(
+                        os.environ,
+                        {
+                            "OTDS_DOMAIN": "192.168.1.89:8080",
+                            "OTCS_DOMAIN": "192.168.1.89",
+                            "OTCS_USERNAME": "Admin",
+                            "OTCS_PASSWORD": "secret",
+                        },
+                    ):
+                        wr_req = AddWebReportVersionRequest.model_validate(parsed_body)
+                        self.assertEqual(wr_req.webreport_id, "13753")
                 else:
                     self.assertIn("connection", parsed_body)
 

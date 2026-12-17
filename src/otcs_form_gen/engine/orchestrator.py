@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
+import hashlib
 import time
 from typing import Any, TypeVar
 from urllib.parse import quote
@@ -54,6 +55,7 @@ from otcs_form_gen.parsers import (
     parse_painter_form,
     parse_publish_table_response,
     parse_verify_table_response,
+    parse_add_webreport_version_response,
 )
 
 
@@ -186,6 +188,44 @@ class TemplateFormExecutionResult:
 
     def to_dict(self) -> dict[str, object]:
         """Convert end-to-end execution result into a JSON-serializable dictionary."""
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class RestTicketResult:
+    """Structured outcome returned by standalone OTCS REST ticket authentication (00_010)."""
+
+    status: str
+    otcs_rest_auth_url: str
+    username: str
+    otcs_ticket: str
+    duration_seconds: float = 0.0
+    audit_run_id: str | None = None
+    audit_log_file: str | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        """Convert REST ticket result into a JSON-serializable dictionary."""
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class WebReportVersionResult:
+    """Structured response returned after uploading a new HTML/CSS/JS version to a WebReport."""
+
+    status: str
+    webreport_id: str
+    version: int
+    version_number: int
+    message: str
+    filename: str = "webreport_view.html"
+    content_bytes: int = 0
+    content_sha256: str = ""
+    duration_seconds: float = 0.0
+    audit_run_id: str | None = None
+    audit_log_file: str | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        """Convert WebReport version result into a JSON-serializable dictionary."""
         return asdict(self)
 
 
@@ -2202,3 +2242,155 @@ class TemplateOrchestrator:
             verify_payload, step_name="00_02_verify_template"
         )
         return parse_verify_table_response(verify_html)
+
+    def get_otcs_rest_ticket(
+        self,
+        connection: ConnectionConfig,
+        *,
+        execution: ExecutionConfig | None = None,
+    ) -> RestTicketResult:
+        """Standalone operation (00_010): obtain OTCS REST OTCSTicket via POST /api/v1/auth."""
+        exec_cfg = execution or ExecutionConfig.from_env()
+
+        def _exec() -> RestTicketResult:
+            start = time.monotonic()
+            with OtcsSession(connection, exec_cfg, transport=self._transport) as session:
+                ticket = session.authenticate_rest()
+                return RestTicketResult(
+                    status="authenticated",
+                    otcs_rest_auth_url=connection.otcs_rest_auth_url,
+                    username=connection.username,
+                    otcs_ticket=ticket,
+                    duration_seconds=round(time.monotonic() - start, 3),
+                )
+
+        return self._run_with_audit(
+            connection=connection,
+            exec_cfg=exec_cfg,
+            operation="Orchestrator.get_otcs_rest_ticket",
+            qualified_fn="otcs_form_gen.engine.orchestrator.TemplateOrchestrator.get_otcs_rest_ticket",
+            target_name=connection.username,
+            sanitized_input={"connection": connection, "execution": exec_cfg},
+            trace_params={
+                "otcs_rest_auth_url": connection.otcs_rest_auth_url,
+                "username": connection.username,
+            },
+            fn=_exec,
+        )
+
+    @audit_function(
+        "Orchestrator._add_webreport_version_in_session",
+        params_extractor=lambda self, *, session, connection, otcs_ticket, webreport_id, html_code, filename, start_time: {
+            "webreport_id": webreport_id,
+            "filename": filename,
+            "content_bytes": len(html_code.encode("utf-8")),
+            "content_sha256": hashlib.sha256(html_code.encode("utf-8")).hexdigest()[:12],
+            "otcsticket": otcs_ticket,
+        },
+        response_extractor=lambda res: res,
+    )
+    def _add_webreport_version_in_session(
+        self,
+        *,
+        session: OtcsSession,
+        connection: ConnectionConfig,
+        otcs_ticket: str,
+        webreport_id: str,
+        html_code: str,
+        filename: str,
+        start_time: float,
+    ) -> WebReportVersionResult:
+        """Execute Step 00_011: POST /api/v1/nodes/{webreport_id}/versions with HTML/CSS/JS file."""
+        content_bytes = html_code.encode("utf-8")
+        content_sha256 = hashlib.sha256(content_bytes).hexdigest()
+        versions_url = connection.otcs_node_versions_url(webreport_id)
+
+        headers = {
+            "OTCSTicket": otcs_ticket,
+            "Accept": "application/json",
+        }
+        files = [
+            ("file", (filename, content_bytes, "text/html; charset=utf-8")),
+        ]
+        resp_text, status_code = session.post_rest_multipart(
+            versions_url,
+            step_name="00_011_add_webreport_version",
+            headers=headers,
+            files=files,
+            audit_payload={
+                "field": "file",
+                "filename": filename,
+                "content_type": "text/html; charset=utf-8",
+                "content_bytes": len(content_bytes),
+                "content_sha256": content_sha256[:12],
+            },
+        )
+        parsed = parse_add_webreport_version_response(
+            resp_text,
+            status_code=status_code,
+            expected_id=webreport_id,
+        )
+        return WebReportVersionResult(
+            status="version_added",
+            webreport_id=parsed.webreport_id,
+            version=parsed.version_number,
+            version_number=parsed.version_number,
+            message=parsed.message,
+            filename=filename,
+            content_bytes=len(content_bytes),
+            content_sha256=content_sha256,
+            duration_seconds=round(time.monotonic() - start_time, 3),
+        )
+
+    def add_webreport_version(
+        self,
+        connection: ConnectionConfig,
+        *,
+        webreport_id: str,
+        html_code: str,
+        filename: str = "webreport_view.html",
+        execution: ExecutionConfig | None = None,
+    ) -> WebReportVersionResult:
+        """Execute 1. authenticate_otcs_rest (00_010) -> 2. Add WebReport version (00_011)."""
+        exec_cfg = execution or ExecutionConfig.from_env()
+        content_bytes_len = len(html_code.encode("utf-8"))
+        content_sha_short = hashlib.sha256(html_code.encode("utf-8")).hexdigest()[:12]
+
+        def _exec() -> WebReportVersionResult:
+            start = time.monotonic()
+            with OtcsSession(connection, exec_cfg, transport=self._transport) as session:
+                # Step 1 (00_010): Get OTCSTicket via POST /api/v1/auth
+                otcs_ticket = session.authenticate_rest()
+                # Step 2 (00_011): Upload HTML/CSS/JS version via POST /api/v1/nodes/{id}/versions
+                return self._add_webreport_version_in_session(
+                    session=session,
+                    connection=connection,
+                    otcs_ticket=otcs_ticket,
+                    webreport_id=webreport_id,
+                    html_code=html_code,
+                    filename=filename,
+                    start_time=start,
+                )
+
+        return self._run_with_audit(
+            connection=connection,
+            exec_cfg=exec_cfg,
+            operation="Orchestrator.add_webreport_version",
+            qualified_fn="otcs_form_gen.engine.orchestrator.TemplateOrchestrator.add_webreport_version",
+            target_name=f"webreport_{webreport_id}",
+            sanitized_input={
+                "connection": connection,
+                "webreport_id": webreport_id,
+                "filename": filename,
+                "content_bytes": content_bytes_len,
+                "content_sha256": content_sha_short,
+                "execution": exec_cfg,
+            },
+            trace_params={
+                "webreport_id": webreport_id,
+                "filename": filename,
+                "content_bytes": content_bytes_len,
+                "content_sha256": content_sha_short,
+            },
+            fn=_exec,
+        )

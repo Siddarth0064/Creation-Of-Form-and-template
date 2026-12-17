@@ -5,10 +5,16 @@ from __future__ import annotations
 from pathlib import Path
 import unittest
 
-from otcs_form_gen.client.exceptions import FormParseError, OtcsServerError
+from otcs_form_gen.client.exceptions import (
+    AuthError,
+    FormParseError,
+    OtcsServerError,
+    TemplateNotFoundError,
+)
 from otcs_form_gen.parsers import (
     find_row_by_name_and_type,
     find_template_row,
+    parse_add_webreport_version_response,
     parse_browse_page,
     parse_create_attr_form,
     parse_create_form_step2,
@@ -498,6 +504,23 @@ class TestParsersOnCaptures(unittest.TestCase):
         self.assertIsNotNone(form_row)
         assert form_row is not None
         self.assertEqual(form_row.data_id, "13553")
+
+    def test_parse_00_011_add_webreport_version_response_and_errors(self) -> None:
+        raw_011 = _read_html_response("00_011_Add_Version_Webreport.html")
+        parsed = parse_add_webreport_version_response(raw_011, status_code=200, expected_id="13753")
+        self.assertEqual(parsed.webreport_id, "13753")
+        self.assertEqual(parsed.version_number, 6)
+        self.assertIn("6", parsed.message)
+        self.assertIn("13753", parsed.message)
+
+        with self.assertRaises(AuthError):
+            parse_add_webreport_version_response('{"error":"Invalid ticket"}', status_code=401)
+        with self.assertRaises(TemplateNotFoundError):
+            parse_add_webreport_version_response('{"error":"Node not found"}', status_code=404, expected_id="999")
+        with self.assertRaises(OtcsServerError):
+            parse_add_webreport_version_response('{"error":"Version locked"}', status_code=400)
+        with self.assertRaises(FormParseError):
+            parse_add_webreport_version_response('{"unexpected": true}', status_code=200)
 
 
 if __name__ == "__main__":

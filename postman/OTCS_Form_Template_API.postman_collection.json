@@ -155,6 +155,27 @@
           "path": ["template-form", "create"]
         }
       }
+    },
+    {
+      "name": "5. Add WebReport Version (Active)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"webreport_id\": \"13753\",\n  \"html_code\": \"<!DOCTYPE html><html><head><style>.wr-box { font-family: Arial; }</style></head><body><div class='wr-box'>Sample WebReport View</div><script>console.log('Loaded');</script></body></html>\",\n  \"filename\": \"webreport_view.html\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/webreports/versions/add",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "webreports", "versions", "add"]
+        }
+      }
     }
   ]
 }

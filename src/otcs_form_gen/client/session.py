@@ -7,11 +7,17 @@ from datetime import datetime
 from pathlib import Path
 import re
 
+from typing import Any
+
 import httpx
 from tenacity import Retrying, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 from otcs_form_gen.audit import get_current_audit_logger
-from otcs_form_gen.client.auth import authenticate_otds, fetch_secure_request_token
+from otcs_form_gen.client.auth import (
+    authenticate_otcs_rest,
+    authenticate_otds,
+    fetch_secure_request_token,
+)
 from otcs_form_gen.client.exceptions import OtcsServerError, SessionExpiredError
 from otcs_form_gen.config.models import ConnectionConfig, ExecutionConfig
 
@@ -39,6 +45,7 @@ class OtcsSession:
             transport=transport,
         )
         self.otds_ticket: str | None = None
+        self.otcs_rest_ticket: str | None = None
         self.latest_token: str | None = None
         self._step_counter = 0
 
@@ -84,6 +91,25 @@ class OtcsSession:
                 }
             )
             return self.latest_token
+
+    def authenticate_rest(self) -> str:
+        """Authenticate against OTCS REST v1 (/api/v1/auth) and store OTCSTicket."""
+        audit = get_current_audit_logger()
+        if audit is None:
+            self.otcs_rest_ticket = authenticate_otcs_rest(self._client, self.connection)
+            return self.otcs_rest_ticket
+
+        with audit.trace(
+            "Session.authenticate_rest",
+            "otcs_form_gen.client.session.OtcsSession.authenticate_rest",
+            {
+                "otcs_rest_auth_url": self.connection.otcs_rest_auth_url,
+                "username": self.connection.username,
+            },
+        ) as span:
+            self.otcs_rest_ticket = authenticate_otcs_rest(self._client, self.connection)
+            span.set_response({"otcsticket": self.otcs_rest_ticket})
+            return self.otcs_rest_ticket
 
     def refresh_request_token(self) -> str:
         """Explicitly refresh secureRequestToken via ll.GetRequestToken (re-authenticating if needed)."""
@@ -185,14 +211,72 @@ class OtcsSession:
             )
             return html_text
 
+    def post_rest_multipart(
+        self,
+        url: str,
+        *,
+        step_name: str,
+        headers: dict[str, str] | None = None,
+        files: list[tuple[str, Any]],
+        audit_payload: dict[str, Any] | None = None,
+    ) -> tuple[str, int]:
+        """Send an HTTP POST multipart/form-data request to an OTCS REST endpoint with retries."""
+        audit = get_current_audit_logger()
+        if audit is None:
+            resp, _ = self._request_with_retry(
+                "POST",
+                step_name=step_name,
+                url=url,
+                headers=headers,
+                files=files,
+            )
+            self._maybe_dump_debug(step_name, resp.text)
+            return resp.text, resp.status_code
+
+        trace_params: dict[str, object] = {
+            "method": "POST",
+            "url": url,
+            "step_name": step_name,
+            "headers": headers or {},
+            "payload": audit_payload if audit_payload is not None else {},
+        }
+        with audit.trace(
+            f"HTTP.POST({step_name})",
+            "otcs_form_gen.client.session.OtcsSession.post_rest_multipart",
+            trace_params,
+        ) as span:
+            resp, attempts = self._request_with_retry(
+                "POST",
+                step_name=step_name,
+                url=url,
+                headers=headers,
+                files=files,
+            )
+            text = resp.text
+            debug_file = self._maybe_dump_debug(step_name, text)
+            span.set_response(
+                {
+                    "http_status": resp.status_code,
+                    "attempts": attempts,
+                    "response_bytes": len(text.encode("utf-8", errors="replace")),
+                    "debug_html_file": debug_file,
+                    "step_name": step_name,
+                },
+                summary=f"http_status={resp.status_code}, bytes={len(text)}, attempts={attempts}",
+            )
+            return text, resp.status_code
+
     def _request_with_retry(
         self,
         method: str,
         *,
         step_name: str,
+        url: str | None = None,
+        headers: dict[str, str] | None = None,
         params: dict[str, str] | None = None,
-        files: list[tuple[str, tuple[None, str]]] | None = None,
+        files: list[tuple[Any, Any]] | None = None,
     ) -> tuple[httpx.Response, int]:
+        target_url = url or self.connection.otcs_url
         retrying = Retrying(
             stop=stop_after_attempt(self.execution.retry_attempts),
             wait=wait_exponential(multiplier=0.5, min=0.5, max=4.0),
@@ -207,7 +291,8 @@ class OtcsSession:
                     try:
                         resp = self._client.request(
                             method,
-                            self.connection.otcs_url,
+                            target_url,
+                            headers=headers,
                             params=params,
                             files=files,
                         )
@@ -215,7 +300,7 @@ class OtcsSession:
                         raise _TransientHttpError(str(exc)) from exc
                     if resp.status_code >= 500 or resp.status_code in (429, 408):
                         raise _TransientHttpError(
-                            f"HTTP {resp.status_code} from {self.connection.otcs_url}"
+                            f"HTTP {resp.status_code} from {target_url}"
                         )
                     return resp, attempts
         except _TransientHttpError as exc:

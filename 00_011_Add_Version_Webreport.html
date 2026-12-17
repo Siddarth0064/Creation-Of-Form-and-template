@@ -1,0 +1,30 @@
+URL: http://{{ServerHost}}/otcs/cs.exe/api/v1/nodes/{13753 =  Webreport ID To Add Version}/versions
+
+
+Request:
+const myHeaders = new Headers();
+myHeaders.append("OTCSTicket", "d3875cfa0741211e14313eec1ff8db24549076287c5ff919f529ad4486d842f35e6ad4ff8b3498b3183981f7075183192d2890d7b13bcd9f27ac15c2f8f2ff07");
+myHeaders.append("Accept", "application/json");
+myHeaders.append("Cookie", "LLCookie=089665fe504995d9ee6d72a98edec16870475a6144f24ce369270435c1bd8745d2c1ef8688864245febe82ac7ae7922a0f86def8e646825a2aa939989b628516; LLTZCookie=0; LastDestID=11391");
+
+const formdata = new FormData();
+formdata.append("file", fileInput.files[0], "/D:/OpenText Developemt Code Suggestions/Annop/webreport tag.html");
+
+const requestOptions = {
+  method: "POST",
+  headers: myHeaders,
+  body: formdata,
+  redirect: "follow"
+};
+
+fetch("http://192.168.1.89/otcs/cs.exe/api/v1/nodes/13753/versions", requestOptions)
+  .then((response) => response.text())
+  .then((result) => console.log(result))
+  .catch((error) => console.error(error));
+
+
+Response:
+{
+    "id": 13753,
+    "version_number": 6
+}

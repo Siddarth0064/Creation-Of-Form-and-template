@@ -1,9 +1,9 @@
-# Dynamic OTCS Form Template & Field Generator (`v0.11.0`)
+# Dynamic OTCS Form Template & Field Generator (`v0.12.0`)
 
 Python CLI and library for dynamically creating and syncing OpenText Content Server (OTCS) Form Templates (`objType=230`), fields, and nested Sets from a structured `param` JSON configuration—with zero hardcoded tokens, cache IDs, or folder paths.
 
 ## Version
-- **Current Version**: `0.11.0` (`otcs-form-gen --version`)
+- **Current Version**: `0.12.0` (`otcs-form-gen --version`)
 - See [CHANGELOG.md](CHANGELOG.md) for release details.
 
 ## End-to-End API Workflow
@@ -30,7 +30,8 @@ Python CLI and library for dynamically creating and syncing OpenText Content Ser
 ### `otcs_form_gen.client` — Auth, Session & Exceptions
 - **`auth.authenticate_otds()`**: Calls OTDS credential REST API (`01_OTDS_Auth`), verifies `failureReason`/`continuation`, and returns `otdsTicket`.
 - **`auth.fetch_secure_request_token()`**: Calls `func=ll.GetRequestToken` (`02_Secure_token`) with `otdsticket` header to bootstrap OTCS session cookies and return `secureRequestToken`.
-- **`session.OtcsSession`**: Stateful `httpx.Client` wrapper managing `otdsTicket`, cookie jar, `multipart/form-data` submissions (`post_form()`), page reads (`get_page()`), `tenacity` retries, login-expiry checks, and optional HTML snapshot dumps (`--debug-html`).
+- **`auth.authenticate_otcs_rest()`**: Calls OTCS REST v1 `/api/v1/auth` (`00_010_Get_OTCS_Ticket`) with multipart username/password and returns `OTCSTicket`.
+- **`session.OtcsSession`**: Stateful `httpx.Client` wrapper managing `otdsTicket`, `otcs_rest_ticket`, cookie jar, `multipart/form-data` submissions (`post_form()`, `post_rest_multipart()`), page reads (`get_page()`), `tenacity` retries, login-expiry checks, and optional HTML snapshot dumps (`--debug-html`).
 - **`exceptions`**: Structured domain errors (`AuthError`, `SessionExpiredError`, `ConfigValidationError`, `UnsupportedFieldTypeError`, `TemplateExistsError`, `TemplateNotFoundError`, `FormParseError`, `OtcsServerError`).
 
 ### `otcs_form_gen.parsers` — `lxml.html` OTCS Response Parsers
@@ -57,7 +58,7 @@ Python CLI and library for dynamically creating and syncing OpenText Content Ser
 
 ### `otcs_form_gen.engine` & `otcs_form_gen.cli`
 - **`orchestrator.pre_flight_validate()`**: Validates all field types and options offline prior to any OTCS call.
-- **`orchestrator.TemplateOrchestrator`**: Executes Endpoint 1 creation/sync (`01` → `02` → `03.2` or `03` → `04` → selective `x.1` → `x.2` → `x.3`), Endpoint 2a publish + verify (`01` → `02` → `00_01` → `00_02`), Endpoint 2b schema verify (`01` → `02` → `00_02`), modular `create_webreport_view()` (`00_04`–`00_06`), modular `create_form()` (`00_07`–`00_09_02`), and unified `create_template_form_end_to_end()`.
+- **`orchestrator.TemplateOrchestrator`**: Executes Endpoint 1 creation/sync (`01` → `02` → `03.2` or `03` → `04` → selective `x.1` → `x.2` → `x.3`), Endpoint 2a publish + verify (`01` → `02` → `00_01` → `00_02`), Endpoint 2b schema verify (`01` → `02` → `00_02`), modular `create_webreport_view()` (`00_04`–`00_06`), `create_form()` (`00_07`–`00_09_02`), `get_otcs_rest_ticket()` (`00_010`), `add_webreport_version()` (`00_010`–`00_011`), and unified `create_template_form_end_to_end()`.
 - **`cli.main`**: Click CLI exposing `--version`, `validate`, `run` (`--dry-run`, `--debug-html`, `--audit-log/--no-audit-log`, `--audit-dir`, `--on-exists`), `list-types`, and `serve` (launches FastAPI server).
 
 ### `otcs_form_gen.api` — REST API for Postman
@@ -66,6 +67,7 @@ Python CLI and library for dynamically creating and syncing OpenText Content Ser
 - **`POST /api/v1/templates/publish` (Active)**: Accepts `PublishTemplateRequest` (`connection`, `template_obj_id` or `template_name` + `parent_folder_id`, `sql_table_name`, optional `verify=true`), executes `authenticate_otds` → `fetch_secure_request_token` → Publish (`SQLTableCreate=1`) → Verify (`SQLTableCreate=3`), and returns `TableOperationResult` JSON.
 - **`POST /api/v1/templates/verify` (Active)**: Accepts `VerifyTemplateRequest`, executes `authenticate_otds` → `fetch_secure_request_token` → Verify (`SQLTableCreate=3`), and returns `TableOperationResult` JSON.
 - **`POST /template-form/create` & `POST /api/v1/template-form/create` (Active)**: End-to-end 8-phase pipeline (`Auth` → `Token` → `Template` → `Fields/Sets` → `Publish Table` → `Verify Schema` → `WebReport View` → `Form`), returning `template_obj_id`, `webreport_obj_id`, `form_obj_id`, and live `template_view` (all fields, types, IDs, and hierarchical Set/sub-indices).
+- **`POST /api/v1/webreports/versions/add` (Active)**: Authenticates via OTCS REST (`/api/v1/auth`, `00_010`) and uploads HTML/CSS/JS source as a new WebReport version (`/api/v1/nodes/{webreport_id}/versions`, `00_011`), returning `webreport_id`, `version`, `version_number`, and `message`.
 - **`POST /api/v1/templates/views/create` (Planned, `501`)**: Scaffolded route and `CreateViewRequest` schema for creating form views.
 - Import [OTCS_Form_Template_API.postman_collection.json](postman/OTCS_Form_Template_API.postman_collection.json) into Postman or open interactive Swagger docs at `http://127.0.0.1:8000/docs`.
 
