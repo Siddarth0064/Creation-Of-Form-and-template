@@ -2672,9 +2672,12 @@ class TemplateOrchestrator:
         folder_id: str | None,
         form_id: str,
     ) -> str:
-        """Build relative cs.exe browse nexturl string dynamically without hardcoding folder IDs."""
-        target_id = (folder_id or form_id).strip()
-        return f"{connection.cs_path}?func=ll&objId={target_id}&objAction=browse&viewType=1"
+        """Build valid cs.exe nexturl: browse parent folder when known, else ListData on Form."""
+        clean_folder = (folder_id or "").strip()
+        clean_form = form_id.strip()
+        if clean_folder and clean_folder != clean_form:
+            return f"{connection.cs_path}?func=ll&objId={clean_folder}&objAction=browse&viewType=1"
+        return f"{connection.cs_path}?func=ll&objId={clean_form}&objAction=ListData"
 
     def _fetch_edit_form(
         self,

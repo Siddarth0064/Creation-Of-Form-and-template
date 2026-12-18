@@ -1,4 +1,4 @@
-# Build, Deploy to VM Server & Run as a Service (`v0.14.0`)
+# Build, Deploy to VM Server & Run as a Service (`v0.14.1`)
 
 Complete guide for packaging `otcs-form-gen`, deploying it onto a **Linux VM** (`systemd`), **Windows Server VM** (`NSSM` / Task Scheduler), or **Docker**, and running the FastAPI service reliably in production.
 
@@ -26,7 +26,7 @@ if (Test-Path dist) { Remove-Item -Recurse -Force dist }
 python -m pip wheel --no-deps --no-build-isolation . -w dist
 ```
 
-This creates `dist/otcs_form_gen-0.14.0-py3-none-any.whl` containing only the runtime package under `src/otcs_form_gen` and the `otcs-form-gen` CLI entrypoint.
+This creates `dist/otcs_form_gen-0.14.1-py3-none-any.whl` containing only the runtime package under `src/otcs_form_gen` and the `otcs-form-gen` CLI entrypoint.
 
 ### Option B: Build an Offline Wheelhouse (Air-Gapped / Restricted Enterprise VMs)
 
@@ -73,7 +73,7 @@ python3.11 -m venv /opt/otcs-form-gen/venv
 /opt/otcs-form-gen/venv/bin/pip install --no-build-isolation /opt/otcs-form-gen/app
 
 # Option 2: From built wheel (online)
-/opt/otcs-form-gen/venv/bin/pip install /tmp/otcs_form_gen-0.14.0-py3-none-any.whl
+/opt/otcs-form-gen/venv/bin/pip install /tmp/otcs_form_gen-0.14.1-py3-none-any.whl
 
 # Option 3: Offline wheelhouse (no internet on VM)
 /opt/otcs-form-gen/venv/bin/pip install --no-index --find-links=/tmp/wheelhouse otcs-form-gen
@@ -83,7 +83,7 @@ Verify installation:
 
 ```bash
 /opt/otcs-form-gen/venv/bin/otcs-form-gen --version
-# Expected: otcs-form-gen, version 0.14.0
+# Expected: otcs-form-gen, version 0.14.1
 ```
 
 ### Step 2.3 — Configure Secrets (`.env`)
@@ -178,7 +178,7 @@ python -m venv "$AppRoot\venv"
 # (Or offline: & "$AppRoot\venv\Scripts\pip.exe" install --no-index --find-links="$AppRoot\wheelhouse" otcs-form-gen)
 
 & "$AppRoot\venv\Scripts\otcs-form-gen.exe" --version
-# Expected: otcs-form-gen, version 0.14.0
+# Expected: otcs-form-gen, version 0.14.1
 ```
 
 ### Step 3.2 — Create `.env`
@@ -236,7 +236,7 @@ A production [`Dockerfile`](../Dockerfile) and [`.dockerignore`](../.dockerignor
 
 ```bash
 # Build image
-docker build -t otcs-form-gen:0.14.0 .
+docker build -t otcs-form-gen:0.14.1 .
 
 # Run container as a restartable background service
 docker run -d \
@@ -245,7 +245,7 @@ docker run -d \
   -p 8000:8000 \
   --env-file .env \
   -v $(pwd)/logs:/app/logs \
-  otcs-form-gen:0.14.0
+  otcs-form-gen:0.14.1
 ```
 
 ---
@@ -260,7 +260,7 @@ Invoke-RestMethod -Method Get -Uri "http://<VM_IP>:8000/health"
 
 Expected response:
 - `status`: `"ok"`
-- `version`: `"0.14.0"`
+- `version`: `"0.14.1"`
 - `active_endpoints`: `POST /api/v1/templates/create`, `POST /api/v1/templates/publish`, `POST /api/v1/templates/verify`
 - `planned_endpoints`: `POST /api/v1/templates/views/create`
 

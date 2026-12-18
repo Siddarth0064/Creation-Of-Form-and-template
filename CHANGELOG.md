@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.14.1] - 2026-12-18
+
+### Fixed
+- **Form Data `nexturl` fallback when `parent_folder_id` is omitted (`[WEBLL_ERRMSG.?InvalidActionSpecified?]`)**:
+  - Updated `TemplateOrchestrator._build_form_next_url` (`src/otcs_form_gen/engine/orchestrator.py`) so that when `parent_folder_id` is omitted or equals `form_id`, `nexturl` falls back to `/otcs/cs.exe?func=ll&objId={form_id}&objAction=ListData` instead of issuing `objAction=browse` against a Form object (`objType=223`), which OTCS rejected after `Form.SubmitForm` redirect.
+  - Preserves `/otcs/cs.exe?func=ll&objId={folder_id}&objAction=browse&viewType=1` whenever `parent_folder_id` is supplied or resolved.
+  - Added OTCS `InvalidActionSpecified` enforcement on invalid Form `browse` calls in `MockOtcsServer` and added `test_submit_form_15210_without_parent_folder_id_uses_valid_listdata_nexturl` in `tests/test_orchestrator_mocked.py` (`75` tests passing).
+
 ## [0.14.0] - 2026-12-17
 
 ### Added

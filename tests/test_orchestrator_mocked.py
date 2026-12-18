@@ -136,6 +136,7 @@ class MockOtcsServer:
                 }
             ],
             "15999": [],
+            "15210": [],
         }
 
     def _next_token(self) -> str:
@@ -199,6 +200,16 @@ class MockOtcsServer:
             self.calls.append({"step": f"GET:{action}", "params": params})
 
             if action == "browse":
+                browse_target = (params.get("objId") or params.get("objid") or "").strip()
+                if browse_target in self.form_records:
+                    return httpx.Response(
+                        200,
+                        text=(
+                            "<html><head><title>Error</title></head><body>"
+                            "<div class='errorMessage'>Error: Error processing request. "
+                            "[WEBLL_ERRMSG.?InvalidActionSpecified?]</div></body></html>"
+                        ),
+                    )
                 rows = []
                 if self.created_template_id and self.template_name:
                     rows.append(
@@ -307,7 +318,12 @@ class MockOtcsServer:
                     )
                 seq_raw = params.get("LL_seq")
                 seq_num = int(seq_raw) if seq_raw and seq_raw.isdigit() else None
-                return httpx.Response(200, text=self._render_mock_edit_form(form_id, seq_num=seq_num))
+                return httpx.Response(
+                    200,
+                    text=self._render_mock_edit_form(
+                        form_id, seq_num=seq_num, next_url=params.get("nexturl")
+                    ),
+                )
 
             if action == "ListData":
                 form_id = params.get("objid", "")
@@ -540,6 +556,7 @@ class MockOtcsServer:
         *,
         seq_num: int | None = None,
         set_row_count_override: int | None = None,
+        next_url: str | None = None,
     ) -> str:
         tok = self._next_token()
         records = self.form_records[form_id]
@@ -603,6 +620,77 @@ class MockOtcsServer:
             parent_id = "11391"
             tpl_id = "14800"
             body_rows = "<tr><td class='label'>sample_code:</td><td><input type='text' name='_1_1_2_1' title='sample_code' value=''></td></tr>"
+            set_section = ""
+            state_rows = 0
+        elif form_id == "15210":
+            form_name = "Form - archival_request_log_new"
+            parent_id = "14339"
+            tpl_id = "15055"
+            fvals = rec_data["fields"] if rec_data else {}
+            user_fields = (
+                ("10", "requested_by_initials_date"),
+                ("11", "approved_by_qc"),
+                ("12", "approved_by_aqa"),
+                ("14", "performed_by_it"),
+                ("15", "checked_by_qc_initials_date"),
+            )
+            text_specs = (
+                ("3", "name_of_instruments"),
+                ("4", "instrument_id"),
+                ("5", "data_path"),
+                ("6", "type_of_archival"),
+                ("7", "backup_required"),
+                ("8", "archival_verification_required"),
+            )
+            u_map = {}
+            for _, uname_key in user_fields:
+                uv = fvals.get(uname_key) or {}
+                u_map[uname_key] = (
+                    (str(uv.get("id", "")), str(uv.get("name", "")))
+                    if isinstance(uv, dict)
+                    else ("", "")
+                )
+            sd_val = str(fvals.get("starting_date") or "")
+            if sd_val and "-" in sd_val:
+                yy, mm, dd = (int(x) for x in sd_val.split("-")[:3])
+                sd_os = f"D/{yy}/{mm}/{dd}:0:0:0"
+                sd_pk = f"{mm:02d}/{dd:02d}/{yy:04d}"
+            else:
+                sd_os, sd_pk = "?", ""
+            body_rows = (
+                f"<tr><td class='label'>starting_date:</td><td>"
+                f"<input type='hidden' name='_1_1_2_1' value='{sd_os}'>"
+                f"<input type='hidden' name='_1_1_2_1_dirtyFlag' value='0'>"
+                f"<input type='text' name='_datepicker__1_1_2_1' value='{sd_pk}'>"
+                f"<input type='hidden' name='_1_1_2_1_hour' value='2'>"
+                f"<input type='hidden' name='_1_1_2_1_minute' value='17'>"
+                f"<input type='hidden' name='_1_1_2_1_second' value='0'>"
+                f"<input type='hidden' name='_1_1_2_1_ampm' value='0'></td></tr>"
+                + "".join(
+                    f"<tr><td class='label'>{tname}:</td><td><input type='text' name='_1_1_{tid}_1' title='{tname}' value='{fvals.get(tname, '')}' maxlength='254'></td></tr>"
+                    for tid, tname in text_specs[:4]
+                )
+                + "".join(
+                    f"<tr><td class='label'>{tname}:</td><td><input type='text' name='_1_1_{tid}_1' title='{tname}' value='{fvals.get(tname, '')}' maxlength='254'></td></tr>"
+                    for tid, tname in text_specs[4:]
+                )
+                + f"<tr><td class='label'>justification:</td><td><textarea name='_1_1_9_1' title='justification'>{fvals.get('justification', '')}</textarea></td></tr>"
+                + "".join(
+                    f"<tr><td class='label'>{uname_key}:</td><td>"
+                    f"<input type='hidden' name='_1_1_{uid_num}_1_ID' value='{u_map[uname_key][0]}'>"
+                    f"<input type='hidden' name='_1_1_{uid_num}_1_SavedName' value='{u_map[uname_key][1]}'>"
+                    f"<input type='TEXT' name='_1_1_{uid_num}_1_Name' value='{u_map[uname_key][1]}' alt='Select User'></td></tr>"
+                    for uid_num, uname_key in user_fields[:3]
+                )
+                + f"<tr><td class='label'>remarks_by_it_designee:</td><td><textarea name='_1_1_13_1' title='remarks_by_it_designee'>{fvals.get('remarks_by_it_designee', '')}</textarea></td></tr>"
+                + "".join(
+                    f"<tr><td class='label'>{uname_key}:</td><td>"
+                    f"<input type='hidden' name='_1_1_{uid_num}_1_ID' value='{u_map[uname_key][0]}'>"
+                    f"<input type='hidden' name='_1_1_{uid_num}_1_SavedName' value='{u_map[uname_key][1]}'>"
+                    f"<input type='TEXT' name='_1_1_{uid_num}_1_Name' value='{u_map[uname_key][1]}' alt='Select User'></td></tr>"
+                    for uid_num, uname_key in user_fields[3:]
+                )
+            )
             set_section = ""
             state_rows = 0
         else:
@@ -676,9 +764,10 @@ class MockOtcsServer:
                 + "</table></td></tr>"
             )
 
+        next_clause = f",'nextUrl'='{next_url}'" if next_url else ""
         ll_func_vals = (
             f"A<1,?,'func'='Form.SubmitForm','LL_ReadOnly'=false{seq_clause},"
-            f"'LL_TemplateID'={tpl_id},'LL_TemplateVersion'=1,'nodeID'={form_id}>"
+            f"'LL_TemplateID'={tpl_id},'LL_TemplateVersion'=1{next_clause},'nodeID'={form_id}>"
         )
         form_blob = json.dumps({"form_id": form_id, "seq": seq_num, "set_rows": state_rows})
         otvar = (
@@ -749,6 +838,44 @@ class MockOtcsServer:
                 hh, mi, ss = int(parts[1]), int(parts[2]), int(parts[3])
                 updated_fields["created_on"] = f"{yy:04d}-{mm:02d}-{dd:02d}T{hh:02d}:{mi:02d}:{ss:02d}"
             updated_sets: dict[str, list[dict[str, object]]] = {}
+        elif form_id == "15210":
+            raw_sd = fields.get("_1_1_2_1", "?")
+            iso_sd = None
+            if raw_sd and raw_sd.startswith("D/"):
+                sd_parts = raw_sd[2:].split(":")[0].split("/")
+                iso_sd = f"{int(sd_parts[0]):04d}-{int(sd_parts[1]):02d}-{int(sd_parts[2]):02d}"
+            updated_fields = {
+                "starting_date": iso_sd or "",
+                "name_of_instruments": fields.get("_1_1_3_1", ""),
+                "instrument_id": fields.get("_1_1_4_1", ""),
+                "data_path": fields.get("_1_1_5_1", ""),
+                "type_of_archival": fields.get("_1_1_6_1", ""),
+                "backup_required": fields.get("_1_1_7_1", ""),
+                "archival_verification_required": fields.get("_1_1_8_1", ""),
+                "justification": fields.get("_1_1_9_1", ""),
+                "requested_by_initials_date": {
+                    "id": fields.get("_1_1_10_1_ID", ""),
+                    "name": fields.get("_1_1_10_1_Name", ""),
+                },
+                "approved_by_qc": {
+                    "id": fields.get("_1_1_11_1_ID", ""),
+                    "name": fields.get("_1_1_11_1_Name", ""),
+                },
+                "approved_by_aqa": {
+                    "id": fields.get("_1_1_12_1_ID", ""),
+                    "name": fields.get("_1_1_12_1_Name", ""),
+                },
+                "remarks_by_it_designee": fields.get("_1_1_13_1", ""),
+                "performed_by_it": {
+                    "id": fields.get("_1_1_14_1_ID", ""),
+                    "name": fields.get("_1_1_14_1_Name", ""),
+                },
+                "checked_by_qc_initials_date": {
+                    "id": fields.get("_1_1_15_1_ID", ""),
+                    "name": fields.get("_1_1_15_1_Name", ""),
+                },
+            }
+            updated_sets = {}
         else:
             updated_fields = {
                 "ojt": fields.get("_1_1_2_1", ""),
@@ -783,6 +910,19 @@ class MockOtcsServer:
             target = next(r for r in records if r["seq"] == seq_num)
             target["fields"] = updated_fields
             target["sets"] = updated_sets
+
+        ll_fv = fields.get("LL_FUNC_VALUES", "")
+        if f"objId={form_id}&objAction=browse" in ll_fv:
+            return httpx.Response(
+                200,
+                text=(
+                    "<html><head><title>Error</title></head><body>"
+                    "<div class='errorMessage'>Error: Error processing request. "
+                    "[WEBLL_ERRMSG.?InvalidActionSpecified?]</div></body></html>"
+                ),
+            )
+        if f"objId={form_id}&objAction=ListData" in ll_fv:
+            return httpx.Response(200, text=self._render_mock_list_data(form_id))
 
         tok = self._next_token()
         return httpx.Response(
@@ -837,6 +977,50 @@ class MockOtcsServer:
             form_name = "Empty Custom Form"
             parent_id = "11391"
             table_html = "<p>No records</p>"
+        elif form_id == "15210":
+            form_name = "Form - archival_request_log_new"
+            parent_id = "14339"
+            cols = [
+                "starting_date",
+                "name_of_instruments",
+                "instrument_id",
+                "data_path",
+                "type_of_archival",
+                "backup_required",
+                "archival_verification_required",
+                "justification",
+                "requested_by_initials_date",
+                "approved_by_qc",
+                "approved_by_aqa",
+                "remarks_by_it_designee",
+                "performed_by_it",
+                "checked_by_qc_initials_date",
+            ]
+            hdr = (
+                "<tr class='browseListHeader'>"
+                "<td class='browseListHeaderType'>Edit</td>"
+                "<td class='browseListHeaderType'>Delete</td>"
+                + "".join(f"<td class='browseListHeaderType'>{c}</td>" for c in cols)
+                + "</tr>"
+            )
+            row_trs = []
+            for idx, r in enumerate(records):
+                seq = int(r["seq"])
+                fv = r["fields"]
+                prev_s = seq - 1 if idx > 0 else 0
+                next_s = records[idx + 1]["seq"] if idx + 1 < len(records) else seq
+                cells = []
+                for c in cols:
+                    v = fv.get(c, "")
+                    cells.append(v["name"] if isinstance(v, dict) else str(v or ""))
+                row_trs.append(
+                    f"<tr class='browseRow?'>"
+                    f"<td><a href='/otcs/cs.exe?func=ll&amp;objId={form_id}&amp;objAction=EditForm&amp;LL_seq={seq}&amp;LL_seqprev={prev_s}&amp;LL_seqnext={next_s}'>Edit</a></td>"
+                    f"<td><a href='/otcs/cs.exe?func=ll&amp;objId={form_id}&amp;objAction=DeleteStored&amp;LL_Seq={seq}&amp;LL_VisualSeq={seq}'>Delete</a></td>"
+                    + "".join(f"<td>{c}</td>" for c in cells)
+                    + "</tr>"
+                )
+            table_html = f"<table>{hdr}{''.join(row_trs)}</table>" if row_trs else "<p>No records</p>"
         else:
             form_name = "Form - logbook_for_ojt"
             parent_id = "14339"
@@ -1755,6 +1939,73 @@ class TestOrchestratorMocked(unittest.TestCase):
         self.assertEqual(listed_empty.layout_type, "empty")
         self.assertEqual(listed_empty.max_seq, 0)
         self.assertEqual(listed_empty.main_field_map, {"_1_1_2_1": "sample_code"})
+
+    def test_submit_form_15210_without_parent_folder_id_uses_valid_listdata_nexturl(self) -> None:
+        server = MockOtcsServer()
+        cfg = load_param_dict(self._base_param())
+        orchestrator = TemplateOrchestrator(transport=httpx.MockTransport(server.handler))
+
+        # Helper contract: ListData on Form ID when folder_id omitted; browse when folder_id given
+        self.assertEqual(
+            TemplateOrchestrator._build_form_next_url(
+                cfg.connection, folder_id=None, form_id="15210"
+            ),
+            "/otcs/cs.exe?func=ll&objId=15210&objAction=ListData",
+        )
+        self.assertEqual(
+            TemplateOrchestrator._build_form_next_url(
+                cfg.connection, folder_id="14339", form_id="15210"
+            ),
+            "/otcs/cs.exe?func=ll&objId=14339&objAction=browse&viewType=1",
+        )
+
+        # Regression for error_log1.log: submit 14-field Form 15210 without parent_folder_id
+        res = orchestrator.submit_form_record(
+            cfg.connection,
+            form_id="15210",
+            fields_data={
+                "starting_date": "2026-12-18",
+                "name_of_instruments": "HPLC System 01",
+                "instrument_id": "QC-HPLC-001",
+                "data_path": "/archive/qc-hplc-001/2026",
+                "type_of_archival": "Yearly Archival",
+                "backup_required": "Yes",
+                "archival_verification_required": "Yes",
+                "justification": "Annual GxP raw chromatography data archival for audit readiness.",
+                "requested_by_initials_date": {"id": "1000", "name": "Admin"},
+                "approved_by_qc": {"id": "1000", "name": "Admin"},
+                "approved_by_aqa": {"id": "1000", "name": "Admin"},
+                "remarks_by_it_designee": "Verified backup integrity and checksums.",
+                "performed_by_it": {"id": "1000", "name": "Admin"},
+                "checked_by_qc_initials_date": {"id": "1000", "name": "Admin"},
+            },
+            execution=cfg.execution,
+        )
+        self.assertEqual(res.status, "submitted")
+        self.assertEqual(res.mode, "create")
+        self.assertEqual(res.parent_folder_id, "14339")
+        self.assertIn("List Data for Form", res.redirect_title or "")
+
+        edit_calls = [c for c in server.calls if c["step"] == "GET:EditForm"]
+        self.assertTrue(edit_calls)
+        self.assertEqual(
+            edit_calls[-1]["params"]["nexturl"],
+            "/otcs/cs.exe?func=ll&objId=15210&objAction=ListData",
+        )
+
+        # Also verify explicit parent_folder_id uses folder browse nexturl cleanly
+        res_with_folder = orchestrator.submit_form_record(
+            cfg.connection,
+            form_id="15210",
+            parent_folder_id="14339",
+            fields_data={"name_of_instruments": "LC-MS 02"},
+            execution=cfg.execution,
+        )
+        self.assertEqual(res_with_folder.status, "submitted")
+        self.assertEqual(
+            [c for c in server.calls if c["step"] == "GET:EditForm"][-1]["params"]["nexturl"],
+            "/otcs/cs.exe?func=ll&objId=14339&objAction=browse&viewType=1",
+        )
 
     def test_get_template_sql_schema_returns_tables_fields_and_queries(self) -> None:
         server = MockOtcsServer(pre_existing_template=True)
