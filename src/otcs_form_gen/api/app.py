@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -67,7 +69,10 @@ def _register_exception_handlers(app: FastAPI) -> None:
 
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application with .env loading and routes."""
-    load_dotenv(override=False)
+    if not load_dotenv(override=False):
+        repo_env = Path(__file__).resolve().parents[3] / ".env"
+        if repo_env.is_file():
+            load_dotenv(dotenv_path=repo_env, override=False)
 
     app = FastAPI(
         title="OTCS Dynamic Form Template & Field Generator API",
@@ -97,6 +102,7 @@ def create_app() -> FastAPI:
                 "POST /api/v1/templates/sql",
                 "POST /api/v1/template-form/create",
                 "POST /template-form/create",
+                "POST /api/v2/template-form/create",
                 "POST /api/v1/webreports/versions/add",
                 "POST /api/v1/forms/fields",
                 "POST /api/v1/forms/edit",

@@ -531,7 +531,14 @@ def _derive_summary(outcome: Any) -> str:
     if isinstance(outcome, dict):
         # Flatten wrapped result objects (e.g. table_result / webreport_result / form_result)
         target: dict[str, Any] = outcome
-        for wrapper_key in ("table_result", "webreport_result", "form_result"):
+        for wrapper_key in (
+            "table_result",
+            "webreport_result",
+            "form_result",
+            "folder_result",
+            "copy_result",
+            "document_result",
+        ):
             wrapped = outcome.get(wrapper_key)
             if isinstance(wrapped, dict):
                 target = wrapped
@@ -542,10 +549,16 @@ def _derive_summary(outcome: Any) -> str:
             "status",
             "http_status",
             "step_name",
+            "created_folder_id",
             "template_obj_id",
             "obj_id",
             "webreport_obj_id",
             "form_obj_id",
+            "copied_webreport_id",
+            "config_file_id",
+            "master_form_id",
+            "master_record_submitted",
+            "node_id",
             "form_id",
             "ll_seq",
             "max_seq",

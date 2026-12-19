@@ -241,3 +241,85 @@ class TestAuditLogTrail(unittest.TestCase):
         self.assertEqual(help_res.exit_code, 0)
         self.assertIn("--audit-log", help_res.output)
         self.assertIn("--audit-dir", help_res.output)
+
+    def test_v2_end_to_end_generates_gxp_audit_log_with_step_order_and_no_secret_leakage(self) -> None:
+        import os
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            audit_dir = tmp_path / "audit"
+            debug_dir = tmp_path / "debug_html"
+
+            app = create_app()
+            server = MockOtcsServer()
+            app.dependency_overrides[get_orchestrator] = lambda: TemplateOrchestrator(
+                transport=httpx.MockTransport(server.handler)
+            )
+            client = TestClient(app)
+
+            env_patch = {
+                "OTDS_DOMAIN": "192.168.1.89:8080",
+                "OTCS_DOMAIN": "192.168.1.89",
+                "OTCS_USERNAME": "Admin",
+                "OTCS_PASSWORD": "SuperSecretV2Password!99",
+                "OTCS_ROOT_PARENT_FOLDER_ID": "11391",
+                "OTCS_DASHBOARD_WEBR_ORIGINAL_ID": "10707",
+                "OTCS_MASTER_FORM_ID": "16616",
+                "OTCS_CONFIG_FILENAME": "configuration.txt",
+                "OTCS_AUDIT_LOG": "true",
+                "OTCS_AUDIT_DIR": str(audit_dir),
+                "OTCS_SAVE_DEBUG_HTML": "true",
+                "OTCS_DEBUG_DIR": str(debug_dir),
+            }
+            payload = {
+                "folder": {"name": "Audit_V2_Folder"},
+                "template": {"name": "Audit_V2_Template"},
+                "fields": [{"type": "text", "name": "DocRef"}],
+                "table": {"sql_table_name": "audit_v2_tbl", "verify": True},
+                "webreport": {"name": "Audit_V2_WR"},
+                "form": {"name": "Audit_V2_Form"},
+            }
+            with patch.dict(os.environ, env_patch, clear=True):
+                resp = client.post("/api/v2/template-form/create", json=payload)
+
+            self.assertEqual(resp.status_code, 200, msg=resp.text)
+            body = resp.json()
+            self.assertEqual(body["status"], "completed")
+            self.assertEqual(resp.headers.get("X-Audit-Run-Id"), body["audit_run_id"])
+            self.assertEqual(resp.headers.get("X-Audit-Log-File"), body["audit_log_file"])
+
+            log_path = Path(body["audit_log_file"])
+            _verify_sha256_seal(log_path)
+            content = log_path.read_text(encoding="utf-8")
+
+            for secret in (
+                "SuperSecretV2Password!99",
+                "OTCS_REST_TICKET_001",
+                "OTDSSSO",
+                "TOKEN_001",
+            ):
+                self.assertNotIn(secret, content)
+
+            ordered_traces = [
+                "POST /api/v2/template-form/create",
+                "TemplateOrchestrator.create_template_form_v2_end_to_end",
+                "authenticate_otcs_rest",
+                "_create_folder_in_session",
+                "authenticate_otds",
+                "fetch_secure_request_token",
+                "_create_template",
+                "_publish_and_verify_in_session",
+                "_execute_preview_sql",
+                "_create_webreport_view_in_session",
+                "_create_form_in_session",
+                "_copy_node_in_session",
+                "_upload_document_in_session",
+                "00_019_load_master_form",
+                "00_020_submit_master_form",
+            ]
+            last_pos = -1
+            for frag in ordered_traces:
+                pos = content.find(frag)
+                self.assertGreater(pos, last_pos, msg=f"Missing or out-of-order audit fragment: {frag}")
+                last_pos = pos

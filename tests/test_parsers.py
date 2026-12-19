@@ -16,6 +16,7 @@ from otcs_form_gen.parsers import (
     build_form_dispatch_payload,
     find_row_by_name_and_type,
     find_template_row,
+    is_duplicate_node_error,
     parse_add_webreport_version_response,
     parse_browse_page,
     parse_create_attr_form,
@@ -29,6 +30,8 @@ from otcs_form_gen.parsers import (
     parse_painter_form,
     parse_publish_table_response,
     parse_sql_output_response,
+    parse_v2_node_children_find_id,
+    parse_v2_node_response,
     parse_verify_table_response,
 )
 
@@ -737,6 +740,95 @@ class TestParsersOnCaptures(unittest.TestCase):
 
         with self.assertRaises(FormParseError):
             parse_sql_output_response("<html><body><form name='CreateTableForm'></form></body></html>")
+
+    def test_parse_v2_node_captures_00_016_00_017_00_018_and_errors(self) -> None:
+        folder_json = _read_html_response("00_016_Creating_Folder.html")
+        folder_res = parse_v2_node_response(folder_json, status_code=200, step="00_016_create_folder")
+        self.assertEqual(folder_res.node_id, "16106")
+        self.assertEqual(folder_res.name, "aa")
+        self.assertEqual(folder_res.parent_id, "11391")
+        self.assertEqual(folder_res.node_type, 0)
+        self.assertEqual(folder_res.type_name, "Folder")
+
+        copy_json = _read_html_response("00_017_Copy_Dashboard_Webreport.html")
+        copy_res = parse_v2_node_response(
+            copy_json, status_code=200, step="00_017_copy_dashboard_webreport"
+        )
+        self.assertEqual(copy_res.node_id, "16502")
+        self.assertEqual(copy_res.name, "Generate Dashboard WR")
+        self.assertEqual(copy_res.parent_id, "16106")
+        self.assertEqual(copy_res.node_type, 30303)
+        self.assertEqual(copy_res.type_name, "WebReport")
+
+        doc_json = _read_html_response("00_018_creating_Config_Text_File.html")
+        doc_res = parse_v2_node_response(
+            doc_json, status_code=200, step="00_018_create_config_text_file"
+        )
+        self.assertEqual(doc_res.node_id, "16107")
+        self.assertEqual(doc_res.name, "configuration.txt")
+        self.assertEqual(doc_res.parent_id, "16106")
+        self.assertEqual(doc_res.node_type, 144)
+        self.assertEqual(doc_res.type_name, "Document")
+
+        children_json = (
+            '{"results": ['
+            '{"data": {"properties": {"id": 16502, "name": "Generate Dashboard WR", "type": 30303}}},'
+            '{"data": {"properties": {"id": 16107, "name": "configuration.txt", "type": 144}}}'
+            "]}"
+        )
+        self.assertEqual(
+            parse_v2_node_children_find_id(
+                children_json, target_name="configuration.txt", expected_type=144
+            ),
+            "16107",
+        )
+        self.assertIsNone(
+            parse_v2_node_children_find_id(
+                children_json, target_name="configuration.txt", expected_type=0
+            )
+        )
+
+        with self.assertRaises(AuthError):
+            parse_v2_node_response('{"error": "Authentication required."}', status_code=401)
+        with self.assertRaises(TemplateNotFoundError):
+            parse_v2_node_response('{"error": "Node not found."}', status_code=404)
+        with self.assertRaises(OtcsServerError) as dup_ctx:
+            parse_v2_node_response(
+                '{"error": "An item with the name \'aa\' already exists."}',
+                status_code=400,
+                step="00_016_create_folder",
+            )
+        self.assertTrue(is_duplicate_node_error(dup_ctx.exception))
+
+    def test_parse_empty_newly_created_folder_and_otvar_current_user(self) -> None:
+        empty_folder_html = (
+            "<html><body><form name='BrowseViewFrm'>"
+            "<input type='hidden' name='name' value='aa'>"
+            "<input type='hidden' name='secureRequestToken' value='EMPTY_TOK_1'>"
+            "</form></body></html>"
+        )
+        parsed_empty = parse_browse_page(empty_folder_html)
+        self.assertEqual(parsed_empty.rows, [])
+        self.assertEqual(parsed_empty.total_count, 0)
+        self.assertEqual(parsed_empty.secure_request_token, "EMPTY_TOK_1")
+
+        with self.assertRaises(FormParseError):
+            parse_browse_page("<html><body><div>Unexpected page</div></body></html>")
+
+        edit_html = (
+            "<html><head>"
+            "<script>var OTvar = jQuery.parseJSON( "
+            '\'{"node":{"ID":16616,"name":"scsfb_form_master","parentID":11391},'
+            '"currentUser":{"ID":1000,"name":"Admin"}}\' );</script></head>'
+            "<body><form name='myForm' action='/otcs/cs.exe' method='POST'>"
+            "<input type='hidden' name='secureRequestToken' value='TOK_EDIT'>"
+            "<input type='hidden' name='LL_FUNC_VALUES' value=\"A<1,?,'func'='Form.SubmitForm','LL_TemplateID'=16615>\">"
+            "<input type='hidden' name='LL_FormData' value='{\"form_id\":\"16616\",\"seq\":null,\"set_rows\":0}'>"
+            "<table><tr><td class='label'>root_id:</td><td><input type='text' name='_1_1_2_1' value=''></td></tr></table>"
+            "</form></body></html>"
+        )
+        parsed_edit = parse_edit_form_page(edit_html)
+        self.assertEqual(parsed_edit.current_user, {"id": "1000", "name": "Admin"})
 
 
 if __name__ == "__main__":

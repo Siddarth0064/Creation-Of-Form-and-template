@@ -1,0 +1,106 @@
+URL: http://{{ServerHost}}/otcs/cs.exe/api/v2/nodes
+
+
+Request: 
+const myHeaders = new Headers();
+myHeaders.append("OTCSTicket", "8f7f34c6189a8aa633f8e2bb22e383cc53cecf55f5e986eb2439e1f026ec505b1c59b1a705af474967cb2a2257456971a0d99f7fc2d8fdde31cfc1c0af507fd1");
+myHeaders.append("Content-Type", "application/x-www-form-urlencoded");
+
+const formdata = new FormData();
+formdata.append("original_id", "10707");
+formdata.append("parent_id", "16106");
+
+const requestOptions = {
+  method: "POST",
+  headers: myHeaders,
+  body: formdata,
+  redirect: "follow"
+};
+
+fetch("http://192.168.1.89/otcs/cs.exe/api/v2/nodes", requestOptions)
+  .then((response) => response.text())
+  .then((result) => console.log(result))
+  .catch((error) => console.error(error));
+
+
+
+Script: 
+const response = pm.response.json();
+
+const folderID = response.results.data.properties.id;
+
+pm.environment.set("Copied Dashboard Webreport ID", folderID);
+
+console.log("Copied Dashboard Webreport ID:", pm.environment.get("Copied Dashboard Webreport ID"));
+
+
+
+Response:
+{
+    "links": {
+        "data": {
+            "self": {
+                "body": "",
+                "content_type": "",
+                "href": "/api/v2/nodes",
+                "method": "POST",
+                "name": ""
+            }
+        }
+    },
+    "results": {
+        "data": {
+            "properties": {
+                "advanced_versioning": false,
+                "container": false,
+                "container_size": 0,
+                "create_date": "2026-12-16T00:29:25",
+                "create_user_id": 1000,
+                "description": "",
+                "description_multilingual": {
+                    "cs_CZ": "",
+                    "en": "",
+                    "es_AR": "",
+                    "pt_BR": ""
+                },
+                "external_create_date": null,
+                "external_identity": "",
+                "external_identity_type": "",
+                "external_modify_date": null,
+                "external_source": "",
+                "favorite": false,
+                "hidden": false,
+                "icon": "/img/webreports/webreports.gif",
+                "icon_large": "/img/webreports/webreports_large.gif",
+                "id": 16502,
+                "mime_type": "text/html",
+                "modify_date": "2026-12-19T00:34:58",
+                "modify_user_id": 1000,
+                "name": "Generate Dashboard WR",
+                "name_multilingual": {
+                    "cs_CZ": "",
+                    "en": "Generate Dashboard WR",
+                    "es_AR": "",
+                    "pt_BR": ""
+                },
+                "owner": "Admin",
+                "owner_group_id": 999,
+                "owner_user_id": 1000,
+                "parent_id": 16106,
+                "permissions_model": "advanced",
+                "reserved": false,
+                "reserved_date": null,
+                "reserved_shared_collaboration": false,
+                "reserved_user_id": 0,
+                "size": 41344,
+                "size_formatted": "41 KB",
+                "status": null,
+                "type": 30303,
+                "type_name": "WebReport",
+                "versionable": true,
+                "versions_control_advanced": false,
+                "volume_id": -2000
+            }
+        }
+    }
+}

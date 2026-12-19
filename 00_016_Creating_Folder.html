@@ -1,0 +1,106 @@
+URL: http://{{ServerHost}}/otcs/cs.exe/api/v2/nodes
+
+
+Request:
+const myHeaders = new Headers();
+myHeaders.append("OTCSTicket", "8f7f34c6189a8aa633f8e2bb22e383cc53cecf55f5e986eb2439e1f026ec505b1c59b1a705af474967cb2a2257456971a0d99f7fc2d8fdde31cfc1c0af507fd1");
+myHeaders.append("Content-Type", "application/x-www-form-urlencoded");
+
+const formdata = new FormData();
+formdata.append("type", "0");
+formdata.append("parent_id", "11391");
+formdata.append("name", "aa");
+
+const requestOptions = {
+  method: "POST",
+  headers: myHeaders,
+  body: formdata,
+  redirect: "follow"
+};
+
+fetch("http://192.168.1.89/otcs/cs.exe/api/v2/nodes", requestOptions)
+  .then((response) => response.text())
+  .then((result) => console.log(result))
+  .catch((error) => console.error(error));
+
+
+Script to Read Feild :
+const response = pm.response.json();
+
+const folderID = response.results.data.properties.id;
+
+pm.environment.set("templateFolderID", folderID);
+
+console.log("Template Folder ID:", pm.environment.get("templateFolderID"));
+
+
+
+Response:
+{
+    "links": {
+        "data": {
+            "self": {
+                "body": "",
+                "content_type": "",
+                "href": "/api/v2/nodes",
+                "method": "POST",
+                "name": ""
+            }
+        }
+    },
+    "results": {
+        "data": {
+            "properties": {
+                "advanced_versioning": null,
+                "container": true,
+                "container_size": 0,
+                "create_date": "2026-12-19T00:30:33",
+                "create_user_id": 1000,
+                "description": "",
+                "description_multilingual": {
+                    "cs_CZ": "",
+                    "en": "",
+                    "es_AR": "",
+                    "pt_BR": ""
+                },
+                "external_create_date": null,
+                "external_identity": "",
+                "external_identity_type": "",
+                "external_modify_date": null,
+                "external_source": "",
+                "favorite": false,
+                "hidden": false,
+                "icon": "/img/webdoc/folder.gif",
+                "icon_large": "/img/webdoc/folder_large.gif",
+                "id": 16106,
+                "mime_type": null,
+                "modify_date": "2026-12-19T00:30:33",
+                "modify_user_id": 1000,
+                "name": "aa",
+                "name_multilingual": {
+                    "cs_CZ": "",
+                    "en": "aa",
+                    "es_AR": "",
+                    "pt_BR": ""
+                },
+                "owner": "Admin",
+                "owner_group_id": 999,
+                "owner_user_id": 1000,
+                "parent_id": 11391,
+                "permissions_model": "advanced",
+                "reserved": false,
+                "reserved_date": null,
+                "reserved_shared_collaboration": false,
+                "reserved_user_id": 0,
+                "size": 0,
+                "size_formatted": "0 Items",
+                "status": null,
+                "type": 0,
+                "type_name": "Folder",
+                "versionable": false,
+                "versions_control_advanced": false,
+                "volume_id": -2000
+            }
+        }
+    }
+}

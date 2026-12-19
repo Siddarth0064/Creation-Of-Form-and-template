@@ -30,6 +30,12 @@ from otcs_form_gen.parsers.form_parser import (
     parse_create_form_step2,
     parse_functions_menu_for_form,
 )
+from otcs_form_gen.parsers.node_parser import (
+    V2NodeResponse,
+    is_duplicate_node_error,
+    parse_v2_node_children_find_id,
+    parse_v2_node_response,
+)
 from otcs_form_gen.parsers.form_data_parser import (
     FormControlField,
     FormSetRow,
@@ -101,6 +107,7 @@ __all__ = [
     "SqlColumnDefinition",
     "SqlOutputResponse",
     "SqlTableDefinition",
+    "V2NodeResponse",
     "VerifyTableResponse",
     "WebReportVersionResponse",
     "build_attr_value_add_payload",
@@ -113,6 +120,7 @@ __all__ = [
     "find_row_by_name_and_type",
     "find_template_row",
     "format_date_parts",
+    "is_duplicate_node_error",
     "parse_add_webreport_version_response",
     "parse_browse_page",
     "parse_create_attr_form",
@@ -128,6 +136,8 @@ __all__ = [
     "parse_painter_form",
     "parse_publish_table_response",
     "parse_sql_output_response",
+    "parse_v2_node_children_find_id",
+    "parse_v2_node_response",
     "parse_verify_table_response",
     "split_fields_and_sets",
 ]

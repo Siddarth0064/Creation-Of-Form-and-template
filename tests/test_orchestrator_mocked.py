@@ -13,8 +13,9 @@ from urllib.parse import quote
 
 import httpx
 
+from otcs_form_gen.api.schemas import TemplateFormCreateV2Request
 from otcs_form_gen.client.exceptions import AuthError, TemplateExistsError, TemplateNotFoundError
-from otcs_form_gen.config import load_param_dict
+from otcs_form_gen.config import ConnectionConfig, ExecutionConfig, load_param_dict
 from otcs_form_gen.engine import TemplateOrchestrator
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -137,7 +138,20 @@ class MockOtcsServer:
             ],
             "15999": [],
             "15210": [],
+            "16616": [],
         }
+        self.next_v2_node_id = 16106
+        self.fail_next_v2_with_401: bool = False
+        self.v2_nodes: dict[str, dict[str, object]] = {
+            "10707": {
+                "id": 10707,
+                "name": "Generate Dashboard WR",
+                "parent_id": 11391,
+                "type": 30303,
+                "type_name": "WebReport",
+            }
+        }
+        self.v2_versions: dict[str, list[dict[str, str]]] = {}
 
     def _next_token(self) -> str:
         self.token_seq += 1
@@ -179,6 +193,20 @@ class MockOtcsServer:
             )
             if ticket_hdr != self.expected_rest_ticket:
                 return httpx.Response(401, json={"error": "Authentication required."})
+            if wr_id in self.v2_versions:
+                if "file" not in fields:
+                    return httpx.Response(400, json={"error": "Missing file upload."})
+                versions = self.v2_versions[wr_id]
+                versions.append({"filename": filenames.get("file", ""), "content": fields["file"]})
+                self.v2_nodes[wr_id]["content"] = fields["file"]
+                new_ver = len(versions)
+                return httpx.Response(
+                    200,
+                    json={
+                        "id": int(wr_id) if wr_id.isdigit() else wr_id,
+                        "version_number": new_ver,
+                    },
+                )
             if wr_id not in self.webreport_versions:
                 return httpx.Response(404, json={"error": "Requested object could not be found."})
             if "file" not in fields:
@@ -192,6 +220,157 @@ class MockOtcsServer:
                     "id": int(wr_id) if wr_id.isdigit() else wr_id,
                     "version_number": new_ver,
                 },
+            )
+
+        if path.endswith("/api/v2/nodes") and request.method == "POST":
+            assert request.headers.get("otdsticket") is None, "otdsTicket must not leak on REST v2 calls"
+            ticket_hdr = request.headers.get("OTCSTicket") or ""
+            fields, filenames = _parse_multipart_parts(request)
+            self.calls.append(
+                {
+                    "step": "POST:v2_nodes",
+                    "otcsticket": ticket_hdr,
+                    "fields": {k: v for k, v in fields.items() if k != "file"},
+                    "filenames": filenames,
+                    "has_file": "file" in fields,
+                }
+            )
+            if self.fail_next_v2_with_401:
+                self.fail_next_v2_with_401 = False
+                return httpx.Response(401, json={"error": "REST ticket expired."})
+            if ticket_hdr != self.expected_rest_ticket:
+                return httpx.Response(401, json={"error": "Authentication required."})
+
+            parent_id_str = str(fields.get("parent_id", "")).strip()
+            parent_int = int(parent_id_str) if parent_id_str.isdigit() else parent_id_str
+
+            if "original_id" in fields:
+                orig_id = str(fields["original_id"]).strip()
+                orig = self.v2_nodes.get(orig_id)
+                if not orig:
+                    return httpx.Response(404, json={"error": "Source node not found."})
+                target_name = str(fields.get("name") or orig["name"]).strip()
+                dup = next(
+                    (
+                        n
+                        for n in self.v2_nodes.values()
+                        if str(n["parent_id"]) == parent_id_str and str(n["name"]) == target_name
+                    ),
+                    None,
+                )
+                if dup:
+                    return httpx.Response(
+                        400,
+                        json={"error": f"An item with the name '{target_name}' already exists."},
+                    )
+                nid = str(self.next_v2_node_id)
+                self.next_v2_node_id += 1
+                props = {
+                    "id": int(nid),
+                    "name": target_name,
+                    "parent_id": parent_int,
+                    "type": orig["type"],
+                    "type_name": orig["type_name"],
+                }
+                self.v2_nodes[nid] = props
+                return httpx.Response(200, json={"results": {"data": {"properties": props}}})
+
+            node_type_str = str(fields.get("type", "")).strip()
+            target_name = str(fields.get("name", "")).strip()
+            dup = next(
+                (
+                    n
+                    for n in self.v2_nodes.values()
+                    if str(n["parent_id"]) == parent_id_str and str(n["name"]) == target_name
+                ),
+                None,
+            )
+            if dup:
+                return httpx.Response(
+                    400,
+                    json={"error": f"An item with the name '{target_name}' already exists."},
+                )
+
+            nid = str(self.next_v2_node_id)
+            self.next_v2_node_id += 1
+            if node_type_str == "0":
+                props = {
+                    "id": int(nid),
+                    "name": target_name,
+                    "parent_id": parent_int,
+                    "type": 0,
+                    "type_name": "Folder",
+                }
+                self.v2_nodes[nid] = props
+                return httpx.Response(200, json={"results": {"data": {"properties": props}}})
+
+            if node_type_str == "144":
+                content_str = fields.get("file", "")
+                props = {
+                    "id": int(nid),
+                    "name": target_name,
+                    "parent_id": parent_int,
+                    "type": 144,
+                    "type_name": "Document",
+                    "mime_type": "text/plain",
+                    "size": len(content_str.encode("utf-8")),
+                    "content": content_str,
+                }
+                self.v2_nodes[nid] = props
+                self.v2_versions[nid] = [{"filename": filenames.get("file", target_name), "content": content_str}]
+                return httpx.Response(
+                    200,
+                    json={
+                        "results": {
+                            "data": {
+                                "properties": {
+                                    k: v for k, v in props.items() if k != "content"
+                                }
+                            }
+                        }
+                    },
+                )
+
+            return httpx.Response(400, json={"error": f"Unsupported type {node_type_str}"})
+
+        m_v2_children = re.match(r".*/api/v2/nodes/([^/]+)/nodes$", path)
+        if m_v2_children and request.method == "GET":
+            assert request.headers.get("otdsticket") is None, "otdsTicket must not leak on REST v2 calls"
+            ticket_hdr = request.headers.get("OTCSTicket") or ""
+            if ticket_hdr != self.expected_rest_ticket:
+                return httpx.Response(401, json={"error": "Authentication required."})
+            pid = m_v2_children.group(1)
+            q = dict(request.url.params)
+            where_name = q.get("where_name")
+            where_type = q.get("where_type")
+            matched = []
+            for node in self.v2_nodes.values():
+                if str(node["parent_id"]) != pid:
+                    continue
+                if where_name and str(node["name"]) != where_name:
+                    continue
+                if where_type and str(node["type"]) != where_type:
+                    continue
+                matched.append(
+                    {"data": {"properties": {k: v for k, v in node.items() if k != "content"}}}
+                )
+            self.calls.append({"step": "GET:v2_node_children", "parent_id": pid, "params": q})
+            return httpx.Response(200, json={"results": matched})
+
+        m_v2_node = re.match(r".*/api/v2/nodes/([^/]+)$", path)
+        if m_v2_node and request.method == "GET":
+            assert request.headers.get("otdsticket") is None, "otdsTicket must not leak on REST v2 calls"
+            ticket_hdr = request.headers.get("OTCSTicket") or ""
+            if ticket_hdr != self.expected_rest_ticket:
+                return httpx.Response(401, json={"error": "Authentication required."})
+            nid = m_v2_node.group(1)
+            node = self.v2_nodes.get(nid)
+            self.calls.append({"step": "GET:v2_node", "node_id": nid})
+            if not node:
+                return httpx.Response(404, json={"error": "Node not found."})
+            return httpx.Response(
+                200,
+                json={"results": {"data": {"properties": {k: v for k, v in node.items() if k != "content"}}}},
             )
 
         if request.method == "GET":
@@ -622,6 +801,56 @@ class MockOtcsServer:
             body_rows = "<tr><td class='label'>sample_code:</td><td><input type='text' name='_1_1_2_1' title='sample_code' value=''></td></tr>"
             set_section = ""
             state_rows = 0
+        elif form_id == "16616":
+            form_name = "scsfb_form_master"
+            parent_id = "11391"
+            tpl_id = "16615"
+            fvals = rec_data["fields"] if rec_data else {}
+            text_cols = (
+                ("2", "root_id"),
+                ("3", "folder_id"),
+                ("4", "template_id"),
+                ("5", "form_id"),
+                ("6", "custom_view_wrid"),
+                ("7", "config_text_fileid"),
+                ("8", "dashboard_wrid"),
+                ("9", "main_template_tblname"),
+                ("10", "is_active"),
+            )
+            int_cols = (("11", "created_by"), ("13", "modified_by"))
+            date_cols = (("12", "created_on"), ("14", "updated_on"))
+            parts_rows: list[str] = []
+            for fid_num, col_name in text_cols:
+                v = str(fvals.get(col_name, ""))
+                parts_rows.append(
+                    f"<tr><td class='label'>{col_name}:</td>"
+                    f"<td><input type='text' name='_1_1_{fid_num}_1' title='{col_name}' value='{v}' maxlength='255'></td></tr>"
+                )
+            for fid_num, col_name in int_cols:
+                raw_iv = fvals.get(col_name)
+                iv = "" if raw_iv is None else str(raw_iv)
+                parts_rows.append(
+                    f"<tr><td class='label'>{col_name}:</td>"
+                    f"<td><input type='text' name='_1_1_{fid_num}_1' pattern='[-+]?[0-9]*[.,]?[0-9]+' "
+                    f"title=\"The value of the attribute '{col_name}' must be an integer.\" value='{iv}'></td></tr>"
+                )
+            for fid_num, col_name in date_cols:
+                parts_rows.append(
+                    f"<tr><td class='label'>{col_name}:</td><td>"
+                    f"<input type='hidden' name='_1_1_{fid_num}_1' value='?'>"
+                    f"<input type='hidden' name='_1_1_{fid_num}_1_dirtyFlag' value='0'>"
+                    f"<input type='text' name='_datepicker__1_1_{fid_num}_1' value=''>"
+                    f"<select name='_1_1_{fid_num}_1_hour'><option value='-1' selected>Hour</option>"
+                    f"<option value='0'>0</option><option value='8'>8</option></select>"
+                    f"<select name='_1_1_{fid_num}_1_minute'><option value='-1' selected>Minute</option>"
+                    f"<option value='0'>00</option><option value='30'>30</option></select>"
+                    f"<select name='_1_1_{fid_num}_1_ampm'><option value='-1' selected>AM/PM</option>"
+                    f"<option value='1'>AM</option><option value='2'>PM</option></select>"
+                    f"<input type='hidden' name='_1_1_{fid_num}_1_second' value='0'></td></tr>"
+                )
+            body_rows = "".join(parts_rows)
+            set_section = ""
+            state_rows = 0
         elif form_id == "15210":
             form_name = "Form - archival_request_log_new"
             parent_id = "14339"
@@ -777,7 +1006,7 @@ class MockOtcsServer:
             + form_name
             + "\\u0022,\\u0022parentID\\u0022:"
             + parent_id
-            + "}}"
+            + "},\\u0022currentUser\\u0022:{\\u0022ID\\u0022:1000,\\u0022name\\u0022:\\u0022Admin\\u0022}}"
         )
         return (
             f"<html><head><title>Edit {form_name}</title>"
@@ -838,6 +1067,31 @@ class MockOtcsServer:
                 hh, mi, ss = int(parts[1]), int(parts[2]), int(parts[3])
                 updated_fields["created_on"] = f"{yy:04d}-{mm:02d}-{dd:02d}T{hh:02d}:{mi:02d}:{ss:02d}"
             updated_sets: dict[str, list[dict[str, object]]] = {}
+        elif form_id == "16616":
+            updated_fields = {
+                "root_id": fields.get("_1_1_2_1", ""),
+                "folder_id": fields.get("_1_1_3_1", ""),
+                "template_id": fields.get("_1_1_4_1", ""),
+                "form_id": fields.get("_1_1_5_1", ""),
+                "custom_view_wrid": fields.get("_1_1_6_1", ""),
+                "config_text_fileid": fields.get("_1_1_7_1", ""),
+                "dashboard_wrid": fields.get("_1_1_8_1", ""),
+                "main_template_tblname": fields.get("_1_1_9_1", ""),
+                "is_active": fields.get("_1_1_10_1", ""),
+                "created_by": int(fields["_1_1_11_1"]) if fields.get("_1_1_11_1", "").strip() else None,
+                "created_on": (
+                    fields.get("_1_1_12_1", "")
+                    if fields.get("_1_1_12_1", "?") != "?"
+                    else None
+                ),
+                "modified_by": int(fields["_1_1_13_1"]) if fields.get("_1_1_13_1", "").strip() else None,
+                "updated_on": (
+                    fields.get("_1_1_14_1", "")
+                    if fields.get("_1_1_14_1", "?") != "?"
+                    else None
+                ),
+            }
+            updated_sets = {}
         elif form_id == "15210":
             raw_sd = fields.get("_1_1_2_1", "?")
             iso_sd = None
@@ -1057,7 +1311,7 @@ class MockOtcsServer:
             + form_name
             + "\\u0022,\\u0022parentID\\u0022:"
             + parent_id
-            + "}}"
+            + "},\\u0022currentUser\\u0022:{\\u0022ID\\u0022:1000,\\u0022name\\u0022:\\u0022Admin\\u0022}}"
         )
         return (
             f"<html><head><title>List Data for Form {form_name}</title>"
@@ -2047,6 +2301,263 @@ class TestOrchestratorMocked(unittest.TestCase):
         self.assertEqual(len(sql_posts), 1)
         self.assertEqual(sql_posts[0]["objID"], "12155")
         self.assertEqual(sql_posts[0]["SQLTableName"], "demo4")
+
+    def test_create_template_form_v2_12_steps_and_master_scsfb_form(self) -> None:
+        server = MockOtcsServer()
+        orch = TemplateOrchestrator(transport=httpx.MockTransport(server.handler))
+        env_vars = {
+            "OTDS_DOMAIN": "192.168.1.89:8080",
+            "OTCS_DOMAIN": "192.168.1.89",
+            "OTCS_USERNAME": "Admin",
+            "OTCS_PASSWORD": "secret",
+            "OTCS_ROOT_PARENT_FOLDER_ID": "11391",
+            "OTCS_DASHBOARD_WEBR_ORIGINAL_ID": "10707",
+            "OTCS_MASTER_FORM_ID": "16616",
+            "OTCS_CONFIG_FILENAME": "configuration.txt",
+        }
+        raw_v2 = {
+            "folder": {"name": "Qualified_Form_Pkg"},
+            "template": {"name": "Qualified_Tpl"},
+            "fields": [
+                {"type": "text", "name": "EmployeeName"},
+                {"type": "date", "name": "JoiningDate"},
+                {
+                    "type": "set",
+                    "name": "WorkHistory",
+                    "fields": [{"type": "text", "name": "CompanyName"}],
+                },
+            ],
+            "table": {"sql_table_name": "qual_main_tbl", "verify": True},
+            "webreport": {"name": "Qualified_Custom_WR"},
+            "form": {"name": "Qualified_Form"},
+            "config_file": {"extra_data": {"department": "QA", "api_secret_token": "MUST_REDACT"}},
+        }
+        with patch.dict(os.environ, env_vars, clear=True):
+            req = TemplateFormCreateV2Request.model_validate(raw_v2)
+
+        res = orch.create_template_form_v2_end_to_end(
+            connection=req.connection,
+            execution=req.execution,
+            root_parent_folder_id=req.folder.parent_id,
+            folder_name=req.folder.name or req.template.name,
+            folder_on_exists=req.folder.on_exists,
+            template_param_builder=lambda fid: req.to_param_config(parent_folder_id=fid),
+            sql_table_name=req.table.sql_table_name,
+            verify_table=req.table.verify,
+            webreport_name=req.webreport.name,
+            webreport_comment=req.webreport.comment,
+            reportview_list=req.webreport.reportview_list,
+            webreport_on_exists=req.webreport.on_exists,
+            form_name=req.form.name,
+            form_comment=req.form.comment,
+            form_parent_folder_id=req.form.parent_folder_id,
+            storage_mechanism=req.form.storage_mechanism,
+            submit_mechanism=req.form.submit_mechanism,
+            form_on_exists=req.form.on_exists,
+            copy_webreport_original_id=req.copy_webreport.original_id,
+            copy_webreport_name=req.copy_webreport.name,
+            copy_webreport_on_exists=req.copy_webreport.on_exists,
+            config_filename=req.config_file.filename,
+            config_on_exists=req.config_file.on_exists,
+            config_extra_data=req.config_file.extra_data,
+            master_form_id=req.master_record.form_id,
+            master_ll_seq=req.master_record.ll_seq,
+            master_is_active=req.master_record.is_active,
+            master_populate_modified_on_create=req.master_record.populate_modified_on_create,
+            master_fields_overrides=req.master_record.fields,
+        )
+
+        self.assertEqual(res.status, "completed")
+        self.assertEqual(res.root_parent_folder_id, "11391")
+        self.assertEqual(res.created_folder_id, "16106")
+        self.assertEqual(res.template_obj_id, "12155")
+        self.assertEqual(res.webreport_obj_id, "11569")
+        self.assertEqual(res.form_obj_id, "13553")
+        self.assertEqual(res.copied_webreport_id, "16107")
+        self.assertEqual(res.copied_webreport_name, "Generate Dashboard WR")
+        self.assertEqual(res.config_file_id, "16108")
+        self.assertEqual(res.master_form_id, "16616")
+        self.assertTrue(res.master_record_submitted)
+        self.assertTrue(res.table_published)
+        self.assertTrue(res.table_verified)
+
+        # Verify step call sequence order across REST + OTCS classic flows
+        steps_seq = [c["step"] for c in server.calls]
+        idx_rest = steps_seq.index("POST:rest_auth")
+        idx_folder = next(
+            i for i, c in enumerate(server.calls)
+            if c["step"] == "POST:v2_nodes" and c["fields"].get("type") == "0"
+        )
+        idx_otds = steps_seq.index("otds_auth")
+        idx_tok = steps_seq.index("GetRequestToken")
+        idx_copy = next(
+            i for i, c in enumerate(server.calls)
+            if c["step"] == "POST:v2_nodes" and "original_id" in c["fields"]
+        )
+        idx_cfg = next(
+            i for i, c in enumerate(server.calls)
+            if c["step"] == "POST:v2_nodes" and c["fields"].get("type") == "144"
+        )
+        idx_master_get = next(
+            i for i, c in enumerate(server.calls)
+            if c["step"] == "GET:EditForm" and c["params"].get("objid") == "16616"
+        )
+        idx_master_post = len(steps_seq) - 1 - steps_seq[::-1].index("POST:")
+        self.assertLess(idx_rest, idx_folder)
+        self.assertLess(idx_folder, idx_otds)
+        self.assertLess(idx_otds, idx_tok)
+        self.assertLess(idx_tok, idx_copy)
+        self.assertLess(idx_copy, idx_cfg)
+        self.assertLess(idx_cfg, idx_master_get)
+        self.assertLess(idx_master_get, idx_master_post)
+
+        # Inspect uploaded configuration.txt JSON contents & ensure zero secrets leaked
+        cfg_node = server.v2_nodes["16108"]
+        cfg_text = str(cfg_node["content"])
+        self.assertNotIn('"secret"', cfg_text)
+        self.assertNotIn("MUST_REDACT", cfg_text)
+        self.assertNotIn("OTCS_REST_TICKET", cfg_text)
+        cfg_json = json.loads(cfg_text)
+        self.assertEqual(cfg_json["parent_id"], "11391")
+        self.assertEqual(cfg_json["folder_id"], "16106")
+        self.assertEqual(cfg_json["template_id"], "12155")
+        self.assertEqual(cfg_json["form_id"], "13553")
+        self.assertEqual(cfg_json["webreport_view_id"], "11569")
+        self.assertEqual(cfg_json["dashboard_id"], "16107")
+        self.assertEqual(cfg_json["tables"]["main_table_name"], "qual_main_tbl")
+        self.assertIn("qual_main_tblWorkHistory", cfg_json["tables"]["table_names"])
+        self.assertEqual(len(cfg_json["template_info"]["root_fields"]), 2)
+        self.assertEqual(len(cfg_json["template_info"]["sets"]), 1)
+        self.assertEqual(cfg_json["template_info"]["sets"][0]["fields"][0]["sub_index"], 1)
+        self.assertEqual(cfg_json["metadata"]["department"], "QA")
+
+        # Inspect submitted Master Form scsfb_form_master row
+        self.assertEqual(len(server.form_records["16616"]), 1)
+        m_fields = server.form_records["16616"][0]["fields"]
+        self.assertEqual(m_fields["root_id"], "11391")
+        self.assertEqual(m_fields["folder_id"], "16106")
+        self.assertEqual(m_fields["template_id"], "12155")
+        self.assertEqual(m_fields["form_id"], "13553")
+        self.assertEqual(m_fields["custom_view_wrid"], "11569")
+        self.assertEqual(m_fields["config_text_fileid"], "16108")
+        self.assertEqual(m_fields["dashboard_wrid"], "16107")
+        self.assertEqual(m_fields["main_template_tblname"], "qual_main_tbl")
+        self.assertEqual(m_fields["is_active"], "true")
+        self.assertEqual(m_fields["created_by"], 1000)
+        self.assertIsNotNone(m_fields["created_on"])
+        self.assertIsNone(m_fields["modified_by"])
+        self.assertIsNone(m_fields["updated_on"])
+
+    def test_create_template_form_v2_reuse_config_version_and_ticket_refresh(self) -> None:
+        server = MockOtcsServer()
+        orch = TemplateOrchestrator(transport=httpx.MockTransport(server.handler))
+        env_vars = {
+            "OTDS_DOMAIN": "192.168.1.89:8080",
+            "OTCS_DOMAIN": "192.168.1.89",
+            "OTCS_USERNAME": "Admin",
+            "OTCS_PASSWORD": "secret",
+            "OTCS_ROOT_PARENT_FOLDER_ID": "11391",
+            "OTCS_DASHBOARD_WEBR_ORIGINAL_ID": "10707",
+            "OTCS_MASTER_FORM_ID": "16616",
+            "OTCS_CONFIG_FILENAME": "configuration.txt",
+        }
+        raw_v2 = {
+            "folder": {"name": "Reuse_Pkg", "on_exists": "reuse"},
+            "template": {"name": "Reuse_Tpl", "on_exists": "reuse"},
+            "fields": [{"type": "text", "name": "EmployeeName"}],
+            "table": {"sql_table_name": "reuse_tbl", "verify": True},
+            "webreport": {"name": "Reuse_WR", "on_exists": "reuse"},
+            "form": {"name": "Reuse_Form", "on_exists": "reuse"},
+            "copy_webreport": {"on_exists": "reuse"},
+            "config_file": {"on_exists": "update_version"},
+        }
+        with patch.dict(os.environ, env_vars, clear=True):
+            req = TemplateFormCreateV2Request.model_validate(raw_v2)
+
+        def _invoke():
+            return orch.create_template_form_v2_end_to_end(
+                connection=req.connection,
+                execution=req.execution,
+                root_parent_folder_id=req.folder.parent_id,
+                folder_name=req.folder.name or req.template.name,
+                folder_on_exists=req.folder.on_exists,
+                template_param_builder=lambda fid: req.to_param_config(parent_folder_id=fid),
+                sql_table_name=req.table.sql_table_name,
+                verify_table=req.table.verify,
+                webreport_name=req.webreport.name,
+                webreport_comment=req.webreport.comment,
+                reportview_list=req.webreport.reportview_list,
+                webreport_on_exists=req.webreport.on_exists,
+                form_name=req.form.name,
+                form_comment=req.form.comment,
+                form_parent_folder_id=req.form.parent_folder_id,
+                storage_mechanism=req.form.storage_mechanism,
+                submit_mechanism=req.form.submit_mechanism,
+                form_on_exists=req.form.on_exists,
+                copy_webreport_original_id=req.copy_webreport.original_id,
+                copy_webreport_name=req.copy_webreport.name,
+                copy_webreport_on_exists=req.copy_webreport.on_exists,
+                config_filename=req.config_file.filename,
+                config_on_exists=req.config_file.on_exists,
+                config_extra_data=req.config_file.extra_data,
+                master_form_id=req.master_record.form_id,
+                master_ll_seq=req.master_record.ll_seq,
+                master_is_active=req.master_record.is_active,
+                master_populate_modified_on_create=req.master_record.populate_modified_on_create,
+                master_fields_overrides=req.master_record.fields,
+            )
+
+        res1 = _invoke()
+        self.assertEqual(res1.created_folder_id, "16106")
+        self.assertEqual(len(server.v2_versions["16108"]), 1)
+
+        # Simulate expired OTCSTicket before second run's first REST v2 POST after rest_auth
+        # Note: ticket refreshes on POST /api/v2/nodes, folder is reused, dashboard reused, config file version updated!
+        server.fail_next_v2_with_401 = True
+        res2 = _invoke()
+        self.assertEqual(res2.steps["folder"]["status"], "reused")
+        self.assertEqual(res2.steps["copy_webreport"]["status"], "reused")
+        self.assertEqual(res2.steps["config_file"]["status"], "version_updated")
+        self.assertEqual(res2.created_folder_id, "16106")
+        self.assertEqual(res2.copied_webreport_id, "16107")
+        self.assertEqual(res2.config_file_id, "16108")
+        self.assertEqual(len(server.v2_versions["16108"]), 2)
+
+    def test_standalone_v2_node_helpers(self) -> None:
+        server = MockOtcsServer()
+        orch = TemplateOrchestrator(transport=httpx.MockTransport(server.handler))
+        conn = ConnectionConfig(
+            otds_domain="192.168.1.89:8080",
+            otcs_domain="192.168.1.89",
+            username="Admin",
+            password="secret",
+        )
+        dry_exec = ExecutionConfig(dry_run=True, audit_log=False)
+        live_exec = ExecutionConfig(dry_run=False, audit_log=False)
+
+        dry_folder = orch.create_folder(conn, parent_id="11391", folder_name="SoloFolder", execution=dry_exec)
+        self.assertEqual(dry_folder.status, "would_create")
+        self.assertEqual(len(server.calls), 0)
+
+        folder = orch.create_folder(conn, parent_id="11391", folder_name="SoloFolder", execution=live_exec)
+        self.assertEqual(folder.status, "created")
+        assert folder.node_id is not None
+
+        copied = orch.copy_node(
+            conn, original_id="10707", parent_id=folder.node_id, expected_type=30303, execution=live_exec
+        )
+        self.assertEqual(copied.status, "copied")
+        self.assertEqual(copied.parent_id, folder.node_id)
+
+        doc = orch.upload_document(
+            conn,
+            parent_id=folder.node_id,
+            filename="notes.txt",
+            content_text='{"ok": true}',
+            execution=live_exec,
+        )
+        self.assertEqual(doc.status, "created")
+        self.assertEqual(doc.parent_id, folder.node_id)
 
 
 if __name__ == "__main__":

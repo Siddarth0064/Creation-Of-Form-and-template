@@ -1,0 +1,559 @@
+{
+    "status": "ok",
+    "template_obj_id": "16616",
+    "sql_table_name": "scsfb_form_master",
+    "template_name": "scsfb_form_master",
+    "parent_folder_id": "14989",
+    "status_heading": "The following SQL command would be issued to create/update the table(s) required for this template",
+    "table_count": 1,
+    "tables": [
+        {
+            "table_name": "scsfb_form_master",
+            "table_type": "main",
+            "set_name": null,
+            "fields": [
+                "root_id",
+                "folder_id",
+                "template_id",
+                "form_id",
+                "custom_view_wrid",
+                "config_text_fileid",
+                "dashboard_wrid",
+                "main_template_tblname",
+                "is_active",
+                "created_by",
+                "created_on",
+                "modified_by",
+                "updated_on"
+            ],
+            "field_details": [
+                {
+                    "name": "root_id",
+                    "sql_type": "VARCHAR(255)",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                },
+                {
+                    "name": "folder_id",
+                    "sql_type": "VARCHAR(255)",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                },
+                {
+                    "name": "template_id",
+                    "sql_type": "VARCHAR(255)",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                },
+                {
+                    "name": "form_id",
+                    "sql_type": "VARCHAR(255)",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                },
+                {
+                    "name": "custom_view_wrid",
+                    "sql_type": "VARCHAR(255)",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                },
+                {
+                    "name": "config_text_fileid",
+                    "sql_type": "VARCHAR(255)",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                },
+                {
+                    "name": "dashboard_wrid",
+                    "sql_type": "VARCHAR(255)",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                },
+                {
+                    "name": "main_template_tblname",
+                    "sql_type": "VARCHAR(255)",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                },
+                {
+                    "name": "is_active",
+                    "sql_type": "VARCHAR(255)",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                },
+                {
+                    "name": "created_by",
+                    "sql_type": "INT8",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                },
+                {
+                    "name": "created_on",
+                    "sql_type": "TIMESTAMP(3)",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                },
+                {
+                    "name": "modified_by",
+                    "sql_type": "INT8",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                },
+                {
+                    "name": "updated_on",
+                    "sql_type": "TIMESTAMP(3)",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                }
+            ],
+            "system_columns": [
+                "VolumeID",
+                "DataID",
+                "VersionNum",
+                "Seq",
+                "RowSeqNum",
+                "IterationNum"
+            ],
+            "all_columns": [
+                {
+                    "name": "VolumeID",
+                    "sql_type": "INT8",
+                    "nullable": false,
+                    "default": null,
+                    "is_system_column": true
+                },
+                {
+                    "name": "DataID",
+                    "sql_type": "INT8",
+                    "nullable": false,
+                    "default": null,
+                    "is_system_column": true
+                },
+                {
+                    "name": "VersionNum",
+                    "sql_type": "INT8",
+                    "nullable": false,
+                    "default": null,
+                    "is_system_column": true
+                },
+                {
+                    "name": "Seq",
+                    "sql_type": "INT8",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": true
+                },
+                {
+                    "name": "RowSeqNum",
+                    "sql_type": "INT4",
+                    "nullable": false,
+                    "default": "1",
+                    "is_system_column": true
+                },
+                {
+                    "name": "IterationNum",
+                    "sql_type": "INT4",
+                    "nullable": false,
+                    "default": "1",
+                    "is_system_column": true
+                },
+                {
+                    "name": "root_id",
+                    "sql_type": "VARCHAR(255)",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                },
+                {
+                    "name": "folder_id",
+                    "sql_type": "VARCHAR(255)",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                },
+                {
+                    "name": "template_id",
+                    "sql_type": "VARCHAR(255)",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                },
+                {
+                    "name": "form_id",
+                    "sql_type": "VARCHAR(255)",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                },
+                {
+                    "name": "custom_view_wrid",
+                    "sql_type": "VARCHAR(255)",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                },
+                {
+                    "name": "config_text_fileid",
+                    "sql_type": "VARCHAR(255)",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                },
+                {
+                    "name": "dashboard_wrid",
+                    "sql_type": "VARCHAR(255)",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                },
+                {
+                    "name": "main_template_tblname",
+                    "sql_type": "VARCHAR(255)",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                },
+                {
+                    "name": "is_active",
+                    "sql_type": "VARCHAR(255)",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                },
+                {
+                    "name": "created_by",
+                    "sql_type": "INT8",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                },
+                {
+                    "name": "created_on",
+                    "sql_type": "TIMESTAMP(3)",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                },
+                {
+                    "name": "modified_by",
+                    "sql_type": "INT8",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                },
+                {
+                    "name": "updated_on",
+                    "sql_type": "TIMESTAMP(3)",
+                    "nullable": true,
+                    "default": null,
+                    "is_system_column": false
+                }
+            ],
+            "indexes": [
+                {
+                    "index_name": "scsfb_form_master_Index1",
+                    "columns": [
+                        "VolumeID",
+                        "DataID",
+                        "VersionNum",
+                        "Seq"
+                    ]
+                }
+            ],
+            "select_query": "SELECT DataID, VersionNum, Seq, root_id, folder_id, template_id, form_id, custom_view_wrid, config_text_fileid, dashboard_wrid, main_template_tblname, is_active, created_by, created_on, modified_by, updated_on FROM scsfb_form_master ORDER BY Seq, RowSeqNum;",
+            "select_fields_only_query": "SELECT root_id, folder_id, template_id, form_id, custom_view_wrid, config_text_fileid, dashboard_wrid, main_template_tblname, is_active, created_by, created_on, modified_by, updated_on FROM scsfb_form_master;",
+            "select_by_data_id_query": "SELECT DataID, VersionNum, Seq, root_id, folder_id, template_id, form_id, custom_view_wrid, config_text_fileid, dashboard_wrid, main_template_tblname, is_active, created_by, created_on, modified_by, updated_on FROM scsfb_form_master WHERE DataID = :data_id ORDER BY Seq, RowSeqNum;",
+            "ddl_statement": "create  table scsfb_form_master\n(\n\tVolumeID\tINT8  NOT NULL,\n\tDataID\tINT8  NOT NULL,\n\tVersionNum\tINT8  NOT NULL,\n\tSeq\tINT8  NULL,\n\tRowSeqNum\tINT4\tdefault 1\tNOT NULL,\n\tIterationNum\tINT4\tdefault 1\tNOT NULL,\n\troot_id\tVARCHAR(255)\tNULL,\n\tfolder_id\tVARCHAR(255)\tNULL,\n\ttemplate_id\tVARCHAR(255)\tNULL,\n\tform_id\tVARCHAR(255)\tNULL,\n\tcustom_view_wrid\tVARCHAR(255)\tNULL,\n\tconfig_text_fileid\tVARCHAR(255)\tNULL,\n\tdashboard_wrid\tVARCHAR(255)\tNULL,\n\tmain_template_tblname\tVARCHAR(255)\tNULL,\n\tis_active\tVARCHAR(255)\tNULL,\n\tcreated_by\tINT8\tNULL,\n\tcreated_on\tTIMESTAMP(3)\tNULL,\n\tmodified_by\tINT8\tNULL,\n\tupdated_on\tTIMESTAMP(3)\tNULL\n)"
+        }
+    ],
+    "main_table": {
+        "table_name": "scsfb_form_master",
+        "table_type": "main",
+        "set_name": null,
+        "fields": [
+            "root_id",
+            "folder_id",
+            "template_id",
+            "form_id",
+            "custom_view_wrid",
+            "config_text_fileid",
+            "dashboard_wrid",
+            "main_template_tblname",
+            "is_active",
+            "created_by",
+            "created_on",
+            "modified_by",
+            "updated_on"
+        ],
+        "field_details": [
+            {
+                "name": "root_id",
+                "sql_type": "VARCHAR(255)",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            },
+            {
+                "name": "folder_id",
+                "sql_type": "VARCHAR(255)",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            },
+            {
+                "name": "template_id",
+                "sql_type": "VARCHAR(255)",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            },
+            {
+                "name": "form_id",
+                "sql_type": "VARCHAR(255)",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            },
+            {
+                "name": "custom_view_wrid",
+                "sql_type": "VARCHAR(255)",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            },
+            {
+                "name": "config_text_fileid",
+                "sql_type": "VARCHAR(255)",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            },
+            {
+                "name": "dashboard_wrid",
+                "sql_type": "VARCHAR(255)",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            },
+            {
+                "name": "main_template_tblname",
+                "sql_type": "VARCHAR(255)",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            },
+            {
+                "name": "is_active",
+                "sql_type": "VARCHAR(255)",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            },
+            {
+                "name": "created_by",
+                "sql_type": "INT8",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            },
+            {
+                "name": "created_on",
+                "sql_type": "TIMESTAMP(3)",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            },
+            {
+                "name": "modified_by",
+                "sql_type": "INT8",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            },
+            {
+                "name": "updated_on",
+                "sql_type": "TIMESTAMP(3)",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            }
+        ],
+        "system_columns": [
+            "VolumeID",
+            "DataID",
+            "VersionNum",
+            "Seq",
+            "RowSeqNum",
+            "IterationNum"
+        ],
+        "all_columns": [
+            {
+                "name": "VolumeID",
+                "sql_type": "INT8",
+                "nullable": false,
+                "default": null,
+                "is_system_column": true
+            },
+            {
+                "name": "DataID",
+                "sql_type": "INT8",
+                "nullable": false,
+                "default": null,
+                "is_system_column": true
+            },
+            {
+                "name": "VersionNum",
+                "sql_type": "INT8",
+                "nullable": false,
+                "default": null,
+                "is_system_column": true
+            },
+            {
+                "name": "Seq",
+                "sql_type": "INT8",
+                "nullable": true,
+                "default": null,
+                "is_system_column": true
+            },
+            {
+                "name": "RowSeqNum",
+                "sql_type": "INT4",
+                "nullable": false,
+                "default": "1",
+                "is_system_column": true
+            },
+            {
+                "name": "IterationNum",
+                "sql_type": "INT4",
+                "nullable": false,
+                "default": "1",
+                "is_system_column": true
+            },
+            {
+                "name": "root_id",
+                "sql_type": "VARCHAR(255)",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            },
+            {
+                "name": "folder_id",
+                "sql_type": "VARCHAR(255)",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            },
+            {
+                "name": "template_id",
+                "sql_type": "VARCHAR(255)",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            },
+            {
+                "name": "form_id",
+                "sql_type": "VARCHAR(255)",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            },
+            {
+                "name": "custom_view_wrid",
+                "sql_type": "VARCHAR(255)",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            },
+            {
+                "name": "config_text_fileid",
+                "sql_type": "VARCHAR(255)",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            },
+            {
+                "name": "dashboard_wrid",
+                "sql_type": "VARCHAR(255)",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            },
+            {
+                "name": "main_template_tblname",
+                "sql_type": "VARCHAR(255)",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            },
+            {
+                "name": "is_active",
+                "sql_type": "VARCHAR(255)",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            },
+            {
+                "name": "created_by",
+                "sql_type": "INT8",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            },
+            {
+                "name": "created_on",
+                "sql_type": "TIMESTAMP(3)",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            },
+            {
+                "name": "modified_by",
+                "sql_type": "INT8",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            },
+            {
+                "name": "updated_on",
+                "sql_type": "TIMESTAMP(3)",
+                "nullable": true,
+                "default": null,
+                "is_system_column": false
+            }
+        ],
+        "indexes": [
+            {
+                "index_name": "scsfb_form_master_Index1",
+                "columns": [
+                    "VolumeID",
+                    "DataID",
+                    "VersionNum",
+                    "Seq"
+                ]
+            }
+        ],
+        "select_query": "SELECT DataID, VersionNum, Seq, root_id, folder_id, template_id, form_id, custom_view_wrid, config_text_fileid, dashboard_wrid, main_template_tblname, is_active, created_by, created_on, modified_by, updated_on FROM scsfb_form_master ORDER BY Seq, RowSeqNum;",
+        "select_fields_only_query": "SELECT root_id, folder_id, template_id, form_id, custom_view_wrid, config_text_fileid, dashboard_wrid, main_template_tblname, is_active, created_by, created_on, modified_by, updated_on FROM scsfb_form_master;",
+        "select_by_data_id_query": "SELECT DataID, VersionNum, Seq, root_id, folder_id, template_id, form_id, custom_view_wrid, config_text_fileid, dashboard_wrid, main_template_tblname, is_active, created_by, created_on, modified_by, updated_on FROM scsfb_form_master WHERE DataID = :data_id ORDER BY Seq, RowSeqNum;",
+        "ddl_statement": "create  table scsfb_form_master\n(\n\tVolumeID\tINT8  NOT NULL,\n\tDataID\tINT8  NOT NULL,\n\tVersionNum\tINT8  NOT NULL,\n\tSeq\tINT8  NULL,\n\tRowSeqNum\tINT4\tdefault 1\tNOT NULL,\n\tIterationNum\tINT4\tdefault 1\tNOT NULL,\n\troot_id\tVARCHAR(255)\tNULL,\n\tfolder_id\tVARCHAR(255)\tNULL,\n\ttemplate_id\tVARCHAR(255)\tNULL,\n\tform_id\tVARCHAR(255)\tNULL,\n\tcustom_view_wrid\tVARCHAR(255)\tNULL,\n\tconfig_text_fileid\tVARCHAR(255)\tNULL,\n\tdashboard_wrid\tVARCHAR(255)\tNULL,\n\tmain_template_tblname\tVARCHAR(255)\tNULL,\n\tis_active\tVARCHAR(255)\tNULL,\n\tcreated_by\tINT8\tNULL,\n\tcreated_on\tTIMESTAMP(3)\tNULL,\n\tmodified_by\tINT8\tNULL,\n\tupdated_on\tTIMESTAMP(3)\tNULL\n)"
+    },
+    "set_tables": [],
+    "combined_read_query": "SELECT DataID, VersionNum, Seq, root_id, folder_id, template_id, form_id, custom_view_wrid, config_text_fileid, dashboard_wrid, main_template_tblname, is_active, created_by, created_on, modified_by, updated_on FROM scsfb_form_master ORDER BY Seq, RowSeqNum;",
+    "raw_sql": "create  table scsfb_form_master\n(\n\tVolumeID\tINT8  NOT NULL, \n\tDataID\tINT8  NOT NULL, \n\tVersionNum\tINT8  NOT NULL, \n\tSeq\tINT8  NULL, \n\tRowSeqNum\tINT4\tdefault 1\tNOT NULL,\t\n\tIterationNum\tINT4\tdefault 1\tNOT NULL,\t\n\troot_id\tVARCHAR(255)\tNULL,\n\tfolder_id\tVARCHAR(255)\tNULL,\n\ttemplate_id\tVARCHAR(255)\tNULL,\n\tform_id\tVARCHAR(255)\tNULL,\n\tcustom_view_wrid\tVARCHAR(255)\tNULL,\n\tconfig_text_fileid\tVARCHAR(255)\tNULL,\n\tdashboard_wrid\tVARCHAR(255)\tNULL,\n\tmain_template_tblname\tVARCHAR(255)\tNULL,\n\tis_active\tVARCHAR(255)\tNULL,\n\tcreated_by\tINT8\tNULL,\n\tcreated_on\tTIMESTAMP(3)\tNULL,\n\tmodified_by\tINT8\tNULL,\n\tupdated_on\tTIMESTAMP(3)\tNULL \n)\n/\n\ncreate index scsfb_form_master_Index1\n\ton scsfb_form_master ( VolumeID, DataID, VersionNum, Seq ) \n/",
+    "duration_seconds": 1.057,
+    "audit_run_id": "367f270b-7315-43ce-84bf-3bc10ac719a3",
+    "audit_log_file": "logs\\audit\\20261219_022410_POST_api_v1_templates_sql_scsfb_form_master_367f270b.log"
+}

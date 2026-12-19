@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.15.0] - 2026-12-19
+
+### Added
+- **`POST /api/v2/template-form/create` — 12-Step Non-Breaking End-to-End Provisioning Pipeline**:
+  - Added REST v2 node helpers in `src/otcs_form_gen/config/models.py` (`otcs_v2_nodes_url`, `otcs_v2_node_children_url`), `src/otcs_form_gen/parsers/node_parser.py` (`V2NodeResponse`, `is_duplicate_node_error`, `parse_v2_node_response`, `parse_v2_node_children_find_id`), empty newly-created folder support in `browse_parser.py`, `OTvar.currentUser` extraction in `form_data_parser.py`, and shared `OtcsSession._execute_rest_step` / `get_rest_json` (`session.py`) isolating `OTCSTicket` from `otdsTicket`.
+  - Added `.env`-backed v2 environment variables (`OTCS_ROOT_PARENT_FOLDER_ID`, `OTCS_DASHBOARD_WEBR_ORIGINAL_ID`, `OTCS_MASTER_FORM_ID`, `OTCS_CONFIG_FILENAME`) in `.env.example` and schemas (`FolderCreateConfig`, `CopyWebReportConfig`, `ConfigDocumentConfig`, `MasterRecordConfig`, `V2TemplateConfig`, `TemplateFormCreateV2Request`) in `src/otcs_form_gen/api/schemas.py`.
+  - Added modular REST v2 operations (`create_folder`, `copy_node`, `upload_document`) and `create_template_form_v2_end_to_end` (`TemplateFormV2ExecutionResult`, `NodeOperationResult`) in `src/otcs_form_gen/engine/orchestrator.py` executing all 12 steps cleanly inside one `OtcsSession` & sealed GxP audit trail, including `configuration.txt` JSON generation and dynamic adaptation to `scsfb_form_master` (`master_form_Audit_tem_info.json`).
+  - Mounted `POST /api/v2/template-form/create` (`src/otcs_form_gen/api/routes/template_form.py`), registered it in `/health`, added `configs/param.template_form_v2.sample.json`, updated `postman/OTCS_Form_Template_API.postman_collection.json`, `docs/API_ENDPOINTS.md`, `docs/BUILD_AND_DEPLOY_VM.md`, `README.md`, and extended tests across `test_parsers.py`, `test_models.py`, `test_orchestrator_mocked.py`, `test_api.py`, `test_audit_log.py`, and `test_cli.py`.
+
+### Fixed
+- **V2 `.env` Fallback Validation Error Reporting (`schemas.py`)**: Normalized omitted/`null` `folder`, `copy_webreport`, `config_file`, and `master_record` blocks inside `TemplateFormCreateV2Request._normalize_v2_input` so missing `.env` variables report exact `["body", "<section>"]` validation paths together instead of aborting early on `Field(default_factory=...)` at `["body"]`.
+- **FastAPI Repo-Root `.env` Loading Fallback (`app.py`)**: Updated `create_app()` to fall back to the repository root `.env` when `uvicorn` is launched from outside the project directory.
+- **REST v2 401 `OTCSTicket` Refresh & Set Config Grouping (`orchestrator.py`)**: Moved REST v2 response parsing inside `_rest_with_ticket_refresh` callbacks so HTTP `401` refreshes `OTCSTicket` once cleanly mid-pipeline, and matched Set child attributes via `parent_id` as well as `set_parent_id` when generating `configuration.txt`.
+- **Empty Newly-Created Folder Browse Parsing (`browse_parser.py`)**: Handled empty newly created OTCS folders containing `BrowseViewFrm` without `DataStringToVariables` (`0` rows) cleanly.
+
 ## [0.14.1] - 2026-12-18
 
 ### Fixed

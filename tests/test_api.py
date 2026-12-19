@@ -27,6 +27,7 @@ from otcs_form_gen.api.schemas import (  # noqa: E402
     SqlSchemaTemplateRequest,
     SubmitFormRecordRequest,
     TemplateFormCreateRequest,
+    TemplateFormCreateV2Request,
 )
 from otcs_form_gen.engine import TemplateOrchestrator  # noqa: E402
 
@@ -90,6 +91,7 @@ class TestFastApiEndpoints(unittest.TestCase):
                 "POST /api/v1/templates/sql",
                 "POST /api/v1/template-form/create",
                 "POST /template-form/create",
+                "POST /api/v2/template-form/create",
                 "POST /api/v1/webreports/versions/add",
                 "POST /api/v1/forms/fields",
                 "POST /api/v1/forms/edit",
@@ -443,6 +445,7 @@ class TestFastApiEndpoints(unittest.TestCase):
                 "2c. Get Template SQL Schema & Read Queries (Active)",
                 "3. Create View (Planned)",
                 "4. Create Template + Table + WebReport + Form (Active)",
+                "4b. Create Template + Folder + Dashboard Copy + Config File + Master Record v2 (Active)",
                 "5. Add WebReport Version (Active)",
                 "6. Get Form Fields Details (Active)",
                 "7. Edit Specific Form Record (Active)",
@@ -474,6 +477,21 @@ class TestFastApiEndpoints(unittest.TestCase):
                     with patch.dict(os.environ, env_patch):
                         req = TemplateFormCreateRequest.model_validate(parsed_body)
                         self.assertEqual(req.template.name, "Sample_Generated_Template8")
+                elif item["name"].startswith("4b."):
+                    self.assertNotIn("connection", parsed_body)
+                    self.assertNotIn("execution", parsed_body)
+                    v2_env = {
+                        **env_patch,
+                        "OTCS_ROOT_PARENT_FOLDER_ID": "11391",
+                        "OTCS_DASHBOARD_WEBR_ORIGINAL_ID": "10707",
+                        "OTCS_MASTER_FORM_ID": "16616",
+                        "OTCS_CONFIG_FILENAME": "configuration.txt",
+                    }
+                    with patch.dict(os.environ, v2_env):
+                        req_v2 = TemplateFormCreateV2Request.model_validate(parsed_body)
+                        self.assertEqual(req_v2.template.name, "Sample_Generated_Template_V2")
+                        self.assertEqual(req_v2.folder.parent_id, "11391")
+                        self.assertEqual(req_v2.master_record.form_id, "16616")
                 elif item["name"].startswith("5."):
                     self.assertNotIn("connection", parsed_body)
                     self.assertNotIn("execution", parsed_body)
@@ -673,6 +691,98 @@ class TestFastApiEndpoints(unittest.TestCase):
             )
             self.assertEqual(missing_resp.status_code, 404)
             self.assertEqual(missing_resp.json()["error"], "template_not_found")
+
+    def test_template_form_v2_endpoint_and_errors(self) -> None:
+        app = create_app()
+        server = MockOtcsServer()
+        app.dependency_overrides[get_orchestrator] = lambda: TemplateOrchestrator(
+            transport=httpx.MockTransport(server.handler)
+        )
+        client = TestClient(app)
+
+        payload = {
+            "folder": {"name": "Batch_V2_Folder"},
+            "template": {"name": "Batch_V2_Template"},
+            "fields": [
+                {"type": "text", "name": "EmployeeName"},
+                {"type": "integer", "name": "YearsExperience"},
+                {
+                    "type": "set",
+                    "name": "WorkHistory",
+                    "fields": [{"type": "text", "name": "CompanyName"}],
+                },
+            ],
+            "table": {"sql_table_name": "batch_v2_tbl", "verify": True},
+            "webreport": {"name": "Batch_V2_WR"},
+            "form": {"name": "Batch_V2_Form"},
+        }
+
+        # 1. Missing required v2 env vars -> 422 cleanly without touching OTCS
+        with patch.dict(
+            os.environ,
+            {
+                "OTDS_DOMAIN": "192.168.1.89:8080",
+                "OTCS_DOMAIN": "192.168.1.89",
+                "OTCS_USERNAME": "Admin",
+                "OTCS_PASSWORD": "secret",
+            },
+            clear=True,
+        ):
+            missing_env_resp = client.post("/api/v2/template-form/create", json=payload)
+            self.assertEqual(missing_env_resp.status_code, 422)
+            err_locs = {tuple(item["loc"]) for item in missing_env_resp.json()["detail"]}
+            self.assertEqual(
+                err_locs,
+                {("body", "folder"), ("body", "copy_webreport"), ("body", "master_record")},
+            )
+            self.assertEqual(len(server.calls), 0)
+
+        env_vars = {
+            "OTDS_DOMAIN": "192.168.1.89:8080",
+            "OTCS_DOMAIN": "192.168.1.89",
+            "OTCS_USERNAME": "Admin",
+            "OTCS_PASSWORD": "secret",
+            "OTCS_ROOT_PARENT_FOLDER_ID": "11391",
+            "OTCS_DASHBOARD_WEBR_ORIGINAL_ID": "10707",
+            "OTCS_MASTER_FORM_ID": "16616",
+            "OTCS_CONFIG_FILENAME": "configuration.txt",
+            "OTCS_AUDIT_LOG": "true",
+            "OTCS_AUDIT_DIR": self._audit_tmp.name,
+        }
+        with patch.dict(os.environ, env_vars, clear=True):
+            # 2. Dry-run returns status=would_execute with zero OTCS calls
+            dry_resp = client.post("/api/v2/template-form/create?dry_run=true", json=payload)
+            self.assertEqual(dry_resp.status_code, 200, msg=dry_resp.text)
+            dry_body = dry_resp.json()
+            self.assertEqual(dry_body["status"], "would_execute")
+            self.assertTrue(dry_body["dry_run"])
+            self.assertEqual(len(server.calls), 0)
+
+            # 3. Full 12-step execution returns Step 8 webreport_obj_id & all resource IDs
+            resp = client.post("/api/v2/template-form/create", json=payload)
+            self.assertEqual(resp.status_code, 200, msg=resp.text)
+            body = resp.json()
+            self.assertEqual(body["status"], "completed")
+            self.assertEqual(body["created_folder_id"], "16106")
+            self.assertEqual(body["root_parent_folder_id"], "11391")
+            self.assertEqual(body["template_obj_id"], "12155")
+            self.assertEqual(body["webreport_obj_id"], "11569")
+            self.assertEqual(body["form_obj_id"], "13553")
+            self.assertEqual(body["copied_webreport_id"], "16107")
+            self.assertEqual(body["config_file_id"], "16108")
+            self.assertEqual(body["master_form_id"], "16616")
+            self.assertTrue(body["master_record_submitted"])
+            self.assertIn("11569", body["message"])
+            self.assertTrue(body["audit_log_file"])
+
+            # 4. Conflict (409) when folder already exists and folder.on_exists=error
+            conflict_payload = {
+                **payload,
+                "folder": {"name": "Batch_V2_Folder", "on_exists": "error"},
+            }
+            conflict_resp = client.post("/api/v2/template-form/create", json=conflict_payload)
+            self.assertEqual(conflict_resp.status_code, 409)
+            self.assertEqual(conflict_resp.json()["error"], "template_already_exists")
 
 
 if __name__ == "__main__":

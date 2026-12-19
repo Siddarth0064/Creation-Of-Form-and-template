@@ -1,0 +1,119 @@
+{
+  "folder": {
+    "name": "Qualification_Package_V2",
+    "on_exists": "reuse"
+  },
+  "template": {
+    "name": "Sample_Generated_Template_V2",
+    "comment": "Generated via v2 12-step endpoint (connection, execution, root folder, dashboard & master form IDs loaded from .env)",
+    "on_exists": "reuse"
+  },
+  "fields": [
+    {
+      "type": "text_field",
+      "name": "EmployeeName",
+      "required": true,
+      "options": {
+        "length": 64,
+        "display_len": 32
+      }
+    },
+    {
+      "type": "date_field",
+      "name": "JoiningDate",
+      "required": true,
+      "order_after": "EmployeeName",
+      "options": {
+        "format": "%Y/%m/%d",
+        "time_field": false
+      }
+    },
+    {
+      "type": "text_multiline",
+      "name": "AddressNotes",
+      "required": false,
+      "order_after": "JoiningDate",
+      "options": {
+        "rows": 4,
+        "columns": 40
+      }
+    },
+    {
+      "type": "user_field",
+      "name": "AssignedOwner",
+      "required": false,
+      "order_after": "AddressNotes",
+      "options": {
+        "include_group": false
+      }
+    },
+    {
+      "type": "integer_field",
+      "name": "YearsExperience",
+      "required": false,
+      "order_after": "AssignedOwner"
+    }
+  ],
+  "sets": [
+    {
+      "name": "WorkHistory",
+      "num_rows": 1,
+      "max_rows": 10,
+      "fixed_rows": false,
+      "order_after": "YearsExperience",
+      "fields": [
+        {
+          "type": "text_field",
+          "name": "CompanyName",
+          "required": true,
+          "options": {
+            "length": 64,
+            "display_len": 32
+          }
+        },
+        {
+          "type": "date_field",
+          "name": "StartDate",
+          "required": false,
+          "order_after": "CompanyName",
+          "options": {
+            "format": "%Y/%m/%d",
+            "time_field": false
+          }
+        },
+        {
+          "type": "integer_field",
+          "name": "TeamSize",
+          "required": false,
+          "order_after": "StartDate"
+        }
+      ]
+    }
+  ],
+  "table": {
+    "sql_table_name": "qual_pkg_v2_tbl",
+    "verify": true
+  },
+  "webreport": {
+    "name": "Qualification_Custom_WR_V2",
+    "comment": "Custom WebReport view created in Step 8",
+    "reportview_list": "BlankReport",
+    "on_exists": "reuse"
+  },
+  "form": {
+    "name": "Qualification_Form_V2",
+    "comment": "End-user form linked inside Step 2 created folder",
+    "storage_mechanism": "0",
+    "submit_mechanism": "1",
+    "on_exists": "reuse"
+  },
+  "copy_webreport": {
+    "on_exists": "reuse"
+  },
+  "config_file": {
+    "on_exists": "update_version"
+  },
+  "master_record": {
+    "is_active": "true"
+  }
+}

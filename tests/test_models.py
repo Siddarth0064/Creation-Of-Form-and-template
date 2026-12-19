@@ -14,6 +14,7 @@ from otcs_form_gen.api.schemas import (
     AddWebReportVersionRequest,
     PublishTemplateRequest,
     TemplateFormCreateRequest,
+    TemplateFormCreateV2Request,
 )
 
 from otcs_form_gen.client.exceptions import UnsupportedFieldTypeError
@@ -337,6 +338,110 @@ class TestParamModels(unittest.TestCase):
         )
         self.assertEqual([f.type for f in cfg.fields], ["integer_field", "integer_field", "integer_field"])
         self.assertEqual(pre_flight_validate(cfg), ["integer_field"])
+
+    def test_v2_template_form_request_env_defaults_and_overrides(self) -> None:
+        env_patch = {
+            "OTDS_DOMAIN": "192.168.1.89:8080",
+            "OTCS_DOMAIN": "192.168.1.89",
+            "OTCS_USERNAME": "Admin",
+            "OTCS_PASSWORD": "secret",
+            "OTCS_ROOT_PARENT_FOLDER_ID": "11391",
+            "OTCS_DASHBOARD_WEBR_ORIGINAL_ID": "10707",
+            "OTCS_MASTER_FORM_ID": "16616",
+            "OTCS_CONFIG_FILENAME": "configuration.txt",
+        }
+        minimal_payload = {
+            "template": {"name": "BatchQualification"},
+            "fields": [{"type": "text", "name": "BatchCode"}],
+            "table": {"sql_table_name": "batch_qual_tbl"},
+            "webreport": {"name": "BatchQualification_WR"},
+            "form": {"name": "BatchQualification_Form"},
+        }
+        with patch.dict(os.environ, env_patch, clear=True):
+            req = TemplateFormCreateV2Request.model_validate(minimal_payload)
+            self.assertEqual(req.folder.parent_id, "11391")
+            self.assertEqual(req.folder.name, "BatchQualification")
+            self.assertIsNone(req.template.parent_folder_id)
+            self.assertEqual(req.copy_webreport.original_id, "10707")
+            self.assertEqual(req.config_file.filename, "configuration.txt")
+            self.assertEqual(req.master_record.form_id, "16616")
+            self.assertEqual(req.master_record.is_active, "true")
+
+            scoped = req.to_param_config(parent_folder_id="16106")
+            self.assertEqual(scoped.template.parent_folder_id, "16106")
+            self.assertEqual(pre_flight_validate(scoped), ["text_field"])
+
+            override_payload = {
+                **minimal_payload,
+                "folder_name": "CustomFolder",
+                "root_parent_folder_id": "22222",
+                "dashboard_webreport_original_id": "33333",
+                "config_filename": "custom_cfg.json",
+                "master_form_id": "44444",
+                "master_record": {"fields": {"is_active": "false", "custom_tag": "QA"}},
+            }
+            req_ov = TemplateFormCreateV2Request.model_validate(override_payload)
+            self.assertEqual(req_ov.folder.name, "CustomFolder")
+            self.assertEqual(req_ov.folder.parent_id, "22222")
+            self.assertEqual(req_ov.copy_webreport.original_id, "33333")
+            self.assertEqual(req_ov.config_file.filename, "custom_cfg.json")
+            self.assertEqual(req_ov.master_record.form_id, "44444")
+            self.assertEqual(req_ov.master_record.fields["custom_tag"], "QA")
+
+        # Missing required v2 env IDs must report ALL missing sections cleanly with exact field locations
+        with patch.dict(
+            os.environ,
+            {
+                "OTDS_DOMAIN": "192.168.1.89:8080",
+                "OTCS_DOMAIN": "192.168.1.89",
+                "OTCS_USERNAME": "Admin",
+                "OTCS_PASSWORD": "secret",
+            },
+            clear=True,
+        ):
+            with self.assertRaises(ValidationError) as err_ctx:
+                TemplateFormCreateV2Request.model_validate(
+                    {
+                        "folder": {"name": "FolderOnly", "on_exists": "reuse"},
+                        "template": {"name": "TplOnly", "on_exists": "reuse"},
+                        "fields": [{"type": "text_field", "name": "EmployeeName"}],
+                        "table": {"sql_table_name": "demoTB6", "verify": True},
+                        "webreport": {"name": "Custom_Screen_WR"},
+                        "form": {"name": "TestingForm"},
+                        "master_record": {"is_active": "true", "fields": {}},
+                    }
+                )
+            err_locs = {tuple(err["loc"]) for err in err_ctx.exception.errors()}
+            self.assertEqual(
+                err_locs,
+                {("folder",), ("copy_webreport",), ("master_record",)},
+            )
+
+    def test_v2_sample_file_loads_cleanly_with_env_defaults(self) -> None:
+        raw = json.loads(
+            (ROOT_DIR / "configs" / "param.template_form_v2.sample.json").read_text(encoding="utf-8")
+        )
+        env_patch = {
+            "OTDS_DOMAIN": "192.168.1.89:8080",
+            "OTCS_DOMAIN": "192.168.1.89",
+            "OTCS_USERNAME": "Admin",
+            "OTCS_PASSWORD": "secret",
+            "OTCS_ROOT_PARENT_FOLDER_ID": "11391",
+            "OTCS_DASHBOARD_WEBR_ORIGINAL_ID": "10707",
+            "OTCS_MASTER_FORM_ID": "16616",
+            "OTCS_CONFIG_FILENAME": "configuration.txt",
+        }
+        with patch.dict(os.environ, env_patch, clear=True):
+            req = TemplateFormCreateV2Request.model_validate(raw)
+        self.assertEqual(req.folder.name, "Qualification_Package_V2")
+        self.assertEqual(req.folder.parent_id, "11391")
+        self.assertEqual(req.copy_webreport.original_id, "10707")
+        self.assertEqual(req.master_record.form_id, "16616")
+        scoped = req.to_param_config(parent_folder_id="16106")
+        self.assertEqual(
+            pre_flight_validate(scoped),
+            ["text_field", "date_field", "text_multiline", "user_field", "integer_field", "set"],
+        )
 
 
 if __name__ == "__main__":

@@ -190,6 +190,7 @@ class ParsedEditForm:
     initial_post_items: list[tuple[str, str]]
     root_fields: list[FormControlField]
     sets: list[FormSetSchema]
+    current_user: dict[str, str] | None = None
 
     @property
     def all_fields(self) -> list[FormControlField]:
@@ -260,8 +261,8 @@ def _clean_text(text: str | None) -> str:
 _JS_UNESCAPE_RE = re.compile(r"\\u([0-9a-fA-F]{4})|\\([\\/'\"])")
 
 
-def _extract_otvar_node(html_text: str) -> dict[str, Any]:
-    """Decode OTvar JSON node metadata (ID, name, parentID) when embedded in OTCS HTML."""
+def _extract_otvar_payload(html_text: str) -> dict[str, Any]:
+    """Decode embedded OTvar JSON metadata from OTCS HTML."""
     m = _OTVAR_RE.search(html_text)
     if not m:
         return {}
@@ -280,8 +281,29 @@ def _extract_otvar_node(html_text: str) -> dict[str, Any]:
         payload = json.loads(normalized)
     except ValueError:
         return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def _extract_otvar_node(html_text: str) -> dict[str, Any]:
+    """Decode OTvar JSON node metadata (ID, name, parentID) when embedded in OTCS HTML."""
+    payload = _extract_otvar_payload(html_text)
     node = payload.get("node")
     return node if isinstance(node, dict) else {}
+
+
+def _extract_otvar_current_user(html_text: str) -> dict[str, str] | None:
+    """Decode OTvar.currentUser into {'id': '<ID>', 'name': '<login>'} when present."""
+    payload = _extract_otvar_payload(html_text)
+    user = payload.get("currentUser")
+    if not isinstance(user, dict):
+        return None
+    raw_id = user.get("ID") if user.get("ID") is not None else user.get("id")
+    raw_login = user.get("login") or user.get("name") or ""
+    uid = str(raw_id).strip() if raw_id is not None else ""
+    uname = str(raw_login).strip()
+    if not uid and not uname:
+        return None
+    return {"id": uid, "name": uname}
 
 
 def _parse_ll_func_values(raw_val: str) -> dict[str, str]:
@@ -1041,6 +1063,7 @@ def parse_edit_form_page(html_text: str) -> ParsedEditForm:
 
     ll_fv = _parse_ll_func_values(hidden.get("LL_FUNC_VALUES", ""))
     otvar_node = _extract_otvar_node(html_text)
+    current_user = _extract_otvar_current_user(html_text)
 
     form_id = str(otvar_node.get("ID") or ll_fv.get("nodeID") or "").strip()
     form_name = _clean_text(str(otvar_node.get("name") or ""))
@@ -1148,6 +1171,7 @@ def parse_edit_form_page(html_text: str) -> ParsedEditForm:
         initial_post_items=_collect_initial_form_items(form),
         root_fields=root_fields,
         sets=sets,
+        current_user=current_user,
     )
 
 

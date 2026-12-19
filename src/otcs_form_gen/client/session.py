@@ -221,50 +221,98 @@ class OtcsSession:
         audit_payload: dict[str, Any] | None = None,
     ) -> tuple[str, int]:
         """Send an HTTP POST multipart/form-data request to an OTCS REST endpoint with retries."""
-        audit = get_current_audit_logger()
-        if audit is None:
-            resp, _ = self._request_with_retry(
-                "POST",
-                step_name=step_name,
-                url=url,
-                headers=headers,
-                files=files,
-            )
-            self._maybe_dump_debug(step_name, resp.text)
-            return resp.text, resp.status_code
+        return self._execute_rest_step(
+            "POST",
+            url,
+            step_name=step_name,
+            qualified_fn="otcs_form_gen.client.session.OtcsSession.post_rest_multipart",
+            headers=headers,
+            files=files,
+            audit_payload=audit_payload,
+        )
 
-        trace_params: dict[str, object] = {
-            "method": "POST",
-            "url": url,
-            "step_name": step_name,
-            "headers": headers or {},
-            "payload": audit_payload if audit_payload is not None else {},
-        }
-        with audit.trace(
-            f"HTTP.POST({step_name})",
-            "otcs_form_gen.client.session.OtcsSession.post_rest_multipart",
-            trace_params,
-        ) as span:
-            resp, attempts = self._request_with_retry(
-                "POST",
+    def get_rest_json(
+        self,
+        url: str,
+        *,
+        step_name: str,
+        headers: dict[str, str] | None = None,
+        params: dict[str, str] | None = None,
+    ) -> tuple[str, int]:
+        """Send an HTTP GET JSON request to an OTCS REST endpoint with retries and audit tracing."""
+        return self._execute_rest_step(
+            "GET",
+            url,
+            step_name=step_name,
+            qualified_fn="otcs_form_gen.client.session.OtcsSession.get_rest_json",
+            headers=headers,
+            params=params,
+            audit_payload={"query_params": params} if params else None,
+        )
+
+    def _execute_rest_step(
+        self,
+        method: str,
+        url: str,
+        *,
+        step_name: str,
+        qualified_fn: str,
+        headers: dict[str, str] | None = None,
+        params: dict[str, str] | None = None,
+        files: list[tuple[str, Any]] | None = None,
+        audit_payload: dict[str, Any] | None = None,
+    ) -> tuple[str, int]:
+        """Execute an OTCS REST v1/v2 request cleanly isolating OTCSTicket from cs.exe otdsTicket."""
+        saved_otds = None
+        if headers and any(k.lower() == "otcsticket" for k in headers):
+            saved_otds = self._client.headers.pop("otdsTicket", None)
+
+        def _invoke() -> tuple[httpx.Response, int]:
+            return self._request_with_retry(
+                method,
                 step_name=step_name,
                 url=url,
                 headers=headers,
+                params=params,
                 files=files,
             )
-            text = resp.text
-            debug_file = self._maybe_dump_debug(step_name, text)
-            span.set_response(
-                {
-                    "http_status": resp.status_code,
-                    "attempts": attempts,
-                    "response_bytes": len(text.encode("utf-8", errors="replace")),
-                    "debug_html_file": debug_file,
-                    "step_name": step_name,
-                },
-                summary=f"http_status={resp.status_code}, bytes={len(text)}, attempts={attempts}",
-            )
-            return text, resp.status_code
+
+        try:
+            audit = get_current_audit_logger()
+            if audit is None:
+                resp, _ = _invoke()
+                self._maybe_dump_debug(step_name, resp.text)
+                return resp.text, resp.status_code
+
+            trace_params: dict[str, object] = {
+                "method": method,
+                "url": url,
+                "step_name": step_name,
+                "headers": headers or {},
+                "payload": audit_payload if audit_payload is not None else {},
+            }
+            with audit.trace(
+                f"HTTP.{method}({step_name})",
+                qualified_fn,
+                trace_params,
+            ) as span:
+                resp, attempts = _invoke()
+                text = resp.text
+                debug_file = self._maybe_dump_debug(step_name, text)
+                span.set_response(
+                    {
+                        "http_status": resp.status_code,
+                        "attempts": attempts,
+                        "response_bytes": len(text.encode("utf-8", errors="replace")),
+                        "debug_html_file": debug_file,
+                        "step_name": step_name,
+                    },
+                    summary=f"http_status={resp.status_code}, bytes={len(text)}, attempts={attempts}",
+                )
+                return text, resp.status_code
+        finally:
+            if saved_otds is not None:
+                self._client.headers["otdsTicket"] = saved_otds
 
     def _request_with_retry(
         self,

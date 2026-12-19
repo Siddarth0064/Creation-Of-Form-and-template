@@ -236,6 +236,15 @@ class ConnectionConfig(BaseModel):
         """Build OTCS REST v1 node versions URL (/api/v1/nodes/{node_id}/versions)."""
         return f"{self.otcs_url.rstrip('/')}/api/v1/nodes/{str(node_id).strip()}/versions"
 
+    @property
+    def otcs_v2_nodes_url(self) -> str:
+        """Full OTCS REST v2 nodes URL (/api/v2/nodes) for folder, copy, and document calls."""
+        return f"{self.otcs_url.rstrip('/')}/api/v2/nodes"
+
+    def otcs_v2_node_children_url(self, node_id: str) -> str:
+        """Build OTCS REST v2 node children lookup URL (/api/v2/nodes/{node_id}/nodes)."""
+        return f"{self.otcs_v2_nodes_url}/{str(node_id).strip()}/nodes"
+
 
 class TemplateConfig(BaseModel):
     """Target Form Template metadata and creation policy."""

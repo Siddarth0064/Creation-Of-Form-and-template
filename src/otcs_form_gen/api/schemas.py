@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any, Literal
 
 from pydantic import (
@@ -247,6 +248,52 @@ class FormObjectConfig(BaseModel):
         return str(value).strip()
 
 
+def _promote_base_pipeline_keys(payload: dict[str, Any]) -> dict[str, Any]:
+    """Normalize inline sets and promote common flat convenience keys shared by v1 and v2 pipelines."""
+    normalized = ParamConfig._route_inline_sets(dict(payload))
+    if "table" not in normalized:
+        for flat_key in ("sql_table_name", "table_name", "SQLTableName"):
+            if flat_key in normalized:
+                normalized["table"] = {"sql_table_name": normalized.pop(flat_key)}
+                break
+    if "webreport" not in normalized:
+        for flat_key in ("webreport_name", "view_name"):
+            if flat_key in normalized:
+                normalized["webreport"] = {"name": normalized.pop(flat_key)}
+                break
+    if "form" not in normalized and "form_name" in normalized:
+        normalized["form"] = {"name": normalized.pop("form_name")}
+    return normalized
+
+
+def _resolve_env_field(
+    payload: dict[str, Any],
+    *,
+    field_key: str,
+    aliases: tuple[str, ...],
+    env_name: str,
+    required_label: str,
+    default_fallback: str | None = None,
+) -> dict[str, Any]:
+    """Populate a single section field from .env when omitted/blank, then interpolate ${VARS}."""
+    expanded = interpolate_env_vars(dict(payload))
+    has_val = any(
+        alias in expanded and expanded[alias] is not None and str(expanded[alias]).strip() != ""
+        for alias in aliases
+    )
+    if not has_val:
+        env_val = os.environ.get(env_name, "").strip()
+        if env_val:
+            expanded[field_key] = env_val
+        elif default_fallback is not None:
+            expanded[field_key] = default_fallback
+        else:
+            raise ValueError(
+                f"{required_label} is required: set {env_name} in .env or pass '{field_key}'."
+            )
+    return expanded
+
+
 class TemplateFormCreateRequest(BaseModel):
     """Root param schema driving end-to-end Template, Table, WebReport, and Form creation."""
 
@@ -267,27 +314,340 @@ class TemplateFormCreateRequest(BaseModel):
         """Promote convenience flat keys (sql_table_name, webreport_name, form_name) and inline sets."""
         if not isinstance(data, dict):
             return data
-        payload = ParamConfig._route_inline_sets(dict(data))
-
-        if "table" not in payload:
-            for flat_key in ("sql_table_name", "table_name", "SQLTableName"):
-                if flat_key in payload:
-                    payload["table"] = {"sql_table_name": payload.pop(flat_key)}
-                    break
-        if "webreport" not in payload:
-            for flat_key in ("webreport_name", "view_name"):
-                if flat_key in payload:
-                    payload["webreport"] = {"name": payload.pop(flat_key)}
-                    break
-        if "form" not in payload and "form_name" in payload:
-            payload["form"] = {"name": payload.pop("form_name")}
-        return payload
+        return _promote_base_pipeline_keys(data)
 
     def to_param_config(self) -> ParamConfig:
         """Build the underlying ParamConfig used for Phases 1-4 (Template + Fields + Sets)."""
         return ParamConfig(
             connection=self.connection,
             template=self.template,
+            fields=self.fields,
+            sets=self.sets,
+            execution=self.execution,
+        )
+
+
+class FolderCreateConfig(BaseModel):
+    """Step 2 folder creation settings (00_016) with OTCS_ROOT_PARENT_FOLDER_ID .env fallback."""
+
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    name: str | None = Field(
+        default=None,
+        max_length=248,
+        description="Name of the folder created under parent_id (defaults to template.name).",
+    )
+    parent_id: str = Field(
+        ...,
+        min_length=1,
+        validation_alias=AliasChoices(
+            "parent_id", "parentId", "root_parent_folder_id", "root_id"
+        ),
+        description="Parent folder ID (defaults to OTCS_ROOT_PARENT_FOLDER_ID from .env).",
+    )
+    on_exists: Literal["reuse", "error"] = "reuse"
+
+    @classmethod
+    def from_env(cls) -> FolderCreateConfig:
+        return cls.model_validate({})
+
+    @model_validator(mode="before")
+    @classmethod
+    def _apply_env_and_expand(cls, data: Any) -> Any:
+        if data is None:
+            raw: dict[str, Any] = {}
+        elif isinstance(data, dict):
+            raw = dict(data)
+        else:
+            return data
+        return _resolve_env_field(
+            raw,
+            field_key="parent_id",
+            aliases=("parent_id", "parentId", "root_parent_folder_id", "root_id"),
+            env_name="OTCS_ROOT_PARENT_FOLDER_ID",
+            required_label="folder.parent_id",
+        )
+
+    @field_validator("on_exists", mode="before")
+    @classmethod
+    def _norm_exists(cls, value: Any) -> Any:
+        return _normalize_policy(value)
+
+    @field_validator("parent_id", mode="before")
+    @classmethod
+    def _clean_parent_id(cls, value: Any) -> str:
+        text = str(value).strip() if value is not None else ""
+        if not text:
+            raise ValueError("folder.parent_id must not be blank.")
+        return text
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _clean_folder_name(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        text = str(value).strip()
+        return text or None
+
+
+class CopyWebReportConfig(BaseModel):
+    """Step 10 Dashboard WebReport copy settings (00_017) with .env fallback."""
+
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    original_id: str = Field(
+        ...,
+        min_length=1,
+        validation_alias=AliasChoices(
+            "original_id",
+            "originalId",
+            "dashboard_webreport_original_id",
+            "dashboard_id",
+            "webreport_id",
+        ),
+        description="Source Dashboard WebReport node ID (defaults to OTCS_DASHBOARD_WEBR_ORIGINAL_ID).",
+    )
+    name: str | None = Field(
+        default=None,
+        max_length=248,
+        description="Optional renamed title for the copied WebReport inside the created folder.",
+    )
+    on_exists: Literal["reuse", "error"] = "reuse"
+
+    @classmethod
+    def from_env(cls) -> CopyWebReportConfig:
+        return cls.model_validate({})
+
+    @model_validator(mode="before")
+    @classmethod
+    def _apply_env_and_expand(cls, data: Any) -> Any:
+        if data is None:
+            raw: dict[str, Any] = {}
+        elif isinstance(data, dict):
+            raw = dict(data)
+        else:
+            return data
+        return _resolve_env_field(
+            raw,
+            field_key="original_id",
+            aliases=(
+                "original_id",
+                "originalId",
+                "dashboard_webreport_original_id",
+                "dashboard_id",
+                "webreport_id",
+            ),
+            env_name="OTCS_DASHBOARD_WEBR_ORIGINAL_ID",
+            required_label="copy_webreport.original_id",
+        )
+
+    @field_validator("on_exists", mode="before")
+    @classmethod
+    def _norm_exists(cls, value: Any) -> Any:
+        return _normalize_policy(value)
+
+    @field_validator("original_id", mode="before")
+    @classmethod
+    def _clean_original_id(cls, value: Any) -> str:
+        text = str(value).strip() if value is not None else ""
+        if not text:
+            raise ValueError("copy_webreport.original_id must not be blank.")
+        return text
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _clean_copy_name(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        text = str(value).strip()
+        return text or None
+
+
+class ConfigDocumentConfig(BaseModel):
+    """Step 11 JSON configuration text file upload settings (00_018) inside created folder."""
+
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    filename: str = Field(
+        default="configuration.txt",
+        min_length=1,
+        max_length=248,
+        validation_alias=AliasChoices("filename", "name", "config_filename"),
+        description="Document name uploaded to OTCS (defaults to OTCS_CONFIG_FILENAME or configuration.txt).",
+    )
+    on_exists: Literal["update_version", "reuse", "error"] = "update_version"
+    extra_data: dict[str, Any] = Field(default_factory=dict)
+
+    @classmethod
+    def from_env(cls) -> ConfigDocumentConfig:
+        return cls.model_validate({})
+
+    @model_validator(mode="before")
+    @classmethod
+    def _apply_env_and_expand(cls, data: Any) -> Any:
+        if data is None:
+            raw: dict[str, Any] = {}
+        elif isinstance(data, dict):
+            raw = dict(data)
+        else:
+            return data
+        return _resolve_env_field(
+            raw,
+            field_key="filename",
+            aliases=("filename", "name", "config_filename"),
+            env_name="OTCS_CONFIG_FILENAME",
+            required_label="config_file.filename",
+            default_fallback="configuration.txt",
+        )
+
+    @field_validator("extra_data", mode="before")
+    @classmethod
+    def _none_extra_to_dict(cls, value: Any) -> Any:
+        return {} if value is None else value
+
+    @field_validator("filename", mode="before")
+    @classmethod
+    def _clean_filename(cls, value: Any) -> str:
+        text = str(value).strip() if value is not None else ""
+        return text or "configuration.txt"
+
+
+class MasterRecordConfig(BaseModel):
+    """Step 12 Master Form submission options (OTCS_MASTER_FORM_ID, scsfb_form_master)."""
+
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    form_id: str = Field(
+        ...,
+        min_length=1,
+        validation_alias=AliasChoices("form_id", "formId", "master_form_id"),
+        description="Master Form node ID (objType=223, defaults to OTCS_MASTER_FORM_ID from .env).",
+    )
+    ll_seq: int | None = Field(
+        default=None,
+        ge=1,
+        validation_alias=AliasChoices("ll_seq", "LL_seq", "LL_Seq", "seq"),
+        description="Optional record sequence when updating an existing Master Form row.",
+    )
+    is_active: str | bool = "true"
+    populate_modified_on_create: bool = False
+    fields: dict[str, Any] = Field(default_factory=dict)
+
+    @classmethod
+    def from_env(cls) -> MasterRecordConfig:
+        return cls.model_validate({})
+
+    @model_validator(mode="before")
+    @classmethod
+    def _apply_env_and_expand(cls, data: Any) -> Any:
+        if data is None:
+            raw: dict[str, Any] = {}
+        elif isinstance(data, dict):
+            raw = dict(data)
+        else:
+            return data
+        return _resolve_env_field(
+            raw,
+            field_key="form_id",
+            aliases=("form_id", "formId", "master_form_id"),
+            env_name="OTCS_MASTER_FORM_ID",
+            required_label="master_record.form_id",
+        )
+
+    @field_validator("form_id", mode="before")
+    @classmethod
+    def _clean_form_id(cls, value: Any) -> str:
+        text = str(value).strip() if value is not None else ""
+        if not text:
+            raise ValueError("master_record.form_id must not be blank.")
+        return text
+
+    @field_validator("fields", mode="before")
+    @classmethod
+    def _none_fields_to_dict(cls, value: Any) -> Any:
+        return {} if value is None else value
+
+
+class V2TemplateConfig(TemplateConfig):
+    """V2 Template metadata where parent_folder_id is optional (filled by Step 2 folder)."""
+
+    parent_folder_id: str | None = None
+
+
+class TemplateFormCreateV2Request(BaseModel):
+    """Root schema for POST /api/v2/template-form/create with folder, dashboard copy, config, & master submit."""
+
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    connection: ConnectionConfig = Field(default_factory=ConnectionConfig.from_env)
+    folder: FolderCreateConfig = Field(default_factory=FolderCreateConfig.from_env)
+    template: V2TemplateConfig
+    fields: list[FieldConfig | SetConfig] = Field(default_factory=list)
+    sets: list[SetConfig] = Field(default_factory=list)
+    table: TablePublishConfig
+    webreport: WebReportConfig
+    form: FormObjectConfig
+    copy_webreport: CopyWebReportConfig = Field(default_factory=CopyWebReportConfig.from_env)
+    config_file: ConfigDocumentConfig = Field(default_factory=ConfigDocumentConfig.from_env)
+    master_record: MasterRecordConfig = Field(default_factory=MasterRecordConfig.from_env)
+    execution: ExecutionConfig = Field(default_factory=ExecutionConfig.from_env)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_v2_input(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        payload = _promote_base_pipeline_keys(data)
+
+        for section in ("folder", "copy_webreport", "config_file", "master_record"):
+            if payload.get(section) is None:
+                payload[section] = {}
+
+        if "folder_name" in payload:
+            folder_blk = dict(payload.get("folder") or {})
+            folder_blk.setdefault("name", payload.pop("folder_name"))
+            payload["folder"] = folder_blk
+        if "root_parent_folder_id" in payload:
+            folder_blk = dict(payload.get("folder") or {})
+            folder_blk.setdefault("parent_id", payload.pop("root_parent_folder_id"))
+            payload["folder"] = folder_blk
+        if "dashboard_webreport_original_id" in payload:
+            copy_blk = dict(payload.get("copy_webreport") or {})
+            copy_blk.setdefault(
+                "original_id", payload.pop("dashboard_webreport_original_id")
+            )
+            payload["copy_webreport"] = copy_blk
+        if "config_filename" in payload:
+            cfg_blk = dict(payload.get("config_file") or {})
+            cfg_blk.setdefault("filename", payload.pop("config_filename"))
+            payload["config_file"] = cfg_blk
+        if "master_form_id" in payload:
+            mr_blk = dict(payload.get("master_record") or {})
+            mr_blk.setdefault("form_id", payload.pop("master_form_id"))
+            payload["master_record"] = mr_blk
+        return payload
+
+    @model_validator(mode="after")
+    def _default_folder_name(self) -> TemplateFormCreateV2Request:
+        if not self.folder.name:
+            self.folder.name = self.template.name
+        return self
+
+    def to_param_config(self, *, parent_folder_id: str) -> ParamConfig:
+        """Build a concrete ParamConfig scoped to the folder created in Step 2."""
+        tpl = TemplateConfig(
+            name=self.template.name,
+            comment=self.template.comment,
+            parent_folder_id=parent_folder_id,
+            ctt_id=self.template.ctt_id,
+            ctt_path=self.template.ctt_path,
+            template_type=self.template.template_type,
+            auto_discover_create_defaults=self.template.auto_discover_create_defaults,
+            on_exists=self.template.on_exists,
+        )
+        return ParamConfig(
+            connection=self.connection,
+            template=tpl,
             fields=self.fields,
             sets=self.sets,
             execution=self.execution,

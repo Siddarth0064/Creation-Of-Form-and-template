@@ -1,9 +1,9 @@
-# Dynamic OTCS Form Template & Field Generator (`v0.14.1`)
+# Dynamic OTCS Form Template & Field Generator (`v0.15.0`)
 
 Python CLI and library for dynamically creating and syncing OpenText Content Server (OTCS) Form Templates (`objType=230`), fields, and nested Sets from a structured `param` JSON configuration—with zero hardcoded tokens, cache IDs, or folder paths.
 
 ## Version
-- **Current Version**: `0.14.1` (`otcs-form-gen --version`)
+- **Current Version**: `0.15.0` (`otcs-form-gen --version`)
 - See [CHANGELOG.md](CHANGELOG.md) for release details.
 
 ## End-to-End API Workflow
@@ -58,7 +58,7 @@ Python CLI and library for dynamically creating and syncing OpenText Content Ser
 
 ### `otcs_form_gen.engine` & `otcs_form_gen.cli`
 - **`orchestrator.pre_flight_validate()`**: Validates all field types and options offline prior to any OTCS call.
-- **`orchestrator.TemplateOrchestrator`**: Executes Endpoint 1 creation/sync (`01` → `02` → `03.2` or `03` → `04` → selective `x.1` → `x.2` → `x.3`), Endpoint 2a publish + verify (`01` → `02` → `00_01` → `00_02`), Endpoint 2b schema verify (`01` → `02` → `00_02`), modular `create_webreport_view()` (`00_04`–`00_06`), `create_form()` (`00_07`–`00_09_02`), `get_otcs_rest_ticket()` (`00_010`), `add_webreport_version()` (`00_010`–`00_011`), and unified `create_template_form_end_to_end()`.
+- **`orchestrator.TemplateOrchestrator`**: Executes Endpoint 1 creation/sync (`01` → `02` → `03.2` or `03` → `04` → selective `x.1` → `x.2` → `x.3`), Endpoint 2a publish + verify (`01` → `02` → `00_01` → `00_02`), Endpoint 2b schema verify (`01` → `02` → `00_02`), modular `create_webreport_view()` (`00_04`–`00_06`), `create_form()` (`00_07`–`00_09_02`), `get_otcs_rest_ticket()` (`00_010`), `add_webreport_version()` (`00_010`–`00_011`), standalone REST v2 helpers (`create_folder()`, `copy_node()`, `upload_document()`), unified `create_template_form_end_to_end()`, and 12-step v2 `create_template_form_v2_end_to_end()`.
 - **`cli.main`**: Click CLI exposing `--version`, `validate`, `run` (`--dry-run`, `--debug-html`, `--audit-log/--no-audit-log`, `--audit-dir`, `--on-exists`), `list-types`, and `serve` (launches FastAPI server).
 
 ### `otcs_form_gen.api` — REST API for Postman
@@ -68,6 +68,7 @@ Python CLI and library for dynamically creating and syncing OpenText Content Ser
 - **`POST /api/v1/templates/verify` (Active)**: Accepts `VerifyTemplateRequest`, executes `authenticate_otds` → `fetch_secure_request_token` → Verify (`SQLTableCreate=3`), and returns `TableOperationResult` JSON.
 - **`POST /api/v1/templates/sql` (Active)**: Accepts `SqlSchemaTemplateRequest` (`.env`-backed `connection`, `template_obj_id` or `template_name` + `parent_folder_id`, `sql_table_name`), executes `authenticate_otds` → `fetch_secure_request_token` → `CreateTable2` (`SQLTableCreate=4`), and returns `TemplateSqlSchemaResult` JSON with main & Set SQL tables, columns, indexes, per-table `SELECT` queries, and `combined_read_query`.
 - **`POST /template-form/create` & `POST /api/v1/template-form/create` (Active)**: End-to-end 8-phase pipeline (`Auth` → `Token` → `Template` → `Fields/Sets` → `Publish Table` → `Verify Schema` → `WebReport View` → `Form`), returning `template_obj_id`, `webreport_obj_id`, `form_obj_id`, and live `template_view` (all fields, types, IDs, and hierarchical Set/sub-indices).
+- **`POST /api/v2/template-form/create` (Active)**: Non-breaking 12-step v2 end-to-end pipeline reading root folder, dashboard WebReport, config filename, and Master Form IDs from `.env` (`OTCS_ROOT_PARENT_FOLDER_ID`, `OTCS_DASHBOARD_WEBR_ORIGINAL_ID`, `OTCS_MASTER_FORM_ID`, `OTCS_CONFIG_FILENAME`), creating a target folder, template, fields/sets, SQL schema (+ preview), custom WebReport (Step 8 `webreport_obj_id`), Form, dashboard copy, `configuration.txt` JSON artifact, and Master Form record (`scsfb_form_master`). Sample config: `configs/param.template_form_v2.sample.json`.
 - **`POST /api/v1/webreports/versions/add` (Active)**: Authenticates via OTCS REST (`/api/v1/auth`, `00_010`) and uploads HTML/CSS/JS source as a new WebReport version (`/api/v1/nodes/{webreport_id}/versions`, `00_011`), returning `webreport_id`, `version`, `version_number`, and `message`.
 - **`POST /api/v1/forms/fields` (Active)**: Authenticates via OTDS + `GetRequestToken` and dynamically returns `field_id : field_name` (`field_map`), `fields[]`, `sets[]`, and `sample_submit_payload` from `EditForm` (`00_012` / `00_012_01`).
 - **`POST /api/v1/forms/edit` (Active)**: Reads stored record (`LL_seq`) via `EditForm&LL_seq=...` (`00_013`) and returns `field_id`, `field_name`, and saved `field_value` (including Set rows).

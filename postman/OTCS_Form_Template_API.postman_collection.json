@@ -178,6 +178,27 @@
       }
     },
     {
+      "name": "4b. Create Template + Folder + Dashboard Copy + Config File + Master Record v2 (Active)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"folder\": {\n    \"name\": \"Qualification_Package_V2\",\n    \"on_exists\": \"reuse\"\n  },\n  \"template\": {\n    \"name\": \"Sample_Generated_Template_V2\",\n    \"comment\": \"End-to-end 12-step v2 pipeline (env-backed IDs from .env)\",\n    \"on_exists\": \"reuse\"\n  },\n  \"fields\": [\n    {\n      \"type\": \"text_field\",\n      \"name\": \"EmployeeName\",\n      \"required\": true,\n      \"options\": {\n        \"length\": 64,\n        \"display_len\": 32\n      }\n    },\n    {\n      \"type\": \"date_field\",\n      \"name\": \"JoiningDate\",\n      \"required\": true,\n      \"order_after\": \"EmployeeName\",\n      \"options\": {\n        \"format\": \"%Y/%m/%d\",\n        \"time_field\": false\n      }\n    }\n  ],\n  \"sets\": [\n    {\n      \"name\": \"WorkHistory\",\n      \"num_rows\": 1,\n      \"max_rows\": 10,\n      \"fixed_rows\": false,\n      \"order_after\": \"JoiningDate\",\n      \"fields\": [\n        {\n          \"type\": \"text_field\",\n          \"name\": \"CompanyName\",\n          \"required\": true,\n          \"options\": {\n            \"length\": 64,\n            \"display_len\": 32\n          }\n        }\n      ]\n    }\n  ],\n  \"table\": {\n    \"sql_table_name\": \"qual_pkg_v2_tbl\",\n    \"verify\": true\n  },\n  \"webreport\": {\n    \"name\": \"Qualification_Custom_WR_V2\",\n    \"comment\": \"Custom WebReport view\",\n    \"reportview_list\": \"BlankReport\",\n    \"on_exists\": \"reuse\"\n  },\n  \"form\": {\n    \"name\": \"Qualification_Form_V2\",\n    \"comment\": \"End-user entry form\",\n    \"storage_mechanism\": \"0\",\n    \"submit_mechanism\": \"1\",\n    \"on_exists\": \"reuse\"\n  }\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v2/template-form/create",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v2", "template-form", "create"]
+        }
+      }
+    },
+    {
       "name": "5. Add WebReport Version (Active)",
       "request": {
         "method": "POST",

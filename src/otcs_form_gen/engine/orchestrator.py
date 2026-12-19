@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
 import hashlib
+import json
+import re
 import time
 from typing import Any, TypeVar
 from urllib.parse import quote
@@ -18,8 +21,10 @@ from otcs_form_gen.audit import (
     audit_session,
     get_current_audit_logger,
     record_audit_final_outcome,
+    sanitize_for_audit,
 )
 from otcs_form_gen.client.exceptions import (
+    AuthError,
     ConfigValidationError,
     FormParseError,
     OtcsServerError,
@@ -39,10 +44,12 @@ from otcs_form_gen.parsers import (
     BrowsePageData,
     BrowseRow,
     CreateTemplateDefaults,
+    FormControlField,
     FormSetSchema,
     ParsedEditForm,
     ParsedPainterForm,
     SqlOutputResponse,
+    V2NodeResponse,
     VerifyTableResponse,
     build_attr_value_add_payload,
     build_attr_value_delete_payload,
@@ -51,6 +58,7 @@ from otcs_form_gen.parsers import (
     extract_secure_request_token,
     find_row_by_name_and_type,
     find_template_row,
+    is_duplicate_node_error,
     parse_browse_page,
     parse_create_attr_form,
     parse_create_form_step2,
@@ -65,6 +73,8 @@ from otcs_form_gen.parsers import (
     parse_painter_form,
     parse_publish_table_response,
     parse_sql_output_response,
+    parse_v2_node_children_find_id,
+    parse_v2_node_response,
     parse_verify_table_response,
     parse_add_webreport_version_response,
     split_fields_and_sets,
@@ -200,6 +210,64 @@ class TemplateFormExecutionResult:
 
     def to_dict(self) -> dict[str, object]:
         """Convert end-to-end execution result into a JSON-serializable dictionary."""
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class NodeOperationResult:
+    """Structured outcome for REST v2 node creation, copying, and document upload."""
+
+    status: str
+    node_id: str | None
+    name: str
+    parent_id: str
+    node_type: int | None = None
+    type_name: str = ""
+    original_id: str | None = None
+    dry_run: bool = False
+    duration_seconds: float = 0.0
+    audit_run_id: str | None = None
+    audit_log_file: str | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        """Convert node operation result into a JSON-serializable dictionary."""
+        return asdict(self)
+
+
+@dataclass(slots=True)
+class TemplateFormV2ExecutionResult:
+    """Structured v2 12-step summary returning Step 8 WebReport ID, Folder, Copy, Config & Master details."""
+
+    status: str
+    webreport_obj_id: str | None
+    webreport_name: str
+    created_folder_id: str | None
+    created_folder_name: str
+    root_parent_folder_id: str
+    template_obj_id: str | None
+    template_name: str
+    form_obj_id: str | None
+    form_name: str
+    sql_table_name: str
+    table_published: bool = False
+    table_verified: bool = False
+    copied_webreport_id: str | None = None
+    copied_webreport_name: str | None = None
+    config_file_id: str | None = None
+    config_file_name: str | None = None
+    master_form_id: str | None = None
+    master_record_submitted: bool = False
+    master_record_message: str | None = None
+    dry_run: bool = False
+    message: str = ""
+    template_view: dict[str, Any] = field(default_factory=dict)
+    steps: dict[str, Any] = field(default_factory=dict)
+    duration_seconds: float = 0.0
+    audit_run_id: str | None = None
+    audit_log_file: str | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        """Convert v2 end-to-end execution result into a JSON-serializable dictionary."""
         return asdict(self)
 
 
@@ -1813,6 +1881,1160 @@ class TemplateOrchestrator:
             fn=_exec,
         )
 
+    def create_template_form_v2_end_to_end(
+        self,
+        *,
+        connection: ConnectionConfig,
+        execution: ExecutionConfig,
+        root_parent_folder_id: str,
+        folder_name: str,
+        folder_on_exists: str = "reuse",
+        template_param_builder: Callable[[str], ParamConfig],
+        sql_table_name: str,
+        verify_table: bool = True,
+        webreport_name: str,
+        webreport_comment: str = "",
+        reportview_list: str = "BlankReport",
+        webreport_on_exists: str = "reuse",
+        form_name: str,
+        form_comment: str = "",
+        form_parent_folder_id: str | None = None,
+        storage_mechanism: str = "0",
+        submit_mechanism: str = "1",
+        form_on_exists: str = "reuse",
+        copy_webreport_original_id: str,
+        copy_webreport_name: str | None = None,
+        copy_webreport_on_exists: str = "reuse",
+        config_filename: str = "configuration.txt",
+        config_on_exists: str = "update_version",
+        config_extra_data: dict[str, Any] | None = None,
+        master_form_id: str,
+        master_ll_seq: int | None = None,
+        master_is_active: str | bool = "true",
+        master_populate_modified_on_create: bool = False,
+        master_fields_overrides: dict[str, Any] | None = None,
+    ) -> TemplateFormV2ExecutionResult:
+        """Execute 12-step v2 end-to-end provisioning inside one session and audit trail."""
+        template_preview_param = template_param_builder(root_parent_folder_id)
+
+        def _exec() -> TemplateFormV2ExecutionResult:
+            start = time.monotonic()
+            pre_flight_validate(template_preview_param)
+
+            if execution.dry_run:
+                planned_msg = (
+                    f"Dry-run validated v2 pipeline for folder '{folder_name}' under parent "
+                    f"{root_parent_folder_id}; zero OTCS mutations executed."
+                )
+                return TemplateFormV2ExecutionResult(
+                    status="would_execute",
+                    webreport_obj_id=None,
+                    webreport_name=webreport_name,
+                    created_folder_id=None,
+                    created_folder_name=folder_name,
+                    root_parent_folder_id=root_parent_folder_id,
+                    template_obj_id=None,
+                    template_name=template_preview_param.template.name,
+                    form_obj_id=None,
+                    form_name=form_name,
+                    sql_table_name=sql_table_name,
+                    table_published=False,
+                    table_verified=False,
+                    copied_webreport_id=None,
+                    copied_webreport_name=copy_webreport_name,
+                    config_file_id=None,
+                    config_file_name=config_filename,
+                    master_form_id=master_form_id,
+                    master_record_submitted=False,
+                    master_record_message=None,
+                    dry_run=True,
+                    message=planned_msg,
+                    template_view={},
+                    steps={
+                        "folder": {
+                            "status": "would_create",
+                            "parent_id": root_parent_folder_id,
+                            "name": folder_name,
+                            "on_exists": folder_on_exists,
+                        },
+                        "template": {
+                            "status": "would_create",
+                            "template_name": template_preview_param.template.name,
+                            "attribute_count": len(template_preview_param.fields)
+                            + sum(len(s.fields) for s in template_preview_param.sets),
+                        },
+                        "table": {
+                            "status": "would_publish",
+                            "sql_table_name": sql_table_name,
+                            "verify": verify_table,
+                        },
+                        "webreport": {
+                            "status": "would_create",
+                            "name": webreport_name,
+                        },
+                        "form": {
+                            "status": "would_create",
+                            "name": form_name,
+                        },
+                        "copy_webreport": {
+                            "status": "would_copy",
+                            "original_id": copy_webreport_original_id,
+                            "name": copy_webreport_name,
+                        },
+                        "config_file": {
+                            "status": "would_upload",
+                            "filename": config_filename,
+                        },
+                        "master_record": {
+                            "status": "would_submit",
+                            "master_form_id": master_form_id,
+                            "ll_seq": master_ll_seq,
+                        },
+                    },
+                    duration_seconds=round(time.monotonic() - start, 3),
+                )
+
+            with OtcsSession(
+                connection,
+                execution,
+                transport=self._transport,
+            ) as session:
+                # Step 1: OTCS REST Ticket (00_010)
+                otcs_ticket = session.authenticate_rest()
+
+                # Step 2: Create Folder inside OTCS_ROOT_PARENT_FOLDER_ID (00_016)
+                folder_start = time.monotonic()
+                folder_res, otcs_ticket = self._create_folder_in_session(
+                    session=session,
+                    connection=connection,
+                    otcs_ticket=otcs_ticket,
+                    parent_id=root_parent_folder_id,
+                    folder_name=folder_name,
+                    on_exists=folder_on_exists,
+                    start_time=folder_start,
+                )
+                created_folder_id = folder_res.node_id
+                if not created_folder_id:
+                    raise TemplateNotFoundError(
+                        f"Created folder '{folder_name}' did not yield a node_id."
+                    )
+
+                # Step 3: OTDS Auth -> _authenticate_otds_impl -> authenticate_otds -> _fetch_secure_request_token_impl
+                latest_token = session.authenticate()
+
+                # Scope template (& form when not overridden) to newly created folder
+                scoped_param = template_param_builder(created_folder_id)
+                target_form_folder = form_parent_folder_id or created_folder_id
+
+                # Steps 4 & 5: Create/Sync Form Template & Fields/Sets inside created folder
+                tpl_res, latest_token, painter_snapshot = self._run_template_sync_in_session(
+                    session=session,
+                    param=scoped_param,
+                    latest_token=latest_token,
+                    start_time=start,
+                )
+                obj_id = tpl_res.template_obj_id
+                if not obj_id:
+                    raise TemplateNotFoundError(
+                        f"Form Template '{scoped_param.template.name}' did not yield a template_obj_id."
+                    )
+
+                if painter_snapshot is None:
+                    painter_snapshot = self._view_template(
+                        session, scoped_param, obj_id, step_name="03.2_view_template_full"
+                    )
+                    if painter_snapshot.secure_request_token:
+                        latest_token = painter_snapshot.secure_request_token
+                    self._sync_indices_from_painter(tpl_res.attributes, painter_snapshot)
+
+                template_view: dict[str, Any] = {
+                    "template_obj_id": obj_id,
+                    "template_name": scoped_param.template.name,
+                    "field_count": len(painter_snapshot.attributes),
+                    "fields": painter_snapshot.to_structure_summary(),
+                }
+
+                # Steps 6 & 7: Publish SQL table & Verify Template Schema
+                table_start = time.monotonic()
+                table_res, latest_token = self._publish_and_verify_in_session(
+                    session=session,
+                    connection=connection,
+                    obj_id=obj_id,
+                    resolved_name=scoped_param.template.name,
+                    parent_folder_id=created_folder_id,
+                    sql_table_name=sql_table_name,
+                    latest_token=latest_token,
+                    verify=verify_table,
+                    start_time=table_start,
+                )
+
+                # Step 7b: Retrieve live SQL table definitions (SQLTableCreate=4) for config.txt & master
+                sql_res = self._execute_preview_sql(
+                    session=session,
+                    connection=connection,
+                    obj_id=obj_id,
+                    parent_folder_id=created_folder_id,
+                    sql_table_name=sql_table_name,
+                    secure_request_token=latest_token,
+                )
+                latest_token = (
+                    sql_res.secure_request_token
+                    or latest_token
+                    or session.refresh_request_token()
+                )
+                serialized_tables = [t.to_dict() for t in sql_res.tables]
+                main_tbl_entry = next(
+                    (t for t in serialized_tables if t.get("table_type") == "main"),
+                    serialized_tables[0] if serialized_tables else None,
+                )
+                main_table_name = (
+                    str(main_tbl_entry.get("table_name") or "").strip()
+                    if isinstance(main_tbl_entry, dict)
+                    else ""
+                ) or sql_table_name
+
+                # Step 8: Create/Reuse Custom Screen WebReport View inside Template
+                wr_start = time.monotonic()
+                wr_res, latest_token = self._create_webreport_view_in_session(
+                    session=session,
+                    connection=connection,
+                    obj_id=obj_id,
+                    template_name=scoped_param.template.name,
+                    parent_folder_id=created_folder_id,
+                    webreport_name=webreport_name,
+                    comment=webreport_comment,
+                    reportview_list=reportview_list,
+                    on_exists=webreport_on_exists,
+                    latest_token=latest_token,
+                    start_time=wr_start,
+                )
+                if not wr_res.webreport_obj_id:
+                    raise TemplateNotFoundError(
+                        f"WebReport '{webreport_name}' did not yield a webreport_obj_id."
+                    )
+
+                # Step 9: Create/Reuse Form linked to Template inside created folder
+                form_start = time.monotonic()
+                form_res, latest_token = self._create_form_in_session(
+                    session=session,
+                    connection=connection,
+                    obj_id=obj_id,
+                    template_name=scoped_param.template.name,
+                    template_parent_folder_id=created_folder_id,
+                    form_parent_folder_id=target_form_folder,
+                    form_name=form_name,
+                    webreport_name=wr_res.webreport_name,
+                    comment=form_comment,
+                    storage_mechanism=storage_mechanism,
+                    submit_mechanism=submit_mechanism,
+                    on_exists=form_on_exists,
+                    latest_token=latest_token,
+                    start_time=form_start,
+                )
+                if not form_res.form_obj_id:
+                    raise TemplateNotFoundError(
+                        f"Form '{form_name}' did not yield a form_obj_id."
+                    )
+
+                # Step 10: Copy Dashboard WebReport into created folder (00_017)
+                copy_start = time.monotonic()
+                copy_res, otcs_ticket = self._copy_node_in_session(
+                    session=session,
+                    connection=connection,
+                    otcs_ticket=otcs_ticket,
+                    original_id=copy_webreport_original_id,
+                    parent_id=created_folder_id,
+                    target_name=copy_webreport_name,
+                    expected_type=30303,
+                    on_exists=copy_webreport_on_exists,
+                    start_time=copy_start,
+                )
+                if not copy_res.node_id:
+                    raise TemplateNotFoundError(
+                        f"Copied Dashboard WebReport (original_id={copy_webreport_original_id}) "
+                        f"did not yield a node_id."
+                    )
+
+                # Step 11: Build & upload JSON configuration text file into created folder (00_018)
+                config_start = time.monotonic()
+                config_payload = self._build_v2_config_document_payload(
+                    root_parent_folder_id=root_parent_folder_id,
+                    created_folder_id=created_folder_id,
+                    created_folder_name=folder_res.name or folder_name,
+                    template_obj_id=obj_id,
+                    template_name=scoped_param.template.name,
+                    form_obj_id=form_res.form_obj_id,
+                    form_name=form_res.form_name,
+                    webreport_view_id=wr_res.webreport_obj_id,
+                    webreport_view_name=wr_res.webreport_name,
+                    dashboard_id=copy_res.node_id,
+                    dashboard_name=copy_res.name,
+                    main_table_name=main_table_name,
+                    table_published=table_res.published,
+                    table_verified=table_res.verified,
+                    sql_res=sql_res,
+                    painter_snapshot=painter_snapshot,
+                    attr_items=tpl_res.attributes,
+                    extra_data=config_extra_data,
+                )
+                config_json_text = json.dumps(config_payload, indent=2, ensure_ascii=False)
+                config_res, otcs_ticket = self._upload_document_in_session(
+                    session=session,
+                    connection=connection,
+                    otcs_ticket=otcs_ticket,
+                    parent_id=created_folder_id,
+                    filename=config_filename,
+                    content_text=config_json_text,
+                    content_type="text/plain",
+                    on_exists=config_on_exists,
+                    start_time=config_start,
+                )
+                if not config_res.node_id:
+                    raise TemplateNotFoundError(
+                        f"Uploaded configuration file '{config_filename}' did not yield a node_id."
+                    )
+
+                # Step 12: Load Master Form (EditForm) & submit record dynamically
+                master_start = time.monotonic()
+                master_parsed = self._fetch_edit_form(
+                    session,
+                    connection,
+                    form_id=master_form_id,
+                    parent_folder_id=None,
+                    ll_seq=master_ll_seq,
+                    step_name="00_019_load_master_form",
+                )
+                master_fields = self._build_master_form_fields(
+                    master_parsed=master_parsed,
+                    connection=connection,
+                    root_parent_folder_id=root_parent_folder_id,
+                    created_folder_id=created_folder_id,
+                    template_obj_id=obj_id,
+                    template_name=scoped_param.template.name,
+                    form_obj_id=form_res.form_obj_id,
+                    form_name=form_res.form_name,
+                    webreport_obj_id=wr_res.webreport_obj_id,
+                    webreport_name=wr_res.webreport_name,
+                    config_file_id=config_res.node_id,
+                    copied_webreport_id=copy_res.node_id,
+                    main_table_name=main_table_name,
+                    field_count=len(painter_snapshot.attributes),
+                    painter_snapshot=painter_snapshot,
+                    master_ll_seq=master_ll_seq,
+                    master_is_active=master_is_active,
+                    populate_modified_on_create=master_populate_modified_on_create,
+                    master_fields_overrides=master_fields_overrides,
+                    start_time=start,
+                )
+                master_res = self._submit_loaded_form_record(
+                    session=session,
+                    connection=connection,
+                    parsed=master_parsed,
+                    form_id=master_form_id,
+                    parent_folder_id=master_parsed.parent_folder_id or None,
+                    ll_seq=master_ll_seq,
+                    fields_data=master_fields,
+                    sets_data=None,
+                    replace_set_rows=False,
+                    dry_run=False,
+                    submit_step_name="00_020_submit_master_form",
+                    start_time=master_start,
+                )
+
+                summary_msg = (
+                    f"V2 pipeline completed: created WebReport view ID={wr_res.webreport_obj_id} "
+                    f"in folder ID={created_folder_id}, template ID={obj_id}, form ID={form_res.form_obj_id}, "
+                    f"dashboard copy ID={copy_res.node_id}, config file ID={config_res.node_id}, "
+                    f"master form ID={master_form_id} ({master_res.status})."
+                )
+                return TemplateFormV2ExecutionResult(
+                    status="completed",
+                    webreport_obj_id=wr_res.webreport_obj_id,
+                    webreport_name=wr_res.webreport_name,
+                    created_folder_id=created_folder_id,
+                    created_folder_name=folder_res.name or folder_name,
+                    root_parent_folder_id=root_parent_folder_id,
+                    template_obj_id=obj_id,
+                    template_name=scoped_param.template.name,
+                    form_obj_id=form_res.form_obj_id,
+                    form_name=form_res.form_name,
+                    sql_table_name=main_table_name,
+                    table_published=table_res.published,
+                    table_verified=table_res.verified,
+                    copied_webreport_id=copy_res.node_id,
+                    copied_webreport_name=copy_res.name,
+                    config_file_id=config_res.node_id,
+                    config_file_name=config_res.name or config_filename,
+                    master_form_id=master_form_id,
+                    master_record_submitted=True,
+                    master_record_message=master_res.message,
+                    dry_run=False,
+                    message=summary_msg,
+                    template_view=template_view,
+                    steps={
+                        "folder": folder_res.to_dict(),
+                        "template": tpl_res.to_dict(),
+                        "table": {
+                            **table_res.to_dict(),
+                            "table_count": len(serialized_tables),
+                            "all_tables": [t.get("table_name") for t in serialized_tables],
+                        },
+                        "webreport": wr_res.to_dict(),
+                        "form": form_res.to_dict(),
+                        "copy_webreport": copy_res.to_dict(),
+                        "config_file": config_res.to_dict(),
+                        "master_record": master_res.to_dict(),
+                    },
+                    duration_seconds=round(time.monotonic() - start, 3),
+                )
+
+        pipeline_params = {
+            "root_parent_folder_id": root_parent_folder_id,
+            "folder_name": folder_name,
+            "template_name": template_preview_param.template.name,
+            "sql_table_name": sql_table_name,
+            "verify_table": verify_table,
+            "webreport_name": webreport_name,
+            "form_name": form_name,
+            "copy_webreport_original_id": copy_webreport_original_id,
+            "config_filename": config_filename,
+            "master_form_id": master_form_id,
+            "dry_run": execution.dry_run,
+        }
+        return self._run_with_audit(
+            connection=connection,
+            exec_cfg=execution,
+            operation="Orchestrator.create_template_form_v2_end_to_end",
+            qualified_fn="otcs_form_gen.engine.orchestrator.TemplateOrchestrator.create_template_form_v2_end_to_end",
+            target_name=folder_name,
+            parent_folder_id=root_parent_folder_id,
+            sanitized_input={
+                "param": template_preview_param,
+                "folder": {
+                    "parent_id": root_parent_folder_id,
+                    "name": folder_name,
+                    "on_exists": folder_on_exists,
+                },
+                "table": {"sql_table_name": sql_table_name, "verify": verify_table},
+                "webreport": {
+                    "name": webreport_name,
+                    "comment": webreport_comment,
+                    "reportview_list": reportview_list,
+                    "on_exists": webreport_on_exists,
+                },
+                "form": {
+                    "name": form_name,
+                    "comment": form_comment,
+                    "parent_folder_id": form_parent_folder_id,
+                    "storage_mechanism": storage_mechanism,
+                    "submit_mechanism": submit_mechanism,
+                    "on_exists": form_on_exists,
+                },
+                "copy_webreport": {
+                    "original_id": copy_webreport_original_id,
+                    "name": copy_webreport_name,
+                    "on_exists": copy_webreport_on_exists,
+                },
+                "config_file": {
+                    "filename": config_filename,
+                    "on_exists": config_on_exists,
+                },
+                "master_record": {
+                    "form_id": master_form_id,
+                    "ll_seq": master_ll_seq,
+                    "is_active": master_is_active,
+                    "populate_modified_on_create": master_populate_modified_on_create,
+                },
+            },
+            trace_params=pipeline_params,
+            fn=_exec,
+        )
+
+    @staticmethod
+    def _rest_with_ticket_refresh(
+        session: OtcsSession,
+        otcs_ticket: str,
+        call_fn: Callable[[str], TResult],
+    ) -> tuple[TResult, str]:
+        """Run an OTCS REST v2 operation and refresh OTCSTicket once on HTTP 401/AuthError."""
+        try:
+            return call_fn(otcs_ticket), otcs_ticket
+        except AuthError:
+            refreshed = session.authenticate_rest()
+            return call_fn(refreshed), refreshed
+
+    def _find_v2_child_node_id(
+        self,
+        session: OtcsSession,
+        connection: ConnectionConfig,
+        *,
+        otcs_ticket: str,
+        parent_id: str,
+        target_name: str,
+        expected_type: int | None = None,
+        step_name: str = "v2_list_children",
+    ) -> tuple[str | None, str]:
+        url = connection.otcs_v2_node_children_url(parent_id)
+        params: dict[str, str] = {"limit": "100", "where_name": target_name}
+        if expected_type is not None:
+            params["where_type"] = str(expected_type)
+
+        def _call(ticket: str) -> str | None:
+            body, status_code = session.get_rest_json(
+                url,
+                step_name=step_name,
+                headers={"OTCSTicket": ticket, "Accept": "application/json"},
+                params=params,
+            )
+            return parse_v2_node_children_find_id(
+                body,
+                target_name=target_name,
+                expected_type=expected_type,
+                status_code=status_code,
+            )
+
+        return self._rest_with_ticket_refresh(session, otcs_ticket, _call)
+
+    def _resolve_copy_target_name(
+        self,
+        session: OtcsSession,
+        connection: ConnectionConfig,
+        *,
+        otcs_ticket: str,
+        original_id: str,
+        target_name: str | None,
+        dup_exc: Exception,
+    ) -> tuple[str, str]:
+        if target_name:
+            return target_name, otcs_ticket
+        match = re.search(r"name\s+['\"]([^'\"]+)['\"]", str(dup_exc), re.IGNORECASE)
+        if match and match.group(1).strip():
+            return match.group(1).strip(), otcs_ticket
+        url = f"{connection.otcs_v2_nodes_url}/{quote(str(original_id), safe='')}"
+
+        def _call(ticket: str) -> str:
+            body, status_code = session.get_rest_json(
+                url,
+                step_name="00_017b_get_original_node",
+                headers={"OTCSTicket": ticket, "Accept": "application/json"},
+            )
+            return parse_v2_node_response(
+                body,
+                status_code=status_code,
+                step="00_017b_get_original_node",
+            ).name
+
+        return self._rest_with_ticket_refresh(session, otcs_ticket, _call)
+
+    @audit_function(
+        "Orchestrator._create_folder_in_session",
+        params_extractor=lambda self, *, session, connection, otcs_ticket, parent_id, folder_name, on_exists, start_time: {
+            "parent_id": parent_id,
+            "folder_name": folder_name,
+            "on_exists": on_exists,
+            "otcsticket": otcs_ticket,
+        },
+        response_extractor=lambda res: {"folder_result": res[0]},
+    )
+    def _create_folder_in_session(
+        self,
+        *,
+        session: OtcsSession,
+        connection: ConnectionConfig,
+        otcs_ticket: str,
+        parent_id: str,
+        folder_name: str,
+        on_exists: str,
+        start_time: float,
+    ) -> tuple[NodeOperationResult, str]:
+        """Step 2 (00_016): Create an OTCS Folder (type=0) inside parent_id via POST /api/v2/nodes."""
+        nodes_url = connection.otcs_v2_nodes_url
+        files = [
+            ("type", (None, "0")),
+            ("parent_id", (None, parent_id)),
+            ("name", (None, folder_name)),
+        ]
+
+        def _call(ticket: str) -> V2NodeResponse:
+            resp_text, status_code = session.post_rest_multipart(
+                nodes_url,
+                step_name="00_016_create_folder",
+                headers={"OTCSTicket": ticket, "Accept": "application/json"},
+                files=files,
+                audit_payload={"type": "0", "parent_id": parent_id, "name": folder_name},
+            )
+            return parse_v2_node_response(
+                resp_text, status_code=status_code, step="00_016_create_folder"
+            )
+
+        try:
+            parsed, latest_ticket = self._rest_with_ticket_refresh(
+                session, otcs_ticket, _call
+            )
+            return (
+                NodeOperationResult(
+                    status="created",
+                    node_id=parsed.node_id,
+                    name=parsed.name or folder_name,
+                    parent_id=parsed.parent_id or parent_id,
+                    node_type=parsed.node_type if parsed.node_type is not None else 0,
+                    type_name=parsed.type_name or "Folder",
+                    duration_seconds=round(time.monotonic() - start_time, 3),
+                ),
+                latest_ticket,
+            )
+        except OtcsServerError as exc:
+            if not is_duplicate_node_error(exc):
+                raise
+            if on_exists == "error":
+                raise TemplateExistsError(
+                    f"Folder '{folder_name}' already exists under parent {parent_id}."
+                ) from exc
+            existing_id, latest_ticket = self._find_v2_child_node_id(
+                session,
+                connection,
+                otcs_ticket=otcs_ticket,
+                parent_id=parent_id,
+                target_name=folder_name,
+                expected_type=0,
+                step_name="00_016b_find_existing_folder",
+            )
+            if not existing_id:
+                raise TemplateNotFoundError(
+                    f"Folder '{folder_name}' reportedly exists under {parent_id} "
+                    f"but could not be found in children listing."
+                ) from exc
+            return (
+                NodeOperationResult(
+                    status="reused",
+                    node_id=existing_id,
+                    name=folder_name,
+                    parent_id=parent_id,
+                    node_type=0,
+                    type_name="Folder",
+                    duration_seconds=round(time.monotonic() - start_time, 3),
+                ),
+                latest_ticket,
+            )
+
+    @audit_function(
+        "Orchestrator._copy_node_in_session",
+        params_extractor=lambda self, *, session, connection, otcs_ticket, original_id, parent_id, target_name=None, expected_type=None, on_exists="reuse", start_time=0.0: {
+            "original_id": original_id,
+            "parent_id": parent_id,
+            "target_name": target_name,
+            "expected_type": expected_type,
+            "on_exists": on_exists,
+            "otcsticket": otcs_ticket,
+        },
+        response_extractor=lambda res: {"copy_result": res[0]},
+    )
+    def _copy_node_in_session(
+        self,
+        *,
+        session: OtcsSession,
+        connection: ConnectionConfig,
+        otcs_ticket: str,
+        original_id: str,
+        parent_id: str,
+        target_name: str | None = None,
+        expected_type: int | None = None,
+        on_exists: str = "reuse",
+        start_time: float = 0.0,
+    ) -> tuple[NodeOperationResult, str]:
+        """Step 10 (00_017): Copy an OTCS node (e.g. Dashboard WebReport) into parent_id."""
+        nodes_url = connection.otcs_v2_nodes_url
+        files: list[tuple[str, Any]] = [
+            ("original_id", (None, original_id)),
+            ("parent_id", (None, parent_id)),
+        ]
+        audit_payload: dict[str, Any] = {"original_id": original_id, "parent_id": parent_id}
+        if target_name:
+            files.append(("name", (None, target_name)))
+            audit_payload["name"] = target_name
+
+        def _call(ticket: str) -> V2NodeResponse:
+            resp_text, status_code = session.post_rest_multipart(
+                nodes_url,
+                step_name="00_017_copy_dashboard_webreport",
+                headers={"OTCSTicket": ticket, "Accept": "application/json"},
+                files=files,
+                audit_payload=audit_payload,
+            )
+            return parse_v2_node_response(
+                resp_text,
+                status_code=status_code,
+                step="00_017_copy_dashboard_webreport",
+            )
+
+        try:
+            parsed, latest_ticket = self._rest_with_ticket_refresh(
+                session, otcs_ticket, _call
+            )
+            return (
+                NodeOperationResult(
+                    status="copied",
+                    node_id=parsed.node_id,
+                    name=parsed.name or target_name or "",
+                    parent_id=parsed.parent_id or parent_id,
+                    node_type=parsed.node_type,
+                    type_name=parsed.type_name or "WebReport",
+                    original_id=original_id,
+                    duration_seconds=round(time.monotonic() - start_time, 3),
+                ),
+                latest_ticket,
+            )
+        except OtcsServerError as exc:
+            if not is_duplicate_node_error(exc):
+                raise
+            if on_exists == "error":
+                raise TemplateExistsError(
+                    f"Node copy from original_id={original_id} already exists in folder {parent_id}."
+                ) from exc
+            resolved_name, latest_ticket = self._resolve_copy_target_name(
+                session,
+                connection,
+                otcs_ticket=otcs_ticket,
+                original_id=original_id,
+                target_name=target_name,
+                dup_exc=exc,
+            )
+            existing_id, latest_ticket = self._find_v2_child_node_id(
+                session,
+                connection,
+                otcs_ticket=latest_ticket,
+                parent_id=parent_id,
+                target_name=resolved_name,
+                expected_type=expected_type,
+                step_name="00_017c_find_copied_node",
+            )
+            if not existing_id:
+                raise TemplateNotFoundError(
+                    f"Copied node '{resolved_name}' reportedly exists in folder {parent_id} "
+                    f"but could not be found in children listing."
+                ) from exc
+            return (
+                NodeOperationResult(
+                    status="reused",
+                    node_id=existing_id,
+                    name=resolved_name,
+                    parent_id=parent_id,
+                    node_type=expected_type,
+                    type_name="WebReport",
+                    original_id=original_id,
+                    duration_seconds=round(time.monotonic() - start_time, 3),
+                ),
+                latest_ticket,
+            )
+
+    @audit_function(
+        "Orchestrator._upload_document_in_session",
+        params_extractor=lambda self, *, session, connection, otcs_ticket, parent_id, filename, content_text, content_type="text/plain", on_exists="update_version", start_time=0.0: {
+            "parent_id": parent_id,
+            "filename": filename,
+            "content_type": content_type,
+            "content_bytes": len((content_text or "").encode("utf-8")),
+            "content_sha256": hashlib.sha256((content_text or "").encode("utf-8")).hexdigest()[:12],
+            "on_exists": on_exists,
+            "otcsticket": otcs_ticket,
+        },
+        response_extractor=lambda res: {"document_result": res[0]},
+    )
+    def _upload_document_in_session(
+        self,
+        *,
+        session: OtcsSession,
+        connection: ConnectionConfig,
+        otcs_ticket: str,
+        parent_id: str,
+        filename: str,
+        content_text: str,
+        content_type: str = "text/plain",
+        on_exists: str = "update_version",
+        start_time: float = 0.0,
+    ) -> tuple[NodeOperationResult, str]:
+        """Step 11 (00_018): Upload a text/JSON document (type=144) into parent_id via POST /api/v2/nodes."""
+        content_bytes = content_text.encode("utf-8")
+        content_sha256 = hashlib.sha256(content_bytes).hexdigest()[:12]
+        nodes_url = connection.otcs_v2_nodes_url
+        files = [
+            ("type", (None, "144")),
+            ("parent_id", (None, parent_id)),
+            ("name", (None, filename)),
+            ("file", (filename, content_bytes, content_type)),
+        ]
+
+        def _call(ticket: str) -> V2NodeResponse:
+            resp_text, status_code = session.post_rest_multipart(
+                nodes_url,
+                step_name="00_018_create_config_text_file",
+                headers={"OTCSTicket": ticket, "Accept": "application/json"},
+                files=files,
+                audit_payload={
+                    "type": "144",
+                    "parent_id": parent_id,
+                    "name": filename,
+                    "content_type": content_type,
+                    "content_bytes": len(content_bytes),
+                    "content_sha256": content_sha256,
+                },
+            )
+            return parse_v2_node_response(
+                resp_text,
+                status_code=status_code,
+                step="00_018_create_config_text_file",
+            )
+
+        try:
+            parsed, latest_ticket = self._rest_with_ticket_refresh(
+                session, otcs_ticket, _call
+            )
+            return (
+                NodeOperationResult(
+                    status="created",
+                    node_id=parsed.node_id,
+                    name=parsed.name or filename,
+                    parent_id=parsed.parent_id or parent_id,
+                    node_type=parsed.node_type if parsed.node_type is not None else 144,
+                    type_name=parsed.type_name or "Document",
+                    duration_seconds=round(time.monotonic() - start_time, 3),
+                ),
+                latest_ticket,
+            )
+        except OtcsServerError as exc:
+            if not is_duplicate_node_error(exc):
+                raise
+            if on_exists == "error":
+                raise TemplateExistsError(
+                    f"Document '{filename}' already exists in folder {parent_id}."
+                ) from exc
+            existing_id, latest_ticket = self._find_v2_child_node_id(
+                session,
+                connection,
+                otcs_ticket=otcs_ticket,
+                parent_id=parent_id,
+                target_name=filename,
+                expected_type=144,
+                step_name="00_018b_find_existing_config_file",
+            )
+            if not existing_id:
+                raise TemplateNotFoundError(
+                    f"Document '{filename}' reportedly exists in folder {parent_id} "
+                    f"but could not be found in children listing."
+                ) from exc
+            if on_exists == "reuse":
+                return (
+                    NodeOperationResult(
+                        status="reused",
+                        node_id=existing_id,
+                        name=filename,
+                        parent_id=parent_id,
+                        node_type=144,
+                        type_name="Document",
+                        duration_seconds=round(time.monotonic() - start_time, 3),
+                    ),
+                    latest_ticket,
+                )
+
+            versions_url = connection.otcs_node_versions_url(existing_id)
+            ver_files = [("file", (filename, content_bytes, content_type))]
+
+            def _ver_call(ticket: str) -> Any:
+                ver_text, ver_status = session.post_rest_multipart(
+                    versions_url,
+                    step_name="00_018c_update_config_text_version",
+                    headers={"OTCSTicket": ticket, "Accept": "application/json"},
+                    files=ver_files,
+                    audit_payload={
+                        "node_id": existing_id,
+                        "filename": filename,
+                        "content_type": content_type,
+                        "content_bytes": len(content_bytes),
+                        "content_sha256": content_sha256,
+                    },
+                )
+                return parse_add_webreport_version_response(
+                    ver_text, status_code=ver_status, expected_id=existing_id
+                )
+
+            _, latest_ticket = self._rest_with_ticket_refresh(
+                session, latest_ticket, _ver_call
+            )
+            return (
+                NodeOperationResult(
+                    status="version_updated",
+                    node_id=existing_id,
+                    name=filename,
+                    parent_id=parent_id,
+                    node_type=144,
+                    type_name="Document",
+                    duration_seconds=round(time.monotonic() - start_time, 3),
+                ),
+                latest_ticket,
+            )
+
+    @staticmethod
+    def _build_v2_config_document_payload(
+        *,
+        root_parent_folder_id: str,
+        created_folder_id: str,
+        created_folder_name: str,
+        template_obj_id: str,
+        template_name: str,
+        form_obj_id: str,
+        form_name: str,
+        webreport_view_id: str,
+        webreport_view_name: str,
+        dashboard_id: str,
+        dashboard_name: str,
+        main_table_name: str,
+        table_published: bool,
+        table_verified: bool,
+        sql_res: SqlOutputResponse,
+        painter_snapshot: ParsedPainterForm,
+        attr_items: list[AttributeExecutionItem],
+        extra_data: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Build sanitized JSON configuration artifact (Request 59) without credentials or tokens."""
+        by_attr_id: dict[str, AttributeExecutionItem] = {}
+        by_parent_name: dict[tuple[str, str], AttributeExecutionItem] = {}
+        for item in attr_items:
+            if item.attr_id:
+                by_attr_id[item.attr_id] = item
+            by_parent_name[(item.parent_id, item.name.lower())] = item
+
+        def _match_exec_item(attr: Any) -> AttributeExecutionItem | None:
+            if attr.attr_id in by_attr_id:
+                return by_attr_id[attr.attr_id]
+            return by_parent_name.get((attr.parent_id, attr.name.lower()))
+
+        set_ids = {attr.attr_id for attr in painter_snapshot.attributes if attr.is_set}
+        root_fields_info: list[dict[str, Any]] = []
+        sets_by_parent: dict[str, dict[str, Any]] = {}
+        set_child_fields: dict[str, list[dict[str, Any]]] = {}
+        enriched_all: list[dict[str, Any]] = []
+
+        for attr in painter_snapshot.attributes:
+            matched = _match_exec_item(attr)
+            entry: dict[str, Any] = {
+                "attr_id": attr.attr_id,
+                "name": attr.name,
+                "parent_id": attr.parent_id,
+                "is_set": attr.is_set,
+                "set_parent_id": attr.set_parent_id,
+                "type_label": attr.type_label,
+                "type_key": matched.type_key if matched else None,
+                "attr_type_code": matched.attr_type_code if matched else None,
+                "cache_id": matched.cache_id if matched else None,
+                "rows_info": attr.rows_info,
+                "required": attr.required,
+                "details": attr.details,
+                "index": attr.index,
+                "sub_index": attr.sub_index,
+                "index_path": attr.index_path,
+            }
+            enriched_all.append(entry)
+            if attr.is_set:
+                set_entry = dict(entry)
+                set_entry["fields"] = []
+                sets_by_parent[attr.attr_id] = set_entry
+            elif attr.set_parent_id is not None or attr.parent_id in set_ids or attr.parent_id != "1":
+                owner_set_id = attr.set_parent_id or attr.parent_id
+                set_child_fields.setdefault(owner_set_id, []).append(entry)
+            else:
+                root_fields_info.append(entry)
+
+        sets_info: list[dict[str, Any]] = []
+        for set_id, set_entry in sets_by_parent.items():
+            set_entry["fields"] = set_child_fields.pop(set_id, [])
+            sets_info.append(set_entry)
+        for orphan_set_id, orphan_fields in set_child_fields.items():
+            sets_info.append({"attr_id": orphan_set_id, "fields": orphan_fields})
+
+        raw_tables = [t.to_dict() for t in sql_res.tables]
+        if not raw_tables:
+            raw_tables = [
+                {
+                    "table_name": main_table_name,
+                    "table_type": "main",
+                    "fields": [],
+                    "columns": [],
+                    "select_sql": f"SELECT * FROM {main_table_name}",
+                }
+            ]
+
+        payload: dict[str, Any] = {
+            "schema_version": "2.0",
+            "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "parent_id": root_parent_folder_id,
+            "folder_id": created_folder_id,
+            "folder_name": created_folder_name,
+            "template_id": template_obj_id,
+            "template_name": template_name,
+            "form_id": form_obj_id,
+            "form_name": form_name,
+            "webreport_view_id": webreport_view_id,
+            "webreport_view_name": webreport_view_name,
+            "dashboard_id": dashboard_id,
+            "dashboard_name": dashboard_name,
+            "tables": {
+                "main_table_name": main_table_name,
+                "table_published": table_published,
+                "table_verified": table_verified,
+                "table_count": len(raw_tables),
+                "table_names": [
+                    str(t.get("table_name")) for t in raw_tables if t.get("table_name")
+                ],
+                "all_tables": raw_tables,
+            },
+            "template_info": {
+                "template_obj_id": template_obj_id,
+                "template_name": template_name,
+                "field_count": len(enriched_all),
+                "root_fields": root_fields_info,
+                "sets": sets_info,
+                "all_attributes": enriched_all,
+            },
+        }
+        if extra_data:
+            payload["metadata"] = sanitize_for_audit(extra_data)
+        return payload
+
+    @staticmethod
+    def _build_master_form_fields(
+        *,
+        master_parsed: ParsedEditForm,
+        connection: ConnectionConfig,
+        root_parent_folder_id: str,
+        created_folder_id: str,
+        template_obj_id: str,
+        template_name: str,
+        form_obj_id: str,
+        form_name: str,
+        webreport_obj_id: str,
+        webreport_name: str,
+        config_file_id: str,
+        copied_webreport_id: str,
+        main_table_name: str,
+        field_count: int,
+        painter_snapshot: ParsedPainterForm,
+        master_ll_seq: int | None,
+        master_is_active: str | bool,
+        populate_modified_on_create: bool,
+        master_fields_overrides: dict[str, Any] | None,
+        start_time: float,
+    ) -> dict[str, Any]:
+        """Adapt runtime IDs and user/timestamp values dynamically to the Master Form's live schema."""
+        user_info = master_parsed.current_user or {}
+        raw_uid = str(user_info.get("id") or "").strip()
+        raw_uname = str(user_info.get("name") or connection.username or "").strip()
+        now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+        def _adapt_user(ctrl: FormControlField) -> Any:
+            if ctrl.field_type == "user":
+                if raw_uid and raw_uname:
+                    return {"id": raw_uid, "name": raw_uname}
+                if raw_uid.isdigit():
+                    return raw_uid
+                return None
+            if ctrl.field_type == "integer":
+                return int(raw_uid) if raw_uid.isdigit() else None
+            return raw_uid or raw_uname or None
+
+        def _adapt_active(ctrl: FormControlField, value: str | bool) -> Any:
+            if ctrl.field_type == "checkbox":
+                if isinstance(value, bool):
+                    return value
+                return str(value).strip().lower() in ("1", "true", "yes", "on", "y")
+            if isinstance(value, bool):
+                return "true" if value else "false"
+            return str(value)
+
+        def _adapt_timestamp(ctrl: FormControlField) -> Any:
+            return now_str
+
+        field_summary_names = ", ".join(a.name for a in painter_snapshot.attributes)
+        include_modified = master_ll_seq is not None or populate_modified_on_create
+
+        scalar_candidates: dict[str, Any] = {
+            # scsfb_form_master (master_form_Audit_tem_info.json) primary column names
+            "root_id": root_parent_folder_id,
+            "folder_id": created_folder_id,
+            "template_id": template_obj_id,
+            "form_id": form_obj_id,
+            "custom_view_wrid": webreport_obj_id,
+            "config_text_fileid": config_file_id,
+            "dashboard_wrid": copied_webreport_id,
+            "main_template_tblname": main_table_name,
+            # Alternate / legacy master form column aliases
+            "parent_folder_id": created_folder_id,
+            "form_template_id": template_obj_id,
+            "form_template_name": template_name,
+            "form_name": form_name,
+            "form_view_id": webreport_obj_id,
+            "form_view_name": webreport_name,
+            "webreport_id": webreport_obj_id,
+            "webreport_name": webreport_name,
+            "dashboard_id": copied_webreport_id,
+            "config_file_id": config_file_id,
+            "sql_table_name": main_table_name,
+            "total_fields_created": field_count,
+            "time_taken_to_create": round(time.monotonic() - start_time, 3),
+            "fields": field_summary_names,
+        }
+
+        fields_data: dict[str, Any] = {}
+        for ctrl in master_parsed.root_fields:
+            key_lower = ctrl.field_name.strip().lower()
+            if key_lower == "is_active":
+                fields_data[ctrl.field_name] = _adapt_active(ctrl, master_is_active)
+            elif key_lower == "created_by":
+                adapted = _adapt_user(ctrl)
+                if adapted is not None:
+                    fields_data[ctrl.field_name] = adapted
+            elif key_lower == "created_on":
+                fields_data[ctrl.field_name] = _adapt_timestamp(ctrl)
+            elif key_lower == "modified_by":
+                if include_modified:
+                    adapted = _adapt_user(ctrl)
+                    if adapted is not None:
+                        fields_data[ctrl.field_name] = adapted
+            elif key_lower in ("updated_on", "modified_on"):
+                if include_modified:
+                    fields_data[ctrl.field_name] = _adapt_timestamp(ctrl)
+            elif key_lower in scalar_candidates:
+                val = scalar_candidates[key_lower]
+                if ctrl.field_type == "integer" and not isinstance(val, int):
+                    text_val = str(val).strip()
+                    if text_val.isdigit():
+                        fields_data[ctrl.field_name] = int(text_val)
+                else:
+                    fields_data[ctrl.field_name] = val
+
+        if master_fields_overrides:
+            ctrl_by_id = {c.field_id: c for c in master_parsed.root_fields}
+            ctrl_by_name = {c.field_name: c for c in master_parsed.root_fields}
+            ctrl_by_lower = {c.field_name.lower(): c for c in master_parsed.root_fields}
+            for ov_key, ov_val in master_fields_overrides.items():
+                matched_ctrl = (
+                    ctrl_by_id.get(ov_key)
+                    or ctrl_by_name.get(ov_key)
+                    or ctrl_by_lower.get(str(ov_key).strip().lower())
+                )
+                if matched_ctrl is not None:
+                    if matched_ctrl.field_name.lower() == "is_active":
+                        fields_data[matched_ctrl.field_name] = _adapt_active(
+                            matched_ctrl,
+                            ov_val if isinstance(ov_val, (bool, str)) else str(ov_val),
+                        )
+                    else:
+                        fields_data[matched_ctrl.field_name] = ov_val
+                else:
+                    # Pass unknown key through so split_fields_and_sets fails explicitly
+                    fields_data[ov_key] = ov_val
+
+        return fields_data
+
     @audit_function(
         "Orchestrator._create_webreport_view_in_session",
         params_extractor=lambda self, *, session, connection, obj_id, template_name, parent_folder_id, webreport_name, comment, reportview_list, on_exists, latest_token, start_time: {
@@ -2942,6 +4164,39 @@ class TemplateOrchestrator:
             ll_seq=ll_seq,
             step_name=step_load,
         )
+        return self._submit_loaded_form_record(
+            session=session,
+            connection=connection,
+            parsed=parsed,
+            form_id=form_id,
+            parent_folder_id=parent_folder_id,
+            ll_seq=ll_seq,
+            fields_data=fields_data,
+            sets_data=sets_data,
+            replace_set_rows=replace_set_rows,
+            dry_run=dry_run,
+            submit_step_name="00_014_submit_form",
+            start_time=start_time,
+        )
+
+    def _submit_loaded_form_record(
+        self,
+        *,
+        session: OtcsSession,
+        connection: ConnectionConfig,
+        parsed: ParsedEditForm,
+        form_id: str,
+        parent_folder_id: str | None,
+        ll_seq: int | None,
+        fields_data: dict[str, Any] | None,
+        sets_data: dict[str, list[dict[str, Any]]] | None,
+        replace_set_rows: bool,
+        dry_run: bool,
+        submit_step_name: str,
+        start_time: float,
+    ) -> FormSubmitExecutionResult:
+        """Validate/normalize and submit an already-loaded ParsedEditForm record."""
+        mode = "update" if ll_seq is not None else "create"
         norm_fields, norm_sets = split_fields_and_sets(
             parsed,
             fields_data=fields_data,
@@ -3016,7 +4271,7 @@ class TemplateOrchestrator:
         )
         submit_html = session.post_form(
             dispatch_items,
-            step_name="00_014_submit_form",
+            step_name=submit_step_name,
         )
         submit_res = parse_form_submit_response(submit_html)
         effective_seq = parsed.ll_seq if parsed.ll_seq is not None else ll_seq
@@ -3360,6 +4615,187 @@ class TemplateOrchestrator:
             qualified_fn="otcs_form_gen.engine.orchestrator.TemplateOrchestrator.list_form_data",
             target_name=target,
             parent_folder_id=parent_folder_id,
+            sanitized_input={"connection": connection, **params_summary, "execution": exec_cfg},
+            trace_params=params_summary,
+            fn=_exec,
+        )
+
+    def create_folder(
+        self,
+        connection: ConnectionConfig,
+        *,
+        parent_id: str,
+        folder_name: str,
+        on_exists: str = "reuse",
+        execution: ExecutionConfig | None = None,
+    ) -> NodeOperationResult:
+        """Standalone operation (00_016): create or reuse an OTCS folder via REST v2."""
+        exec_cfg = execution or ExecutionConfig.from_env()
+
+        def _exec() -> NodeOperationResult:
+            start = time.monotonic()
+            if exec_cfg.dry_run:
+                return NodeOperationResult(
+                    status="would_create",
+                    node_id=None,
+                    name=folder_name,
+                    parent_id=parent_id,
+                    node_type=0,
+                    type_name="Folder",
+                    dry_run=True,
+                    duration_seconds=round(time.monotonic() - start, 3),
+                )
+            with OtcsSession(connection, exec_cfg, transport=self._transport) as session:
+                ticket = session.authenticate_rest()
+                res, _ = self._create_folder_in_session(
+                    session=session,
+                    connection=connection,
+                    otcs_ticket=ticket,
+                    parent_id=parent_id,
+                    folder_name=folder_name,
+                    on_exists=on_exists,
+                    start_time=start,
+                )
+                return res
+
+        params_summary = {
+            "parent_id": parent_id,
+            "folder_name": folder_name,
+            "on_exists": on_exists,
+            "dry_run": exec_cfg.dry_run,
+        }
+        return self._run_with_audit(
+            connection=connection,
+            exec_cfg=exec_cfg,
+            operation="Orchestrator.create_folder",
+            qualified_fn="otcs_form_gen.engine.orchestrator.TemplateOrchestrator.create_folder",
+            target_name=folder_name,
+            parent_folder_id=parent_id,
+            sanitized_input={"connection": connection, **params_summary, "execution": exec_cfg},
+            trace_params=params_summary,
+            fn=_exec,
+        )
+
+    def copy_node(
+        self,
+        connection: ConnectionConfig,
+        *,
+        original_id: str,
+        parent_id: str,
+        target_name: str | None = None,
+        expected_type: int | None = None,
+        on_exists: str = "reuse",
+        execution: ExecutionConfig | None = None,
+    ) -> NodeOperationResult:
+        """Standalone operation (00_017): copy an OTCS node (e.g. WebReport) via REST v2."""
+        exec_cfg = execution or ExecutionConfig.from_env()
+        target = target_name or f"copy_of_{original_id}"
+
+        def _exec() -> NodeOperationResult:
+            start = time.monotonic()
+            if exec_cfg.dry_run:
+                return NodeOperationResult(
+                    status="would_copy",
+                    node_id=None,
+                    name=target_name or "",
+                    parent_id=parent_id,
+                    node_type=expected_type,
+                    original_id=original_id,
+                    dry_run=True,
+                    duration_seconds=round(time.monotonic() - start, 3),
+                )
+            with OtcsSession(connection, exec_cfg, transport=self._transport) as session:
+                ticket = session.authenticate_rest()
+                res, _ = self._copy_node_in_session(
+                    session=session,
+                    connection=connection,
+                    otcs_ticket=ticket,
+                    original_id=original_id,
+                    parent_id=parent_id,
+                    target_name=target_name,
+                    expected_type=expected_type,
+                    on_exists=on_exists,
+                    start_time=start,
+                )
+                return res
+
+        params_summary = {
+            "original_id": original_id,
+            "parent_id": parent_id,
+            "target_name": target_name,
+            "expected_type": expected_type,
+            "on_exists": on_exists,
+            "dry_run": exec_cfg.dry_run,
+        }
+        return self._run_with_audit(
+            connection=connection,
+            exec_cfg=exec_cfg,
+            operation="Orchestrator.copy_node",
+            qualified_fn="otcs_form_gen.engine.orchestrator.TemplateOrchestrator.copy_node",
+            target_name=target,
+            parent_folder_id=parent_id,
+            sanitized_input={"connection": connection, **params_summary, "execution": exec_cfg},
+            trace_params=params_summary,
+            fn=_exec,
+        )
+
+    def upload_document(
+        self,
+        connection: ConnectionConfig,
+        *,
+        parent_id: str,
+        filename: str,
+        content_text: str,
+        content_type: str = "text/plain",
+        on_exists: str = "update_version",
+        execution: ExecutionConfig | None = None,
+    ) -> NodeOperationResult:
+        """Standalone operation (00_018): upload a document (type=144) into parent_id via REST v2."""
+        exec_cfg = execution or ExecutionConfig.from_env()
+
+        def _exec() -> NodeOperationResult:
+            start = time.monotonic()
+            if exec_cfg.dry_run:
+                return NodeOperationResult(
+                    status="would_upload",
+                    node_id=None,
+                    name=filename,
+                    parent_id=parent_id,
+                    node_type=144,
+                    type_name="Document",
+                    dry_run=True,
+                    duration_seconds=round(time.monotonic() - start, 3),
+                )
+            with OtcsSession(connection, exec_cfg, transport=self._transport) as session:
+                ticket = session.authenticate_rest()
+                res, _ = self._upload_document_in_session(
+                    session=session,
+                    connection=connection,
+                    otcs_ticket=ticket,
+                    parent_id=parent_id,
+                    filename=filename,
+                    content_text=content_text,
+                    content_type=content_type,
+                    on_exists=on_exists,
+                    start_time=start,
+                )
+                return res
+
+        params_summary = {
+            "parent_id": parent_id,
+            "filename": filename,
+            "content_type": content_type,
+            "content_bytes": len(content_text.encode("utf-8")),
+            "on_exists": on_exists,
+            "dry_run": exec_cfg.dry_run,
+        }
+        return self._run_with_audit(
+            connection=connection,
+            exec_cfg=exec_cfg,
+            operation="Orchestrator.upload_document",
+            qualified_fn="otcs_form_gen.engine.orchestrator.TemplateOrchestrator.upload_document",
+            target_name=filename,
+            parent_folder_id=parent_id,
             sanitized_input={"connection": connection, **params_summary, "execution": exec_cfg},
             trace_params=params_summary,
             fn=_exec,

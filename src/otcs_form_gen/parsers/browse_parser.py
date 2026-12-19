@@ -14,6 +14,7 @@ from otcs_form_gen.parsers.common import (
     extract_secure_request_token,
     find_form,
     parse_html,
+    raise_if_otcs_error_page,
 )
 
 
@@ -96,9 +97,21 @@ def parse_browse_page(html_text: str) -> BrowsePageData:
     """Parse DataStringToVariables JSON and BrowseViewFrm token from an OTCS browse page."""
     doc = parse_html(html_text)
     token = extract_secure_request_token(doc, preferred_forms=("BrowseViewFrm",))
+    browse_form = find_form(doc, "BrowseViewFrm")
 
     js_payload = _extract_js_string_arg(html_text)
     if js_payload is None:
+        raise_if_otcs_error_page(doc, step="browse_folder")
+        if browse_form is not None:
+            folder_name = extract_hidden_inputs(browse_form).get("name", "").strip()
+            return BrowsePageData(
+                current_page=0,
+                total_pages=1,
+                total_count=0,
+                rows=[],
+                secure_request_token=token,
+                folder_name=folder_name,
+            )
         raise FormParseError(
             "Expected DataStringToVariables payload not found in browse HTML: "
             + extract_error_summary(doc)
@@ -127,7 +140,6 @@ def parse_browse_page(html_text: str) -> BrowsePageData:
         )
 
     folder_name = ""
-    browse_form = find_form(doc, "BrowseViewFrm")
     if browse_form is not None:
         folder_name = extract_hidden_inputs(browse_form).get("name", "").strip()
 
