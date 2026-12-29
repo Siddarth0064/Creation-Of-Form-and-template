@@ -1,7 +1,13 @@
 {
   "folder": {
     "name": "Qualification_Package_V2",
-    "on_exists": "reuse"
+    "on_exists": "reuse",
+    "validate_unique": true
+  },
+  "attachments_folder": {
+    "name": "Attachments",
+    "on_exists": "reuse",
+    "enabled": true
   },
   "template": {
     "name": "Sample_Generated_Template_V2",
@@ -12,6 +18,7 @@
     {
       "type": "text_field",
       "name": "EmployeeName",
+      "label": "Employee Name",
       "required": true,
       "options": {
         "length": 64,
@@ -21,6 +28,7 @@
     {
       "type": "date_field",
       "name": "JoiningDate",
+      "label": "Joining Date",
       "required": true,
       "order_after": "EmployeeName",
       "options": {
@@ -31,6 +39,7 @@
     {
       "type": "text_multiline",
       "name": "AddressNotes",
+      "label": "Address & Notes",
       "required": false,
       "order_after": "JoiningDate",
       "options": {
@@ -41,6 +50,7 @@
     {
       "type": "user_field",
       "name": "AssignedOwner",
+      "label": "Assigned Owner",
       "required": false,
       "order_after": "AddressNotes",
       "options": {
@@ -50,6 +60,7 @@
     {
       "type": "integer_field",
       "name": "YearsExperience",
+      "label": "Years of Experience",
       "required": false,
       "order_after": "AssignedOwner"
     }
@@ -57,6 +68,7 @@
   "sets": [
     {
       "name": "WorkHistory",
+      "label": "Work History",
       "num_rows": 1,
       "max_rows": 10,
       "fixed_rows": false,
@@ -65,6 +77,7 @@
         {
           "type": "text_field",
           "name": "CompanyName",
+          "label": "Company Name",
           "required": true,
           "options": {
             "length": 64,
@@ -74,6 +87,7 @@
         {
           "type": "date_field",
           "name": "StartDate",
+          "label": "Start Date",
           "required": false,
           "order_after": "CompanyName",
           "options": {
@@ -84,6 +98,7 @@
         {
           "type": "integer_field",
           "name": "TeamSize",
+          "label": "Team Size",
           "required": false,
           "order_after": "StartDate"
         }
@@ -92,7 +107,8 @@
   ],
   "table": {
     "sql_table_name": "qual_pkg_v2_tbl",
-    "verify": true
+    "verify": true,
+    "validate_unique": true
   },
   "webreport": {
     "name": "Qualification_Custom_WR_V2",

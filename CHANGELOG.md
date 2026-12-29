@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.16.0] - 2026-12-29
+
+### Added
+- **`POST /api/v2/template-form/create` Pre-Validation, `Attachments` Subfolder, Optional SQL/`BlobData` Mode & Config-Only Field/Set Labels**:
+  - **Step 1b Pre-Creation Root Folder Validation (`10_verifying_node_alredy_present_or_Not`)**: Added `otcs_v1_validate_names_url` (`config/models.py`), `parse_validate_node_names_response` (`parsers/node_parser.py`), `OtcsSession.post_rest_form` (`client/session.py`), and `TemplateOrchestrator.validate_node_names` / `_validate_node_names_in_session` to fail fast (`HTTP 409`) via `POST /api/v1/validation/nodes/names` before creating any package folder when `folder.validate_unique=true`.
+  - **Step 1c Pre-Creation SQL Table Validation (`10.2_verify_table_name`)**: Added `otcs_node_output_url` (`config/models.py`), `parse_verify_table_name_response` (`parsers/node_parser.py`), `.env` setting `OTCS_VERIFY_TABLE_WEBR_ID`, and `TemplateOrchestrator.validate_table_name` / `_validate_table_name_in_session` to check `POST /api/v1/nodes/{wr_id}/output` (`tableName=...`, `istablepresent`) immediately after folder validation when `table.sql_table_name` is present and `table.validate_unique=true`.
+  - **Optional SQL Table & Strict `submit_mechanism="3"` (`BlobData`) Rule**: Made `table` / `table.sql_table_name` optional in `V2TablePublishConfig` and `TemplateFormCreateV2Request` (`api/schemas.py`). When `sql_table_name` is omitted/blank, callers must set `form.submit_mechanism="3"` (or `3`), returning `HTTP 422` otherwise; skips Step 1c and Steps 6–7 (`CreateTable2`), sends `LL_SubmitMech="3"` when creating the Form (`_create_form_in_session`), and records `"BlobData"` in `configuration.txt` (`tables.storage_mode="blob_data"`) and Master Form `scsfb_form_master`.
+  - **Step 2b `"Attachments"` Subfolder Provisioning**: Added `AttachmentsFolderConfig` (`OTCS_ATTACHMENTS_FOLDER_NAME`, default `"Attachments"`, `on_exists="reuse"`) creating/reusing an `"Attachments"` subfolder inside Step 2's package folder and recording `attachments_folder_id`, `attachments_folder_name`, and `attachments_folder` in `TemplateFormV2ExecutionResult`, `configuration.txt`, and Master Form candidate mappings.
+  - **Config-Only Field & Set `label` / `labels` Metadata**: Added `BaseAttributeConfig.label` (`"labels"` alias, `str | dict | None`) without polluting `options` or OTCS template attribute payloads (`AttrCreate`/`attrcreate2`), emitting scoped `label` entries into `configuration.txt` (`template_info.root_fields[]`, `sets[]`, `sets[].fields[]`, `all_attributes[]`).
+  - Updated `configs/param.template_form_v2.sample.json`, `postman/OTCS_Form_Template_API.postman_collection.json` (added `"4c."` `BlobData` example), `docs/API_ENDPOINTS.md`, `README.md`, and unit/integration test suites (`tests/test_parsers.py`, `tests/test_models.py`, `tests/test_orchestrator_mocked.py`, `tests/test_api.py`, `tests/test_audit_log.py`) — leaving all `/api/v1/*` and `/template-form/create` routes unchanged.
+
 ## [0.15.0] - 2026-12-19
 
 ### Added

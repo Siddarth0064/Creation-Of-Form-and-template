@@ -52,6 +52,7 @@ _COMMON_FIELD_KEYS = frozenset(
     {
         "type",
         "name",
+        "label",
         "comment",
         "required",
         "show_in_search",
@@ -245,6 +246,15 @@ class ConnectionConfig(BaseModel):
         """Build OTCS REST v2 node children lookup URL (/api/v2/nodes/{node_id}/nodes)."""
         return f"{self.otcs_v2_nodes_url}/{str(node_id).strip()}/nodes"
 
+    @property
+    def otcs_v1_validate_names_url(self) -> str:
+        """Full OTCS REST v1 node-name validation URL (/api/v1/validation/nodes/names)."""
+        return f"{self.otcs_url.rstrip('/')}/api/v1/validation/nodes/names"
+
+    def otcs_node_output_url(self, node_id: str) -> str:
+        """Build OTCS REST v1 WebReport output URL (/api/v1/nodes/{node_id}/output)."""
+        return f"{self.otcs_url.rstrip('/')}/api/v1/nodes/{str(node_id).strip()}/output"
+
 
 class TemplateConfig(BaseModel):
     """Target Form Template metadata and creation policy."""
@@ -297,6 +307,7 @@ class BaseAttributeConfig(BaseModel):
 
     type: str = Field(..., min_length=1)
     name: str = Field(..., min_length=1, max_length=248)
+    label: str | dict[str, Any] | None = None
     comment: str = ""
     required: bool = False
     show_in_search: bool = True
@@ -316,6 +327,9 @@ class BaseAttributeConfig(BaseModel):
         if "type" in payload and isinstance(payload["type"], str):
             payload["type"] = normalize_type_name(payload["type"])
 
+        if "label" not in payload and "labels" in payload:
+            payload["label"] = payload.pop("labels")
+
         # Normalize legacy flat keys (e.g. length, format, valid_values) into options
         options = dict(payload.get("options") or {})
         for key in list(payload.keys()):
@@ -333,6 +347,23 @@ class BaseAttributeConfig(BaseModel):
         if payload.get("comment") is None:
             payload["comment"] = ""
         return payload
+
+    @field_validator("label", mode="before")
+    @classmethod
+    def _clean_label(cls, value: Any) -> str | dict[str, Any] | None:
+        if value is None:
+            return None
+        if isinstance(value, bool):
+            raise ValueError("Attribute 'label' must be a string or mapping, not boolean.")
+        if isinstance(value, dict):
+            cleaned: dict[str, Any] = {}
+            for k, v in value.items():
+                key_s = str(k).strip()
+                if key_s:
+                    cleaned[key_s] = v.strip() if isinstance(v, str) else v
+            return cleaned or None
+        text = str(value).strip()
+        return text or None
 
     @field_validator("name")
     @classmethod

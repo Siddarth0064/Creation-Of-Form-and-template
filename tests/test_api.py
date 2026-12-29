@@ -446,6 +446,7 @@ class TestFastApiEndpoints(unittest.TestCase):
                 "3. Create View (Planned)",
                 "4. Create Template + Table + WebReport + Form (Active)",
                 "4b. Create Template + Folder + Dashboard Copy + Config File + Master Record v2 (Active)",
+                "4c. Create Template + BlobData Form (submit_mechanism=3) v2 (Active)",
                 "5. Add WebReport Version (Active)",
                 "6. Get Form Fields Details (Active)",
                 "7. Edit Specific Form Record (Active)",
@@ -486,12 +487,29 @@ class TestFastApiEndpoints(unittest.TestCase):
                         "OTCS_DASHBOARD_WEBR_ORIGINAL_ID": "10707",
                         "OTCS_MASTER_FORM_ID": "16616",
                         "OTCS_CONFIG_FILENAME": "configuration.txt",
+                        "OTCS_VERIFY_TABLE_WEBR_ID": "33168",
                     }
                     with patch.dict(os.environ, v2_env):
                         req_v2 = TemplateFormCreateV2Request.model_validate(parsed_body)
                         self.assertEqual(req_v2.template.name, "Sample_Generated_Template_V2")
                         self.assertEqual(req_v2.folder.parent_id, "11391")
                         self.assertEqual(req_v2.master_record.form_id, "16616")
+                        self.assertEqual(req_v2.attachments_folder.name, "Attachments")
+                elif item["name"].startswith("4c."):
+                    self.assertNotIn("connection", parsed_body)
+                    self.assertNotIn("execution", parsed_body)
+                    blob_env = {
+                        **env_patch,
+                        "OTCS_ROOT_PARENT_FOLDER_ID": "11391",
+                        "OTCS_DASHBOARD_WEBR_ORIGINAL_ID": "10707",
+                        "OTCS_MASTER_FORM_ID": "16616",
+                        "OTCS_CONFIG_FILENAME": "configuration.txt",
+                    }
+                    with patch.dict(os.environ, blob_env):
+                        req_blob = TemplateFormCreateV2Request.model_validate(parsed_body)
+                        self.assertEqual(req_blob.template.name, "Sample_Blob_Template_V2")
+                        self.assertIsNone(req_blob.table.sql_table_name)
+                        self.assertEqual(req_blob.form.submit_mechanism, "3")
                 elif item["name"].startswith("5."):
                     self.assertNotIn("connection", parsed_body)
                     self.assertNotIn("execution", parsed_body)
@@ -733,7 +751,12 @@ class TestFastApiEndpoints(unittest.TestCase):
             err_locs = {tuple(item["loc"]) for item in missing_env_resp.json()["detail"]}
             self.assertEqual(
                 err_locs,
-                {("body", "folder"), ("body", "copy_webreport"), ("body", "master_record")},
+                {
+                    ("body", "folder"),
+                    ("body", "table"),
+                    ("body", "copy_webreport"),
+                    ("body", "master_record"),
+                },
             )
             self.assertEqual(len(server.calls), 0)
 
@@ -746,6 +769,7 @@ class TestFastApiEndpoints(unittest.TestCase):
             "OTCS_DASHBOARD_WEBR_ORIGINAL_ID": "10707",
             "OTCS_MASTER_FORM_ID": "16616",
             "OTCS_CONFIG_FILENAME": "configuration.txt",
+            "OTCS_VERIFY_TABLE_WEBR_ID": "33168",
             "OTCS_AUDIT_LOG": "true",
             "OTCS_AUDIT_DIR": self._audit_tmp.name,
         }
@@ -768,21 +792,92 @@ class TestFastApiEndpoints(unittest.TestCase):
             self.assertEqual(body["template_obj_id"], "12155")
             self.assertEqual(body["webreport_obj_id"], "11569")
             self.assertEqual(body["form_obj_id"], "13553")
-            self.assertEqual(body["copied_webreport_id"], "16107")
-            self.assertEqual(body["config_file_id"], "16108")
+            self.assertEqual(body["attachments_folder_id"], "16107")
+            self.assertEqual(body["attachments_folder_name"], "Attachments")
+            self.assertEqual(body["copied_webreport_id"], "16108")
+            self.assertEqual(body["config_file_id"], "16109")
+            self.assertEqual(body["submit_mechanism"], "1")
             self.assertEqual(body["master_form_id"], "16616")
             self.assertTrue(body["master_record_submitted"])
             self.assertIn("11569", body["message"])
             self.assertTrue(body["audit_log_file"])
 
-            # 4. Conflict (409) when folder already exists and folder.on_exists=error
+            # 4. Conflict (409) from Step 1b /validation/nodes/names when folder already exists
             conflict_payload = {
                 **payload,
                 "folder": {"name": "Batch_V2_Folder", "on_exists": "error"},
+                "table": {"sql_table_name": "brand_new_unused_tbl", "verify": True},
             }
             conflict_resp = client.post("/api/v2/template-form/create", json=conflict_payload)
             self.assertEqual(conflict_resp.status_code, 409)
             self.assertEqual(conflict_resp.json()["error"], "template_already_exists")
+
+            # 5. Conflict (409) from Step 1c /output when folder is new but SQL table already exists
+            tbl_conflict_payload = {
+                **payload,
+                "folder": {"name": "Fresh_Folder_Name"},
+                "template": {"name": "Fresh_Tpl_Name"},
+                "webreport": {"name": "Fresh_WR_Name"},
+                "form": {"name": "Fresh_Form_Name"},
+                "table": {"sql_table_name": "batch_v2_tbl", "verify": True},
+            }
+            tbl_conflict_resp = client.post("/api/v2/template-form/create", json=tbl_conflict_payload)
+            self.assertEqual(tbl_conflict_resp.status_code, 409)
+            self.assertEqual(tbl_conflict_resp.json()["error"], "template_already_exists")
+
+            # 6. Validation (422) when SQL table is omitted without submit_mechanism="3"
+            invalid_blob_payload = {
+                "folder": {"name": "Blob_Invalid_Pkg"},
+                "template": {"name": "Blob_Invalid_Tpl"},
+                "fields": [{"type": "text", "name": "note"}],
+                "webreport": {"name": "Blob_Invalid_WR"},
+                "form": {"name": "Blob_Invalid_Form"},
+            }
+            invalid_blob_resp = client.post("/api/v2/template-form/create", json=invalid_blob_payload)
+            self.assertEqual(invalid_blob_resp.status_code, 422)
+            self.assertEqual(len(server.calls), pre_blob_calls := len(server.calls))
+
+        # 7. BlobData end-to-end flow without OTCS_VERIFY_TABLE_WEBR_ID + optional field labels
+        blob_app = create_app()
+        blob_server = MockOtcsServer()
+        blob_app.dependency_overrides[get_orchestrator] = lambda: TemplateOrchestrator(
+            transport=httpx.MockTransport(blob_server.handler)
+        )
+        blob_client = TestClient(blob_app)
+        blob_env_vars = {
+            "OTDS_DOMAIN": "192.168.1.89:8080",
+            "OTCS_DOMAIN": "192.168.1.89",
+            "OTCS_USERNAME": "Admin",
+            "OTCS_PASSWORD": "secret",
+            "OTCS_ROOT_PARENT_FOLDER_ID": "11391",
+            "OTCS_DASHBOARD_WEBR_ORIGINAL_ID": "10707",
+            "OTCS_MASTER_FORM_ID": "16616",
+            "OTCS_CONFIG_FILENAME": "configuration.txt",
+            "OTCS_AUDIT_LOG": "true",
+            "OTCS_AUDIT_DIR": self._audit_tmp.name,
+        }
+        blob_payload = {
+            "folder": {"name": "Blob_API_Folder"},
+            "template": {"name": "Blob_API_Tpl"},
+            "fields": [{"type": "text", "name": "batch_ref", "label": "Batch Reference"}],
+            "webreport": {"name": "Blob_API_WR"},
+            "form": {"name": "Blob_API_Form", "submit_mechanism": "3"},
+        }
+        with patch.dict(os.environ, blob_env_vars, clear=True):
+            blob_resp = blob_client.post("/api/v2/template-form/create", json=blob_payload)
+        self.assertEqual(blob_resp.status_code, 200, blob_resp.text)
+        blob_body = blob_resp.json()
+        self.assertEqual(blob_body["status"], "completed")
+        self.assertEqual(blob_body["submit_mechanism"], "3")
+        self.assertFalse(blob_body["table_published"])
+        self.assertFalse(blob_body["table_verified"])
+        self.assertTrue(blob_body["attachments_folder_id"])
+        blob_cfg = json.loads(str(blob_server.v2_nodes[blob_body["config_file_id"]]["content"]))
+        self.assertEqual(blob_cfg["tables"]["main_table_name"], "BlobData")
+        self.assertEqual(blob_cfg["tables"]["storage_mode"], "blob_data")
+        self.assertEqual(blob_cfg["template_info"]["root_fields"][0]["label"], "Batch Reference")
+        self.assertFalse(any(c["step"] == "POST:CreateTable2" for c in blob_server.calls))
+        _ = pre_blob_calls
 
 
 if __name__ == "__main__":

@@ -240,12 +240,106 @@ class FormObjectConfig(BaseModel):
         text = str(value).strip()
         return text or None
 
+    @field_validator("storage_mechanism", "submit_mechanism", mode="before")
+    @classmethod
+    def _coerce_mechanism_str(cls, value: Any) -> str:
+        if isinstance(value, bool):
+            raise ValueError("Form mechanism value must be an integer/string code, not boolean.")
+        if value is None:
+            raise ValueError("Form mechanism value must not be null.")
+        text = str(value).strip()
+        if not text:
+            raise ValueError("Form mechanism value must not be blank.")
+        return text
+
     @field_validator("name", mode="before")
     @classmethod
     def _clean_name(cls, value: Any) -> str:
         if value is None or not str(value).strip():
             raise ValueError("form.name is required and must not be blank.")
         return str(value).strip()
+
+
+class V2TablePublishConfig(BaseModel):
+    """Optional relational SQL table settings for /api/v2/template-form/create (omit with submit_mechanism=3 for BlobData)."""
+
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    sql_table_name: str | None = Field(
+        default=None,
+        max_length=248,
+        validation_alias=AliasChoices("sql_table_name", "table_name", "SQLTableName", "name"),
+        description="Optional relational SQL table name. When omitted/blank, caller must set form.submit_mechanism='3' (BlobData).",
+    )
+    verify: bool = True
+    validate_unique: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("validate_unique", "validate_before_create"),
+        description="Validate via OTCS WebReport /output before folder creation that sql_table_name does not already exist.",
+    )
+    verify_table_webreport_id: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices(
+            "verify_table_webreport_id",
+            "verify_webreport_id",
+            "validate_webreport_id",
+        ),
+        description="OTCS WebReport ID used to verify table existence (defaults to OTCS_VERIFY_TABLE_WEBR_ID in .env).",
+    )
+
+    @classmethod
+    def from_env(cls) -> V2TablePublishConfig:
+        return cls.model_validate({})
+
+    @model_validator(mode="before")
+    @classmethod
+    def _apply_env_when_table_present(cls, data: Any) -> Any:
+        if data is None:
+            raw: dict[str, Any] = {}
+        elif isinstance(data, dict):
+            raw = interpolate_env_vars(dict(data))
+        else:
+            return data
+
+        tbl_val = ""
+        for alias in ("sql_table_name", "table_name", "SQLTableName", "name"):
+            if alias in raw and raw[alias] is not None:
+                candidate = str(raw[alias]).strip()
+                if candidate:
+                    tbl_val = candidate
+                    break
+
+        validate_flag = raw.get("validate_unique")
+        if validate_flag is None:
+            validate_flag = raw.get("validate_before_create")
+        if isinstance(validate_flag, str):
+            should_validate = validate_flag.strip().lower() not in ("false", "0", "no", "off")
+        elif validate_flag is None:
+            should_validate = True
+        else:
+            should_validate = bool(validate_flag)
+
+        if tbl_val and should_validate:
+            raw = _resolve_env_field(
+                raw,
+                field_key="verify_table_webreport_id",
+                aliases=(
+                    "verify_table_webreport_id",
+                    "verify_webreport_id",
+                    "validate_webreport_id",
+                ),
+                env_name="OTCS_VERIFY_TABLE_WEBR_ID",
+                required_label="table.verify_table_webreport_id",
+            )
+        return raw
+
+    @field_validator("sql_table_name", "verify_table_webreport_id", mode="before")
+    @classmethod
+    def _clean_optional_str(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        text = str(value).strip()
+        return text or None
 
 
 def _promote_base_pipeline_keys(payload: dict[str, Any]) -> dict[str, Any]:
@@ -346,6 +440,11 @@ class FolderCreateConfig(BaseModel):
         description="Parent folder ID (defaults to OTCS_ROOT_PARENT_FOLDER_ID from .env).",
     )
     on_exists: Literal["reuse", "error"] = "reuse"
+    validate_unique: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("validate_unique", "validate_before_create"),
+        description="Verify via /api/v1/validation/nodes/names that folder does not exist before creation.",
+    )
 
     @classmethod
     def from_env(cls) -> FolderCreateConfig:
@@ -413,6 +512,11 @@ class CopyWebReportConfig(BaseModel):
         description="Optional renamed title for the copied WebReport inside the created folder.",
     )
     on_exists: Literal["reuse", "error"] = "reuse"
+    validate_unique: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("validate_unique", "validate_before_create"),
+        description="Verify via /api/v1/validation/nodes/names that folder does not exist before creation.",
+    )
 
     @classmethod
     def from_env(cls) -> CopyWebReportConfig:
@@ -568,6 +672,55 @@ class MasterRecordConfig(BaseModel):
         return {} if value is None else value
 
 
+class AttachmentsFolderConfig(BaseModel):
+    """Step 2b Attachments subfolder creation settings inside the Step 2 created folder."""
+
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    enabled: bool = True
+    name: str = Field(
+        default="Attachments",
+        min_length=1,
+        max_length=248,
+        validation_alias=AliasChoices("name", "attachments_folder_name", "folder_name"),
+        description="Subfolder created inside the Step 2 folder (defaults to OTCS_ATTACHMENTS_FOLDER_NAME or 'Attachments').",
+    )
+    on_exists: Literal["reuse", "error"] = "reuse"
+
+    @classmethod
+    def from_env(cls) -> AttachmentsFolderConfig:
+        return cls.model_validate({})
+
+    @model_validator(mode="before")
+    @classmethod
+    def _apply_env_and_expand(cls, data: Any) -> Any:
+        if data is None:
+            raw: dict[str, Any] = {}
+        elif isinstance(data, dict):
+            raw = dict(data)
+        else:
+            return data
+        return _resolve_env_field(
+            raw,
+            field_key="name",
+            aliases=("name", "attachments_folder_name", "folder_name"),
+            env_name="OTCS_ATTACHMENTS_FOLDER_NAME",
+            required_label="attachments_folder.name",
+            default_fallback="Attachments",
+        )
+
+    @field_validator("on_exists", mode="before")
+    @classmethod
+    def _norm_exists(cls, value: Any) -> Any:
+        return _normalize_policy(value)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _clean_att_name(cls, value: Any) -> str:
+        text = str(value).strip() if value is not None else ""
+        return text or "Attachments"
+
+
 class V2TemplateConfig(TemplateConfig):
     """V2 Template metadata where parent_folder_id is optional (filled by Step 2 folder)."""
 
@@ -575,16 +728,19 @@ class V2TemplateConfig(TemplateConfig):
 
 
 class TemplateFormCreateV2Request(BaseModel):
-    """Root schema for POST /api/v2/template-form/create with folder, dashboard copy, config, & master submit."""
+    """Root schema for POST /api/v2/template-form/create with pre-validation, folder, Attachments, Copy, Config & Master."""
 
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
 
     connection: ConnectionConfig = Field(default_factory=ConnectionConfig.from_env)
     folder: FolderCreateConfig = Field(default_factory=FolderCreateConfig.from_env)
+    attachments_folder: AttachmentsFolderConfig = Field(
+        default_factory=AttachmentsFolderConfig.from_env
+    )
     template: V2TemplateConfig
     fields: list[FieldConfig | SetConfig] = Field(default_factory=list)
     sets: list[SetConfig] = Field(default_factory=list)
-    table: TablePublishConfig
+    table: V2TablePublishConfig | None = Field(default_factory=V2TablePublishConfig.from_env)
     webreport: WebReportConfig
     form: FormObjectConfig
     copy_webreport: CopyWebReportConfig = Field(default_factory=CopyWebReportConfig.from_env)
@@ -599,7 +755,14 @@ class TemplateFormCreateV2Request(BaseModel):
             return data
         payload = _promote_base_pipeline_keys(data)
 
-        for section in ("folder", "copy_webreport", "config_file", "master_record"):
+        for section in (
+            "folder",
+            "attachments_folder",
+            "table",
+            "copy_webreport",
+            "config_file",
+            "master_record",
+        ):
             if payload.get(section) is None:
                 payload[section] = {}
 
@@ -611,6 +774,16 @@ class TemplateFormCreateV2Request(BaseModel):
             folder_blk = dict(payload.get("folder") or {})
             folder_blk.setdefault("parent_id", payload.pop("root_parent_folder_id"))
             payload["folder"] = folder_blk
+        if "attachments_folder_name" in payload:
+            att_blk = dict(payload.get("attachments_folder") or {})
+            att_blk.setdefault("name", payload.pop("attachments_folder_name"))
+            payload["attachments_folder"] = att_blk
+        if "verify_table_webreport_id" in payload:
+            tbl_blk = dict(payload.get("table") or {})
+            tbl_blk.setdefault(
+                "verify_table_webreport_id", payload.pop("verify_table_webreport_id")
+            )
+            payload["table"] = tbl_blk
         if "dashboard_webreport_original_id" in payload:
             copy_blk = dict(payload.get("copy_webreport") or {})
             copy_blk.setdefault(
@@ -628,9 +801,22 @@ class TemplateFormCreateV2Request(BaseModel):
         return payload
 
     @model_validator(mode="after")
-    def _default_folder_name(self) -> TemplateFormCreateV2Request:
+    def _default_folder_name_and_validate_storage_mode(self) -> TemplateFormCreateV2Request:
         if not self.folder.name:
             self.folder.name = self.template.name
+        has_sql_table = bool(self.table and self.table.sql_table_name)
+        submit_mech = str(self.form.submit_mechanism).strip()
+        if not has_sql_table and submit_mech != "3":
+            raise ValueError(
+                f"form.submit_mechanism='3' (BlobData) is required when table.sql_table_name "
+                f"is not provided; got submit_mechanism={submit_mech!r}. Provide "
+                "'table.sql_table_name' or set 'form.submit_mechanism' to '3'."
+            )
+        if has_sql_table and submit_mech == "3":
+            raise ValueError(
+                "table.sql_table_name cannot be provided when form.submit_mechanism='3' (BlobData). "
+                "Omit 'table.sql_table_name' for BlobData or use 'form.submit_mechanism': '1'."
+            )
         return self
 
     def to_param_config(self, *, parent_folder_id: str) -> ParamConfig:

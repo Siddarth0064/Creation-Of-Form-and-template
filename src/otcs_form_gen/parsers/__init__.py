@@ -35,6 +35,8 @@ from otcs_form_gen.parsers.node_parser import (
     is_duplicate_node_error,
     parse_v2_node_children_find_id,
     parse_v2_node_response,
+    parse_validate_node_names_response,
+    parse_verify_table_name_response,
 )
 from otcs_form_gen.parsers.form_data_parser import (
     FormControlField,
@@ -138,6 +140,8 @@ __all__ = [
     "parse_sql_output_response",
     "parse_v2_node_children_find_id",
     "parse_v2_node_response",
+    "parse_validate_node_names_response",
+    "parse_verify_table_name_response",
     "parse_verify_table_response",
     "split_fields_and_sets",
 ]

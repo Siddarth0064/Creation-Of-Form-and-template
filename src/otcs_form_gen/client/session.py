@@ -231,6 +231,26 @@ class OtcsSession:
             audit_payload=audit_payload,
         )
 
+    def post_rest_form(
+        self,
+        url: str,
+        *,
+        step_name: str,
+        headers: dict[str, str] | None = None,
+        data: dict[str, Any],
+        audit_payload: dict[str, Any] | None = None,
+    ) -> tuple[str, int]:
+        """Send an HTTP POST application/x-www-form-urlencoded request to OTCS REST with retries."""
+        return self._execute_rest_step(
+            "POST",
+            url,
+            step_name=step_name,
+            qualified_fn="otcs_form_gen.client.session.OtcsSession.post_rest_form",
+            headers=headers,
+            data=data,
+            audit_payload=audit_payload,
+        )
+
     def get_rest_json(
         self,
         url: str,
@@ -259,6 +279,7 @@ class OtcsSession:
         qualified_fn: str,
         headers: dict[str, str] | None = None,
         params: dict[str, str] | None = None,
+        data: dict[str, Any] | None = None,
         files: list[tuple[str, Any]] | None = None,
         audit_payload: dict[str, Any] | None = None,
     ) -> tuple[str, int]:
@@ -274,6 +295,7 @@ class OtcsSession:
                 url=url,
                 headers=headers,
                 params=params,
+                data=data,
                 files=files,
             )
 
@@ -322,6 +344,7 @@ class OtcsSession:
         url: str | None = None,
         headers: dict[str, str] | None = None,
         params: dict[str, str] | None = None,
+        data: dict[str, Any] | None = None,
         files: list[tuple[Any, Any]] | None = None,
     ) -> tuple[httpx.Response, int]:
         target_url = url or self.connection.otcs_url
@@ -342,6 +365,7 @@ class OtcsSession:
                             target_url,
                             headers=headers,
                             params=params,
+                            data=data,
                             files=files,
                         )
                     except httpx.HTTPError as exc:

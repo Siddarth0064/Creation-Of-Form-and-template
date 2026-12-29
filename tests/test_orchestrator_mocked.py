@@ -9,12 +9,17 @@ import re
 import tempfile
 import unittest
 from unittest.mock import patch
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote
 
 import httpx
 
 from otcs_form_gen.api.schemas import TemplateFormCreateV2Request
-from otcs_form_gen.client.exceptions import AuthError, TemplateExistsError, TemplateNotFoundError
+from otcs_form_gen.client.exceptions import (
+    AuthError,
+    ConfigValidationError,
+    TemplateExistsError,
+    TemplateNotFoundError,
+)
 from otcs_form_gen.config import ConnectionConfig, ExecutionConfig, load_param_dict
 from otcs_form_gen.engine import TemplateOrchestrator
 
@@ -59,6 +64,7 @@ class MockOtcsServer:
         *,
         pre_existing_template: bool = False,
         published_tables: dict[str, str] | None = None,
+        existing_sql_tables: set[str] | list[str] | None = None,
     ) -> None:
         self.calls: list[dict[str, object]] = []
         self.expected_ticket = "*OTDSSSO*MOCK_TICKET_1"
@@ -74,6 +80,7 @@ class MockOtcsServer:
         )
         self.uncommitted_caches: dict[str, list[dict[str, str]]] = {}
         self.published_tables: dict[str, str] = dict(published_tables or {})
+        self.existing_sql_tables: set[str] = set(existing_sql_tables or ())
         self.fail_next_verify: bool = False
         self.next_webreport_id = 11569
         self.next_form_id = 13553
@@ -176,6 +183,68 @@ class MockOtcsServer:
             if not username or password == "wrong_password":
                 return httpx.Response(401, json={"error": "Invalid username/password specified."})
             return httpx.Response(200, json={"ticket": self.expected_rest_ticket})
+
+        if path.endswith("/api/v1/validation/nodes/names") and request.method == "POST":
+            assert request.headers.get("otdsticket") is None, "otdsTicket must not leak on REST v1 calls"
+            ticket_hdr = request.headers.get("OTCSTicket") or ""
+            form_data = parse_qs(request.content.decode("utf-8"))
+            body_raw = (form_data.get("body") or ["{}"])[0]
+            body_obj = json.loads(body_raw)
+            parent_id = str(body_obj.get("parent_id", "")).strip()
+            names = [str(x).strip() for x in body_obj.get("names", [])]
+            self.calls.append(
+                {
+                    "step": "POST:v1_validate_node_names",
+                    "otcsticket": ticket_hdr,
+                    "parent_id": parent_id,
+                    "names": names,
+                }
+            )
+            if self.fail_next_v2_with_401:
+                self.fail_next_v2_with_401 = False
+                return httpx.Response(401, json={"error": "REST ticket expired."})
+            if ticket_hdr != self.expected_rest_ticket:
+                return httpx.Response(401, json={"error": "Authentication required."})
+            matched_nodes = [
+                {
+                    "name": str(node["name"]),
+                    "id": int(node["id"]) if str(node["id"]).isdigit() else node["id"],
+                }
+                for node in self.v2_nodes.values()
+                if str(node["parent_id"]) == parent_id and str(node["name"]).strip() in names
+            ]
+            return httpx.Response(200, json={"results": matched_nodes})
+
+        m_v1_out = re.match(r".*/api/v1/nodes/([^/]+)/output$", path)
+        if m_v1_out and request.method == "POST":
+            assert request.headers.get("otdsticket") is None, "otdsTicket must not leak on REST v1 calls"
+            wr_id = m_v1_out.group(1)
+            ticket_hdr = request.headers.get("OTCSTicket") or ""
+            form_data = parse_qs(request.content.decode("utf-8"))
+            tbl_name = (form_data.get("tableName") or [""])[0].strip()
+            self.calls.append(
+                {
+                    "step": "POST:v1_verify_table_name",
+                    "webreport_id": wr_id,
+                    "otcsticket": ticket_hdr,
+                    "table_name": tbl_name,
+                }
+            )
+            if self.fail_next_v2_with_401:
+                self.fail_next_v2_with_401 = False
+                return httpx.Response(401, json={"error": "REST ticket expired."})
+            if ticket_hdr != self.expected_rest_ticket:
+                return httpx.Response(401, json={"error": "Authentication required."})
+            all_existing = self.existing_sql_tables | set(self.published_tables.values())
+            is_present = tbl_name in all_existing
+            return httpx.Response(
+                200,
+                json={
+                    "data": json.dumps(
+                        [{"istablepresent": is_present, "_SOURCEROWNUM": 1, "_ORIGROWNUM": None}]
+                    )
+                },
+            )
 
         m_ver = re.match(r".*/api/v1/nodes/([^/]+)/versions$", path)
         if m_ver and request.method == "POST":
@@ -2314,17 +2383,19 @@ class TestOrchestratorMocked(unittest.TestCase):
             "OTCS_DASHBOARD_WEBR_ORIGINAL_ID": "10707",
             "OTCS_MASTER_FORM_ID": "16616",
             "OTCS_CONFIG_FILENAME": "configuration.txt",
+            "OTCS_VERIFY_TABLE_WEBR_ID": "33168",
         }
         raw_v2 = {
             "folder": {"name": "Qualified_Form_Pkg"},
             "template": {"name": "Qualified_Tpl"},
             "fields": [
-                {"type": "text", "name": "EmployeeName"},
+                {"type": "text", "name": "EmployeeName", "label": "Employee Full Name"},
                 {"type": "date", "name": "JoiningDate"},
                 {
                     "type": "set",
                     "name": "WorkHistory",
-                    "fields": [{"type": "text", "name": "CompanyName"}],
+                    "label": "Work History Section",
+                    "fields": [{"type": "text", "name": "CompanyName", "label": "Company Label"}],
                 },
             ],
             "table": {"sql_table_name": "qual_main_tbl", "verify": True},
@@ -2341,9 +2412,15 @@ class TestOrchestratorMocked(unittest.TestCase):
             root_parent_folder_id=req.folder.parent_id,
             folder_name=req.folder.name or req.template.name,
             folder_on_exists=req.folder.on_exists,
+            validate_folder_unique=req.folder.validate_unique,
+            attachments_folder_name=req.attachments_folder.name,
+            attachments_folder_on_exists=req.attachments_folder.on_exists,
+            create_attachments_folder=req.attachments_folder.enabled,
             template_param_builder=lambda fid: req.to_param_config(parent_folder_id=fid),
-            sql_table_name=req.table.sql_table_name,
-            verify_table=req.table.verify,
+            sql_table_name=req.table.sql_table_name if req.table else None,
+            verify_table=req.table.verify if req.table else False,
+            validate_table_unique=req.table.validate_unique if req.table else False,
+            verify_table_webreport_id=req.table.verify_table_webreport_id if req.table else None,
             webreport_name=req.webreport.name,
             webreport_comment=req.webreport.comment,
             reportview_list=req.webreport.reportview_list,
@@ -2370,12 +2447,15 @@ class TestOrchestratorMocked(unittest.TestCase):
         self.assertEqual(res.status, "completed")
         self.assertEqual(res.root_parent_folder_id, "11391")
         self.assertEqual(res.created_folder_id, "16106")
+        self.assertEqual(res.attachments_folder_id, "16107")
+        self.assertEqual(res.attachments_folder_name, "Attachments")
         self.assertEqual(res.template_obj_id, "12155")
         self.assertEqual(res.webreport_obj_id, "11569")
         self.assertEqual(res.form_obj_id, "13553")
-        self.assertEqual(res.copied_webreport_id, "16107")
+        self.assertEqual(res.submit_mechanism, "1")
+        self.assertEqual(res.copied_webreport_id, "16108")
         self.assertEqual(res.copied_webreport_name, "Generate Dashboard WR")
-        self.assertEqual(res.config_file_id, "16108")
+        self.assertEqual(res.config_file_id, "16109")
         self.assertEqual(res.master_form_id, "16616")
         self.assertTrue(res.master_record_submitted)
         self.assertTrue(res.table_published)
@@ -2384,9 +2464,18 @@ class TestOrchestratorMocked(unittest.TestCase):
         # Verify step call sequence order across REST + OTCS classic flows
         steps_seq = [c["step"] for c in server.calls]
         idx_rest = steps_seq.index("POST:rest_auth")
+        idx_val_folder = steps_seq.index("POST:v1_validate_node_names")
+        idx_val_table = steps_seq.index("POST:v1_verify_table_name")
         idx_folder = next(
             i for i, c in enumerate(server.calls)
             if c["step"] == "POST:v2_nodes" and c["fields"].get("type") == "0"
+        )
+        idx_att = next(
+            i
+            for i, c in enumerate(server.calls)
+            if c["step"] == "POST:v2_nodes"
+            and c["fields"].get("type") == "0"
+            and c["fields"].get("name") == "Attachments"
         )
         idx_otds = steps_seq.index("otds_auth")
         idx_tok = steps_seq.index("GetRequestToken")
@@ -2403,16 +2492,30 @@ class TestOrchestratorMocked(unittest.TestCase):
             if c["step"] == "GET:EditForm" and c["params"].get("objid") == "16616"
         )
         idx_master_post = len(steps_seq) - 1 - steps_seq[::-1].index("POST:")
-        self.assertLess(idx_rest, idx_folder)
-        self.assertLess(idx_folder, idx_otds)
+        self.assertLess(idx_rest, idx_val_folder)
+        self.assertLess(idx_val_folder, idx_val_table)
+        self.assertLess(idx_val_table, idx_folder)
+        self.assertLess(idx_folder, idx_att)
+        self.assertLess(idx_att, idx_otds)
         self.assertLess(idx_otds, idx_tok)
         self.assertLess(idx_tok, idx_copy)
         self.assertLess(idx_copy, idx_cfg)
         self.assertLess(idx_cfg, idx_master_get)
         self.assertLess(idx_master_get, idx_master_post)
 
+        # Ensure OTCS attribute payloads never received label/labels metadata
+        attr_calls = [
+            c["fields"]
+            for c in server.calls
+            if c["step"] in ("POST:AttrCreate", "POST:attrcreate2")
+        ]
+        self.assertGreater(len(attr_calls), 0)
+        for attr_call in attr_calls:
+            self.assertNotIn("label", attr_call)
+            self.assertNotIn("labels", attr_call)
+
         # Inspect uploaded configuration.txt JSON contents & ensure zero secrets leaked
-        cfg_node = server.v2_nodes["16108"]
+        cfg_node = server.v2_nodes["16109"]
         cfg_text = str(cfg_node["content"])
         self.assertNotIn('"secret"', cfg_text)
         self.assertNotIn("MUST_REDACT", cfg_text)
@@ -2420,15 +2523,24 @@ class TestOrchestratorMocked(unittest.TestCase):
         cfg_json = json.loads(cfg_text)
         self.assertEqual(cfg_json["parent_id"], "11391")
         self.assertEqual(cfg_json["folder_id"], "16106")
+        self.assertEqual(cfg_json["attachments_folder_id"], "16107")
+        self.assertEqual(cfg_json["attachments_folder_name"], "Attachments")
+        self.assertEqual(cfg_json["attachments_folder"]["folder_id"], "16107")
         self.assertEqual(cfg_json["template_id"], "12155")
         self.assertEqual(cfg_json["form_id"], "13553")
         self.assertEqual(cfg_json["webreport_view_id"], "11569")
-        self.assertEqual(cfg_json["dashboard_id"], "16107")
+        self.assertEqual(cfg_json["dashboard_id"], "16108")
+        self.assertEqual(cfg_json["tables"]["storage_mode"], "relational_table")
+        self.assertEqual(cfg_json["tables"]["submit_mechanism"], "1")
         self.assertEqual(cfg_json["tables"]["main_table_name"], "qual_main_tbl")
         self.assertIn("qual_main_tblWorkHistory", cfg_json["tables"]["table_names"])
         self.assertEqual(len(cfg_json["template_info"]["root_fields"]), 2)
+        self.assertEqual(cfg_json["template_info"]["root_fields"][0]["label"], "Employee Full Name")
+        self.assertIsNone(cfg_json["template_info"]["root_fields"][1]["label"])
         self.assertEqual(len(cfg_json["template_info"]["sets"]), 1)
+        self.assertEqual(cfg_json["template_info"]["sets"][0]["label"], "Work History Section")
         self.assertEqual(cfg_json["template_info"]["sets"][0]["fields"][0]["sub_index"], 1)
+        self.assertEqual(cfg_json["template_info"]["sets"][0]["fields"][0]["label"], "Company Label")
         self.assertEqual(cfg_json["metadata"]["department"], "QA")
 
         # Inspect submitted Master Form scsfb_form_master row
@@ -2439,8 +2551,8 @@ class TestOrchestratorMocked(unittest.TestCase):
         self.assertEqual(m_fields["template_id"], "12155")
         self.assertEqual(m_fields["form_id"], "13553")
         self.assertEqual(m_fields["custom_view_wrid"], "11569")
-        self.assertEqual(m_fields["config_text_fileid"], "16108")
-        self.assertEqual(m_fields["dashboard_wrid"], "16107")
+        self.assertEqual(m_fields["config_text_fileid"], "16109")
+        self.assertEqual(m_fields["dashboard_wrid"], "16108")
         self.assertEqual(m_fields["main_template_tblname"], "qual_main_tbl")
         self.assertEqual(m_fields["is_active"], "true")
         self.assertEqual(m_fields["created_by"], 1000)
@@ -2460,12 +2572,13 @@ class TestOrchestratorMocked(unittest.TestCase):
             "OTCS_DASHBOARD_WEBR_ORIGINAL_ID": "10707",
             "OTCS_MASTER_FORM_ID": "16616",
             "OTCS_CONFIG_FILENAME": "configuration.txt",
+            "OTCS_VERIFY_TABLE_WEBR_ID": "33168",
         }
         raw_v2 = {
-            "folder": {"name": "Reuse_Pkg", "on_exists": "reuse"},
+            "folder": {"name": "Reuse_Pkg", "on_exists": "reuse", "validate_unique": False},
             "template": {"name": "Reuse_Tpl", "on_exists": "reuse"},
             "fields": [{"type": "text", "name": "EmployeeName"}],
-            "table": {"sql_table_name": "reuse_tbl", "verify": True},
+            "table": {"sql_table_name": "reuse_tbl", "verify": True, "validate_unique": False},
             "webreport": {"name": "Reuse_WR", "on_exists": "reuse"},
             "form": {"name": "Reuse_Form", "on_exists": "reuse"},
             "copy_webreport": {"on_exists": "reuse"},
@@ -2481,9 +2594,15 @@ class TestOrchestratorMocked(unittest.TestCase):
                 root_parent_folder_id=req.folder.parent_id,
                 folder_name=req.folder.name or req.template.name,
                 folder_on_exists=req.folder.on_exists,
+                validate_folder_unique=req.folder.validate_unique,
+                attachments_folder_name=req.attachments_folder.name,
+                attachments_folder_on_exists=req.attachments_folder.on_exists,
+                create_attachments_folder=req.attachments_folder.enabled,
                 template_param_builder=lambda fid: req.to_param_config(parent_folder_id=fid),
                 sql_table_name=req.table.sql_table_name,
                 verify_table=req.table.verify,
+                validate_table_unique=req.table.validate_unique,
+                verify_table_webreport_id=req.table.verify_table_webreport_id,
                 webreport_name=req.webreport.name,
                 webreport_comment=req.webreport.comment,
                 reportview_list=req.webreport.reportview_list,
@@ -2509,19 +2628,272 @@ class TestOrchestratorMocked(unittest.TestCase):
 
         res1 = _invoke()
         self.assertEqual(res1.created_folder_id, "16106")
-        self.assertEqual(len(server.v2_versions["16108"]), 1)
+        self.assertEqual(res1.attachments_folder_id, "16107")
+        self.assertEqual(len(server.v2_versions["16109"]), 1)
 
         # Simulate expired OTCSTicket before second run's first REST v2 POST after rest_auth
-        # Note: ticket refreshes on POST /api/v2/nodes, folder is reused, dashboard reused, config file version updated!
+        # Folder & Attachments are reused, dashboard reused, config file version updated!
         server.fail_next_v2_with_401 = True
         res2 = _invoke()
         self.assertEqual(res2.steps["folder"]["status"], "reused")
+        self.assertEqual(res2.steps["attachments_folder"]["status"], "reused")
         self.assertEqual(res2.steps["copy_webreport"]["status"], "reused")
         self.assertEqual(res2.steps["config_file"]["status"], "version_updated")
         self.assertEqual(res2.created_folder_id, "16106")
-        self.assertEqual(res2.copied_webreport_id, "16107")
-        self.assertEqual(res2.config_file_id, "16108")
-        self.assertEqual(len(server.v2_versions["16108"]), 2)
+        self.assertEqual(res2.attachments_folder_id, "16107")
+        self.assertEqual(res2.copied_webreport_id, "16108")
+        self.assertEqual(res2.config_file_id, "16109")
+        self.assertEqual(len(server.v2_versions["16109"]), 2)
+
+    def test_v2_pre_validation_fails_fast_on_existing_folder_or_table(self) -> None:
+        conn = ConnectionConfig(
+            otds_domain="192.168.1.89:8080",
+            otcs_domain="192.168.1.89",
+            username="Admin",
+            password="secret",
+        )
+        live_exec = ExecutionConfig(dry_run=False, audit_log=False)
+
+        # 1. Existing folder under root folder stops immediately at Step 1b before table check or folder create
+        folder_srv = MockOtcsServer()
+        folder_srv.v2_nodes["99999"] = {
+            "id": 99999,
+            "name": "Existing_Pkg",
+            "parent_id": 11391,
+            "type": 0,
+            "type_name": "Folder",
+        }
+        orch_f = TemplateOrchestrator(transport=httpx.MockTransport(folder_srv.handler))
+        tpl_param_f = load_param_dict(
+            {
+                "connection": {"otds_domain": "192.168.1.89:8080", "otcs_domain": "192.168.1.89", "username": "Admin", "password": "secret"},
+                "template": {"name": "New_Tpl", "parent_folder_id": "99999"},
+                "fields": [{"type": "text", "name": "f1"}],
+            }
+        )
+        with self.assertRaises(TemplateExistsError):
+            orch_f.create_template_form_v2_end_to_end(
+                connection=conn,
+                execution=live_exec,
+                root_parent_folder_id="11391",
+                folder_name="Existing_Pkg",
+                template_param_builder=lambda fid: tpl_param_f,
+                sql_table_name="unused_tbl_name",
+                verify_table_webreport_id="33168",
+                webreport_name="WR1",
+                form_name="F1",
+                copy_webreport_original_id="10707",
+                master_form_id="16616",
+            )
+        f_steps = [c["step"] for c in folder_srv.calls]
+        self.assertEqual(f_steps, ["POST:rest_auth", "POST:v1_validate_node_names"])
+
+        # 2. New folder + existing SQL table stops immediately at Step 1c before creating folder or template
+        tbl_srv = MockOtcsServer(existing_sql_tables={"already_taken_tbl"})
+        orch_t = TemplateOrchestrator(transport=httpx.MockTransport(tbl_srv.handler))
+        with self.assertRaises(TemplateExistsError):
+            orch_t.create_template_form_v2_end_to_end(
+                connection=conn,
+                execution=live_exec,
+                root_parent_folder_id="11391",
+                folder_name="Brand_New_Pkg",
+                template_param_builder=lambda fid: tpl_param_f,
+                sql_table_name="already_taken_tbl",
+                verify_table_webreport_id="33168",
+                webreport_name="WR1",
+                form_name="F1",
+                copy_webreport_original_id="10707",
+                master_form_id="16616",
+            )
+        t_steps = [c["step"] for c in tbl_srv.calls]
+        self.assertEqual(
+            t_steps,
+            ["POST:rest_auth", "POST:v1_validate_node_names", "POST:v1_verify_table_name"],
+        )
+
+    def test_v2_blob_data_mode_submit_mechanism_3_labels_disambiguation_and_attachments(self) -> None:
+        server = MockOtcsServer()
+        orch = TemplateOrchestrator(transport=httpx.MockTransport(server.handler))
+        # OTCS_VERIFY_TABLE_WEBR_ID omitted intentionally in BlobData mode
+        blob_env = {
+            "OTDS_DOMAIN": "192.168.1.89:8080",
+            "OTCS_DOMAIN": "192.168.1.89",
+            "OTCS_USERNAME": "Admin",
+            "OTCS_PASSWORD": "secret",
+            "OTCS_ROOT_PARENT_FOLDER_ID": "11391",
+            "OTCS_DASHBOARD_WEBR_ORIGINAL_ID": "10707",
+            "OTCS_MASTER_FORM_ID": "16616",
+            "OTCS_CONFIG_FILENAME": "configuration.txt",
+        }
+        raw_blob = {
+            "folder": {"name": "Blob_Data_Pkg"},
+            "template": {"name": "Blob_Data_Tpl"},
+            "fields": [
+                {"type": "text", "name": "notes", "label": "Root Notes"},
+                {
+                    "type": "set",
+                    "name": "SetA",
+                    "label": "First Section",
+                    "fields": [{"type": "text", "name": "notes", "label": "Set A Notes"}],
+                },
+                {
+                    "type": "set",
+                    "name": "SetB",
+                    "labels": {"en": "Second Section"},
+                    "fields": [{"type": "text", "name": "notes", "label": "Set B Notes"}],
+                },
+            ],
+            "webreport": {"name": "Blob_WR"},
+            "form": {"name": "Blob_Form", "submit_mechanism": 3},
+            "attachments_folder": {"name": "Attachments"},
+        }
+        with patch.dict(os.environ, blob_env, clear=True):
+            req = TemplateFormCreateV2Request.model_validate(raw_blob)
+
+        # Reject invalid combinations before making any HTTP calls
+        with self.assertRaises(ConfigValidationError):
+            orch.create_template_form_v2_end_to_end(
+                connection=req.connection,
+                execution=req.execution,
+                root_parent_folder_id=req.folder.parent_id,
+                folder_name="Invalid_NoTable_Mech1",
+                template_param_builder=lambda fid: req.to_param_config(parent_folder_id=fid),
+                sql_table_name=None,
+                submit_mechanism="1",
+                webreport_name="W1",
+                form_name="F1",
+                copy_webreport_original_id="10707",
+                master_form_id="16616",
+            )
+        with self.assertRaises(ConfigValidationError):
+            orch.create_template_form_v2_end_to_end(
+                connection=req.connection,
+                execution=req.execution,
+                root_parent_folder_id=req.folder.parent_id,
+                folder_name="Invalid_Table_Mech3",
+                template_param_builder=lambda fid: req.to_param_config(parent_folder_id=fid),
+                sql_table_name="some_tbl",
+                submit_mechanism="3",
+                webreport_name="W1",
+                form_name="F1",
+                copy_webreport_original_id="10707",
+                master_form_id="16616",
+            )
+        self.assertEqual(len(server.calls), 0)
+
+        res = orch.create_template_form_v2_end_to_end(
+            connection=req.connection,
+            execution=req.execution,
+            root_parent_folder_id=req.folder.parent_id,
+            folder_name=req.folder.name or req.template.name,
+            folder_on_exists=req.folder.on_exists,
+            validate_folder_unique=req.folder.validate_unique,
+            attachments_folder_name=req.attachments_folder.name,
+            attachments_folder_on_exists=req.attachments_folder.on_exists,
+            create_attachments_folder=req.attachments_folder.enabled,
+            template_param_builder=lambda fid: req.to_param_config(parent_folder_id=fid),
+            sql_table_name=None,
+            verify_table=False,
+            validate_table_unique=False,
+            verify_table_webreport_id=None,
+            webreport_name=req.webreport.name,
+            webreport_comment=req.webreport.comment,
+            reportview_list=req.webreport.reportview_list,
+            webreport_on_exists=req.webreport.on_exists,
+            form_name=req.form.name,
+            form_comment=req.form.comment,
+            form_parent_folder_id=req.form.parent_folder_id,
+            storage_mechanism=req.form.storage_mechanism,
+            submit_mechanism=req.form.submit_mechanism,
+            form_on_exists=req.form.on_exists,
+            copy_webreport_original_id=req.copy_webreport.original_id,
+            copy_webreport_name=req.copy_webreport.name,
+            copy_webreport_on_exists=req.copy_webreport.on_exists,
+            config_filename=req.config_file.filename,
+            config_on_exists=req.config_file.on_exists,
+            config_extra_data=req.config_file.extra_data,
+            master_form_id=req.master_record.form_id,
+            master_ll_seq=req.master_record.ll_seq,
+            master_is_active=req.master_record.is_active,
+            master_populate_modified_on_create=req.master_record.populate_modified_on_create,
+            master_fields_overrides=req.master_record.fields,
+        )
+
+        self.assertEqual(res.status, "completed")
+        self.assertEqual(res.submit_mechanism, "3")
+        self.assertFalse(res.table_published)
+        self.assertFalse(res.table_verified)
+        self.assertEqual(res.steps["table_validation"]["status"], "skipped_no_table_name")
+        self.assertEqual(res.steps["table"]["status"], "skipped_blob_storage")
+        self.assertIn("BlobData", str(res.steps["table"]["verify_status"]))
+        self.assertEqual(res.steps["table"]["storage_mode"], "blob_data")
+        self.assertEqual(res.steps["table"]["sql_table_name"], "BlobData")
+
+        # Assert zero SQL table creation/verification calls were dispatched
+        self.assertFalse(any(c["step"] == "POST:v1_verify_table_name" for c in server.calls))
+        self.assertFalse(any(c["step"] == "POST:CreateTable2" for c in server.calls))
+
+        # Assert LL_SubmitMech="3" flowed into BOTH MakeForm step 1 (create) and step 2 (create2)
+        make_form_s1 = next(
+            c["fields"] for c in server.calls if c["step"] == "POST:create" and c["fields"].get("objType") == "223"
+        )
+        make_form_s2 = next(
+            c["fields"] for c in server.calls if c["step"] == "POST:create2" and c["fields"].get("objType") == "223"
+        )
+        self.assertEqual(make_form_s1["LL_SubmitMech"], "3")
+        self.assertEqual(make_form_s2["LL_SubmitMech"], "3")
+
+        # Inspect configuration.txt for scoped labels across root and identically named set fields
+        cfg_json = json.loads(str(server.v2_nodes[res.config_file_id]["content"]))
+        self.assertEqual(cfg_json["attachments_folder_id"], res.attachments_folder_id)
+        self.assertEqual(cfg_json["attachments_folder_name"], "Attachments")
+        self.assertEqual(cfg_json["tables"]["storage_mode"], "blob_data")
+        self.assertFalse(cfg_json["tables"]["custom_table_created"])
+        self.assertEqual(cfg_json["tables"]["submit_mechanism"], "3")
+        self.assertEqual(cfg_json["tables"]["main_table_name"], "BlobData")
+        self.assertEqual(cfg_json["template_info"]["root_fields"][0]["label"], "Root Notes")
+        sets_by_name = {s["name"]: s for s in cfg_json["template_info"]["sets"]}
+        self.assertEqual(sets_by_name["SetA"]["label"], "First Section")
+        self.assertEqual(sets_by_name["SetA"]["fields"][0]["label"], "Set A Notes")
+        self.assertEqual(sets_by_name["SetB"]["label"], {"en": "Second Section"})
+        self.assertEqual(sets_by_name["SetB"]["fields"][0]["label"], "Set B Notes")
+
+        # Master form scsfb_form_master stores BlobData as main_template_tblname
+        m_fields = server.form_records["16616"][0]["fields"]
+        self.assertEqual(m_fields["main_template_tblname"], "BlobData")
+
+    def test_standalone_v2_pre_validation_helpers(self) -> None:
+        server = MockOtcsServer(existing_sql_tables={"Taken_Table"})
+        server.v2_nodes["55501"] = {
+            "id": 55501,
+            "name": "ExistingFolder",
+            "parent_id": 11391,
+            "type": 0,
+            "type_name": "Folder",
+        }
+        orch = TemplateOrchestrator(transport=httpx.MockTransport(server.handler))
+        conn = ConnectionConfig(
+            otds_domain="192.168.1.89:8080",
+            otcs_domain="192.168.1.89",
+            username="Admin",
+            password="secret",
+        )
+        live_exec = ExecutionConfig(dry_run=False, audit_log=False)
+
+        self.assertEqual(
+            orch.validate_node_names(conn, parent_id="11391", names=["FreeFolder"], execution=live_exec),
+            [],
+        )
+        self.assertEqual(
+            orch.validate_node_names(conn, parent_id="11391", names=["ExistingFolder"], execution=live_exec),
+            [{"id": "55501", "name": "ExistingFolder"}],
+        )
+        self.assertFalse(
+            orch.validate_table_name(conn, verify_webreport_id="33168", sql_table_name="Free_Table", execution=live_exec)
+        )
+        self.assertTrue(
+            orch.validate_table_name(conn, verify_webreport_id="33168", sql_table_name="Taken_Table", execution=live_exec)
+        )
 
     def test_standalone_v2_node_helpers(self) -> None:
         server = MockOtcsServer()

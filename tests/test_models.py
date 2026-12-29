@@ -349,6 +349,7 @@ class TestParamModels(unittest.TestCase):
             "OTCS_DASHBOARD_WEBR_ORIGINAL_ID": "10707",
             "OTCS_MASTER_FORM_ID": "16616",
             "OTCS_CONFIG_FILENAME": "configuration.txt",
+            "OTCS_VERIFY_TABLE_WEBR_ID": "33168",
         }
         minimal_payload = {
             "template": {"name": "BatchQualification"},
@@ -414,7 +415,7 @@ class TestParamModels(unittest.TestCase):
             err_locs = {tuple(err["loc"]) for err in err_ctx.exception.errors()}
             self.assertEqual(
                 err_locs,
-                {("folder",), ("copy_webreport",), ("master_record",)},
+                {("folder",), ("table",), ("copy_webreport",), ("master_record",)},
             )
 
     def test_v2_sample_file_loads_cleanly_with_env_defaults(self) -> None:
@@ -430,6 +431,7 @@ class TestParamModels(unittest.TestCase):
             "OTCS_DASHBOARD_WEBR_ORIGINAL_ID": "10707",
             "OTCS_MASTER_FORM_ID": "16616",
             "OTCS_CONFIG_FILENAME": "configuration.txt",
+            "OTCS_VERIFY_TABLE_WEBR_ID": "33168",
         }
         with patch.dict(os.environ, env_patch, clear=True):
             req = TemplateFormCreateV2Request.model_validate(raw)
@@ -437,11 +439,124 @@ class TestParamModels(unittest.TestCase):
         self.assertEqual(req.folder.parent_id, "11391")
         self.assertEqual(req.copy_webreport.original_id, "10707")
         self.assertEqual(req.master_record.form_id, "16616")
+        self.assertEqual(req.table.verify_table_webreport_id, "33168")
+        self.assertEqual(req.attachments_folder.name, "Attachments")
         scoped = req.to_param_config(parent_folder_id="16106")
         self.assertEqual(
             pre_flight_validate(scoped),
             ["text_field", "date_field", "text_multiline", "user_field", "integer_field", "set"],
         )
+
+    def test_field_and_set_optional_labels_stored_without_polluting_options(self) -> None:
+        cfg = load_param_dict(
+            {
+                "connection": {
+                    "otds_domain": "192.168.1.89:8080",
+                    "otcs_domain": "192.168.1.89",
+                    "username": "Admin",
+                    "password": "secret",
+                },
+                "template": {"name": "LabelSchemaTest", "parent_folder_id": "11391"},
+                "fields": [
+                    {
+                        "type": "text",
+                        "name": "employee_name",
+                        "label": "Employee Full Name",
+                        "displayLen": "32",
+                    },
+                    {
+                        "type": "date",
+                        "name": "hire_date",
+                        "labels": {"en": "Hire Date", "de": "Einstellungsdatum"},
+                    },
+                    {
+                        "type": "set",
+                        "name": "training_log",
+                        "label": "Training Log Entries",
+                        "fields": [
+                            {"type": "text", "name": "course_code", "label": "Course Code"},
+                            {"type": "integer", "name": "score", "labels": "Assessment Score"},
+                        ],
+                    },
+                ],
+            }
+        )
+        self.assertEqual(cfg.fields[0].label, "Employee Full Name")
+        self.assertNotIn("label", cfg.fields[0].options)
+        self.assertNotIn("labels", cfg.fields[0].options)
+        self.assertEqual(cfg.fields[1].label, {"en": "Hire Date", "de": "Einstellungsdatum"})
+        set_item = next(f for f in cfg.fields if f.type == "set")
+        self.assertEqual(set_item.label, "Training Log Entries")
+        self.assertEqual(set_item.fields[0].label, "Course Code")
+        self.assertEqual(set_item.fields[1].label, "Assessment Score")
+
+    def test_v2_blob_data_mode_strict_submit_mechanism_and_attachments(self) -> None:
+        # Notice OTCS_VERIFY_TABLE_WEBR_ID is intentionally omitted to verify BlobData mode does not require it
+        blob_env = {
+            "OTDS_DOMAIN": "192.168.1.89:8080",
+            "OTCS_DOMAIN": "192.168.1.89",
+            "OTCS_USERNAME": "Admin",
+            "OTCS_PASSWORD": "secret",
+            "OTCS_ROOT_PARENT_FOLDER_ID": "11391",
+            "OTCS_DASHBOARD_WEBR_ORIGINAL_ID": "10707",
+            "OTCS_MASTER_FORM_ID": "16616",
+            "OTCS_CONFIG_FILENAME": "configuration.txt",
+        }
+        base_payload = {
+            "folder": {"name": "Blob_Pkg"},
+            "template": {"name": "Blob_Tpl"},
+            "fields": [{"type": "text", "name": "document_title", "label": "Document Title"}],
+            "webreport": {"name": "Blob_WR"},
+            "form": {"name": "Blob_Form"},
+        }
+        with patch.dict(os.environ, blob_env, clear=True):
+            # Omitting table AND leaving default submit_mechanism="1" -> rejected
+            with self.assertRaises(ValidationError) as default_mech_err:
+                TemplateFormCreateV2Request.model_validate(base_payload)
+            self.assertIn("submit_mechanism", str(default_mech_err.exception))
+
+            # Explicit submit_mechanism="1" without table -> rejected
+            with self.assertRaises(ValidationError) as explicit_1_err:
+                TemplateFormCreateV2Request.model_validate(
+                    {
+                        **base_payload,
+                        "table": {"sql_table_name": ""},
+                        "form": {"name": "Blob_Form", "submit_mechanism": "1"},
+                    }
+                )
+            self.assertIn("BlobData", str(explicit_1_err.exception))
+
+            # Valid BlobData mode with numeric 3 or string "3" + custom attachments folder env
+            with patch.dict(
+                os.environ,
+                {**blob_env, "OTCS_ATTACHMENTS_FOLDER_NAME": "SupportingDocs"},
+                clear=True,
+            ):
+                req_blob = TemplateFormCreateV2Request.model_validate(
+                    {
+                        **base_payload,
+                        "form": {"name": "Blob_Form", "submit_mechanism": 3},
+                    }
+                )
+            self.assertIsNone(req_blob.table.sql_table_name)
+            self.assertEqual(req_blob.form.submit_mechanism, "3")
+            self.assertEqual(req_blob.attachments_folder.name, "SupportingDocs")
+            self.assertTrue(req_blob.folder.validate_unique)
+
+            # Providing sql_table_name together with submit_mechanism="3" -> rejected
+            with patch.dict(
+                os.environ,
+                {**blob_env, "OTCS_VERIFY_TABLE_WEBR_ID": "33168"},
+                clear=True,
+            ):
+                with self.assertRaises(ValidationError):
+                    TemplateFormCreateV2Request.model_validate(
+                        {
+                            **base_payload,
+                            "table": {"sql_table_name": "some_sql_tbl"},
+                            "form": {"name": "Blob_Form", "submit_mechanism": "3"},
+                        }
+                    )
 
 
 if __name__ == "__main__":

@@ -203,3 +203,101 @@ def parse_v2_node_children_find_id(
             continue
         return str(props["id"]).strip()
     return None
+
+
+@audit_function(
+    "Parser.parse_validate_node_names_response",
+    params_extractor=lambda json_text, *, status_code=200, step="10_validate_folder_name": {
+        "status_code": status_code,
+        "step": step,
+        "json_bytes": len(json_text or ""),
+    },
+    response_extractor=lambda res: {"match_count": len(res), "matches": res},
+)
+def parse_validate_node_names_response(
+    json_text: str,
+    *,
+    status_code: int = 200,
+    step: str = "10_validate_folder_name",
+) -> list[dict[str, str]]:
+    """Parse POST /api/v1/validation/nodes/names response returning matched node dicts."""
+    data = _decode_v2_json(json_text, status_code=status_code, step=step)
+    raw_results = data.get("results")
+    if raw_results is None:
+        raise FormParseError(
+            f"OTCS REST '{step}' response did not contain 'results': {data!r}"
+        )
+    if not isinstance(raw_results, list):
+        raise FormParseError(
+            f"OTCS REST '{step}' expected list for 'results', got {type(raw_results).__name__}."
+        )
+    matches: list[dict[str, str]] = []
+    for entry in raw_results:
+        if not isinstance(entry, dict):
+            continue
+        matches.append(
+            {
+                "id": "" if entry.get("id") is None else str(entry["id"]).strip(),
+                "name": str(entry.get("name") or "").strip(),
+            }
+        )
+    return matches
+
+
+@audit_function(
+    "Parser.parse_verify_table_name_response",
+    params_extractor=lambda json_text, *, status_code=200, step="10_2_verify_table_name": {
+        "status_code": status_code,
+        "step": step,
+        "json_bytes": len(json_text or ""),
+    },
+    response_extractor=lambda res: {"istablepresent": res},
+)
+def parse_verify_table_name_response(
+    json_text: str,
+    *,
+    status_code: int = 200,
+    step: str = "10_2_verify_table_name",
+) -> bool:
+    """Parse POST /api/v1/nodes/{wr_id}/output WebReport response and return istablepresent."""
+    outer = _decode_v2_json(json_text, status_code=status_code, step=step)
+    raw_data = outer.get("data")
+    if raw_data is None:
+        raise FormParseError(
+            f"OTCS WebReport '{step}' response did not contain 'data': {outer!r}"
+        )
+    rows: Any = raw_data
+    if isinstance(raw_data, str):
+        try:
+            rows = json.loads(raw_data)
+        except ValueError as exc:
+            raise FormParseError(
+                f"OTCS WebReport '{step}' returned invalid JSON in 'data': {raw_data[:300]}"
+            ) from exc
+    if isinstance(rows, dict):
+        rows = [rows]
+    if not isinstance(rows, list) or not rows:
+        raise FormParseError(
+            f"OTCS WebReport '{step}' 'data' did not contain result rows: {rows!r}"
+        )
+    first = rows[0]
+    if not isinstance(first, dict):
+        raise FormParseError(
+            f"OTCS WebReport '{step}' first row is not an object: {first!r}"
+        )
+    val: Any = None
+    found_key = False
+    for k, v in first.items():
+        if str(k).strip().lower() == "istablepresent":
+            val = v
+            found_key = True
+            break
+    if not found_key:
+        raise FormParseError(
+            f"OTCS WebReport '{step}' row did not include 'istablepresent': {first!r}"
+        )
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        return val != 0
+    return str(val).strip().lower() in ("true", "1", "yes", "y")

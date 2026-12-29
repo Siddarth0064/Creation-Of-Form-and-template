@@ -1,4 +1,4 @@
-# OTCS Form Template Generator — End-to-End API Reference (`v0.15.0`)
+# OTCS Form Template Generator — End-to-End API Reference (`v0.16.0`)
 
 Complete REST API specification, OTCS HTTP flow mapping, request/response schemas, query overrides, error mappings, and Postman / cURL / PowerShell examples.
 
@@ -70,7 +70,7 @@ Client / Postman
 | `POST` | `/api/v1/templates/verify` | **Active (`200`)** | Verify existing relational SQL table compatibility (`SQLTableCreate=3`) |
 | `POST` | `/api/v1/templates/sql` | **Active (`200`)** | Retrieve template SQL tables, fields, indexes, and dynamic read queries (`SQLTableCreate=4`) |
 | `POST` | `/api/v1/template-form/create` (alias `/template-form/create`) | **Active (`200`)** | End-to-end Auth → Template → Fields/Sets → SQL Table → Verify → WebReport → Form; returns all IDs & `template_view` |
-| `POST` | `/api/v2/template-form/create` | **Active (`200`)** | 12-step env-backed v2 pipeline: REST Ticket → Folder → OTDS/Token → Template → Fields/Sets → SQL Publish/Verify/Preview → Custom WebReport (Step 8 `webreport_obj_id`) → Form → Copy Dashboard → Upload `configuration.txt` → Submit Master Form (`scsfb_form_master`) |
+| `POST` | `/api/v2/template-form/create` | **Active (`200`)** | Pre-validated env-backed v2 pipeline: REST Ticket → Folder Name Check (`10`) → SQL Table Name Check (`10.2`) → Folder + `Attachments` Subfolder → OTDS/Token → Template → Fields/Sets → Conditional SQL Table (`SQLTableCreate=1,3,4`) or `BlobData` (`submit_mechanism="3"`) → Custom WebReport (Step 8 `webreport_obj_id`) → Form → Copy Dashboard → Upload `configuration.txt` (with optional field/set `label`s) → Submit Master Form (`scsfb_form_master`) |
 | `POST` | `/api/v1/webreports/versions/add` | **Active (`200`)** | Authenticate OTCS REST (`00_010`) and upload HTML/CSS/JS as a new WebReport version (`00_011`) |
 | `POST` | `/api/v1/forms/fields` | **Active (`200`)** | Authenticate OTDS + GetRequestToken and dynamically discover Form `field_id : field_name` map (incl. Sets) (`00_012` / `00_012_01`) |
 | `POST` | `/api/v1/forms/edit` | **Active (`200`)** | Load specific stored record (`LL_seq`) returning `field_id`, `field_name`, and saved `field_value` (incl. Sets) (`00_013`) |
@@ -119,7 +119,7 @@ Returns service health, installed version, active field handler keys, and endpoi
 ```json
 {
   "status": "ok",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "active_field_types": [
     "date_field",
     "integer_field",
@@ -764,7 +764,7 @@ Invoke-RestMethod -Method Post -Uri "$BaseUrl/api/v1/templates/publish" -Content
 
 ---
 
-## 8. `POST /api/v2/template-form/create` — 12-Step Folder, Template, Dashboard Copy, Config & Master Record Pipeline
+## 8. `POST /api/v2/template-form/create` — Pre-Validated Package, `Attachments`, Optional SQL/`BlobData` & Config Pipeline
 
 Non-breaking v2 pipeline orchestrated in a single `OtcsSession` and GxP `.log` audit trail (`TemplateOrchestrator.create_template_form_v2_end_to_end`).
 
@@ -773,25 +773,37 @@ Non-breaking v2 pipeline orchestrated in a single `OtcsSession` and GxP `.log` a
 | Variable | Default Example | Description |
 |---|---|---|
 | `OTCS_ROOT_PARENT_FOLDER_ID` | `11391` | Parent folder where Step 2 creates the new target folder (`folder.parent_id`) |
+| `OTCS_VERIFY_TABLE_WEBR_ID` | `33168` | WebReport node ID for Step 1c pre-creation SQL table check (`POST /api/v1/nodes/{id}/output`). Required when `table.sql_table_name` is set and `validate_unique=true`; not required in `BlobData` mode |
+| `OTCS_ATTACHMENTS_FOLDER_NAME` | `Attachments` | Subfolder name created/reused inside Step 2's package folder (`attachments_folder.name`) |
 | `OTCS_DASHBOARD_WEBR_ORIGINAL_ID` | `10707` | Source Dashboard WebReport copied into the created folder in Step 10 (`copy_webreport.original_id`) |
 | `OTCS_MASTER_FORM_ID` | `16616` / `14681` | Master Form node ID updated in Step 12 (`master_record.form_id`, e.g. `scsfb_form_master`) |
 | `OTCS_CONFIG_FILENAME` | `configuration.txt` | Document name uploaded in Step 11 (`config_file.filename`) |
 
-### 12-Step Execution Flow
+### Optional SQL Table vs. `BlobData` Mode (`submit_mechanism="3"`) & Labels
+- **Relational SQL Mode (`table.sql_table_name` provided):** Step 1c verifies table uniqueness (`validate_unique=true`), Steps 6 & 7 create/verify/inspect SQL tables (`SQLTableCreate=1, 3, 4`), and `form.submit_mechanism` must not be `"3"`.
+- **BlobData Mode (`table` omitted or `table.sql_table_name` null/blank):** Caller **must** pass `form.submit_mechanism: "3"` (or `3`). Omitting `submit_mechanism` or passing `"1"` without `sql_table_name` fails immediately with `HTTP 422`. Steps 1c, 6, and 7 are skipped, `LL_SubmitMech="3"` is passed when creating the Form, and `configuration.txt` / Master Form (`main_template_tblname`) record `"BlobData"`.
+- **Config-Only `label` / `labels`:** Optional `"label"` (or `"labels"` alias, `string` or localization object) on `fields[]`, `sets[]`, and `sets[].fields[]` is written exclusively into `configuration.txt` (`template_info.root_fields[]`, `sets[]`, `sets[].fields[]`, `all_attributes[]`) and is never sent to OTCS template attribute endpoints.
+
+### Execution Flow
 1. `authenticate_rest()` → obtain `OTCSTicket` (`POST /otcs/cs.exe/api/v1/auth`).
+1b. `_validate_node_names_in_session()` (`POST /api/v1/validation/nodes/names`, `10_validate_folder_name`) → if `folder.validate_unique=true`, fail fast (`409`) when `folder.name` already exists under `OTCS_ROOT_PARENT_FOLDER_ID`.
+1c. `_validate_table_name_in_session()` (`POST /api/v1/nodes/{OTCS_VERIFY_TABLE_WEBR_ID}/output`, `10_2_verify_table_name`) → when `sql_table_name` is present and `table.validate_unique=true`, fail fast (`409`) if `istablepresent` is `true` before creating any folder/template.
 2. `_create_folder_in_session()` (`00_016`) → `POST /api/v2/nodes` (`type=0`) under `OTCS_ROOT_PARENT_FOLDER_ID`.
+2b. `_create_folder_in_session()` (`00_016_create_attachments_folder`) → create/reuse `"Attachments"` subfolder inside the created package folder (`attachments_folder_id`).
 3. `authenticate()` → `_authenticate_otds_impl` → `authenticate_otds` → `_fetch_secure_request_token_impl`.
 4. `_run_template_sync_in_session()` → create/sync Form Template inside the created folder.
 5. `_run_template_sync_in_session()` + `_view_template()` (`03.2_view_template_full`) → create fields/sets and capture indexed `template_view`.
-6. `_publish_and_verify_in_session()` → create SQL schema (`SQLTableCreate=1`).
-7. Verify SQL schema (`SQLTableCreate=3`) and fetch live table/column definitions (`SQLTableCreate=4`).
+6. When `sql_table_name` is provided, `_publish_and_verify_in_session()` → create SQL schema (`SQLTableCreate=1`); otherwise skip (`storage_mode="blob_data"`, `main_table_name="BlobData"`).
+7. When `sql_table_name` is provided, verify SQL schema (`SQLTableCreate=3`) and fetch live table/column definitions (`SQLTableCreate=4`).
 8. `_create_webreport_view_in_session()` → create/reuse Custom Screen WebReport inside Template (`webreport_obj_id`).
-9. `_create_form_in_session()` → create/reuse Form inside created folder (`form_obj_id`).
+9. `_create_form_in_session()` → create/reuse Form inside created folder (`form_obj_id`, passing `LL_SubmitMech="3"` in `BlobData` mode).
 10. `_copy_node_in_session()` (`00_017`) → copy `OTCS_DASHBOARD_WEBR_ORIGINAL_ID` into created folder (`copied_webreport_id`).
-11. `_upload_document_in_session()` (`00_018`) → upload `configuration.txt` (`type=144`) containing sanitized JSON (`parent_id`, `folder_id`, `template_id`, `form_id`, `webreport_view_id`, `dashboard_id`, `tables`, and hierarchical `template_info` with fields/sets/types/indices).
-12. `_fetch_edit_form()` + `_submit_loaded_form_record()` → dynamically adapt against live `scsfb_form_master` (`root_id`, `folder_id`, `template_id`, `form_id`, `custom_view_wrid`, `config_text_fileid`, `dashboard_wrid`, `main_template_tblname`, `is_active`, `created_by`, `created_on`) and submit record cleanly.
+11. `_upload_document_in_session()` (`00_018`) → upload `configuration.txt` (`type=144`) containing sanitized JSON (`parent_id`, `folder_id`, `attachments_folder_id`, `attachments_folder_name`, `attachments_folder`, `template_id`, `form_id`, `webreport_view_id`, `dashboard_id`, `tables`, and hierarchical `template_info` with fields/sets/types/indices and optional `label`s).
+12. `_fetch_edit_form()` + `_submit_loaded_form_record()` → dynamically adapt against live `scsfb_form_master` (`root_id`, `folder_id`, `attachments_folder_id`, `template_id`, `form_id`, `custom_view_wrid`, `config_text_fileid`, `dashboard_wrid`, `main_template_tblname`, `is_active`, `created_by`, `created_on`) and submit record cleanly.
 
 ### Standalone Modular Orchestrator Helpers
+- `TemplateOrchestrator.validate_node_names(...)`
+- `TemplateOrchestrator.validate_table_name(...)`
 - `TemplateOrchestrator.create_folder(...)`
 - `TemplateOrchestrator.copy_node(...)`
 - `TemplateOrchestrator.upload_document(...)`

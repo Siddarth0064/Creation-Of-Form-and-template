@@ -36,6 +36,7 @@ from otcs_form_gen.config.models import (
     BaseAttributeConfig,
     ConnectionConfig,
     ExecutionConfig,
+    FieldConfig,
     ParamConfig,
     SetConfig,
 )
@@ -75,6 +76,8 @@ from otcs_form_gen.parsers import (
     parse_sql_output_response,
     parse_v2_node_children_find_id,
     parse_v2_node_response,
+    parse_validate_node_names_response,
+    parse_verify_table_name_response,
     parse_verify_table_response,
     parse_add_webreport_version_response,
     split_fields_and_sets,
@@ -236,7 +239,7 @@ class NodeOperationResult:
 
 @dataclass(slots=True)
 class TemplateFormV2ExecutionResult:
-    """Structured v2 12-step summary returning Step 8 WebReport ID, Folder, Copy, Config & Master details."""
+    """Structured v2 end-to-end summary returning Step 8 WebReport ID, Folder, Attachments, Copy, Config & Master details."""
 
     status: str
     webreport_obj_id: str | None
@@ -249,6 +252,9 @@ class TemplateFormV2ExecutionResult:
     form_obj_id: str | None
     form_name: str
     sql_table_name: str
+    attachments_folder_id: str | None = None
+    attachments_folder_name: str | None = None
+    submit_mechanism: str = "1"
     table_published: bool = False
     table_verified: bool = False
     copied_webreport_id: str | None = None
@@ -1889,9 +1895,15 @@ class TemplateOrchestrator:
         root_parent_folder_id: str,
         folder_name: str,
         folder_on_exists: str = "reuse",
+        validate_folder_unique: bool = True,
+        attachments_folder_name: str = "Attachments",
+        attachments_folder_on_exists: str = "reuse",
+        create_attachments_folder: bool = True,
         template_param_builder: Callable[[str], ParamConfig],
-        sql_table_name: str,
+        sql_table_name: str | None = None,
         verify_table: bool = True,
+        validate_table_unique: bool = True,
+        verify_table_webreport_id: str | None = None,
         webreport_name: str,
         webreport_comment: str = "",
         reportview_list: str = "BlankReport",
@@ -1914,7 +1926,29 @@ class TemplateOrchestrator:
         master_populate_modified_on_create: bool = False,
         master_fields_overrides: dict[str, Any] | None = None,
     ) -> TemplateFormV2ExecutionResult:
-        """Execute 12-step v2 end-to-end provisioning inside one session and audit trail."""
+        """Execute end-to-end v2 provisioning with pre-validation, optional SQL/BlobData, Attachments & config labels."""
+        has_custom_sql_table = bool(sql_table_name and sql_table_name.strip())
+        clean_submit_mech = str(submit_mechanism).strip()
+        if not has_custom_sql_table and clean_submit_mech != "3":
+            raise ConfigValidationError(
+                f"form.submit_mechanism='3' (BlobData) is required when table.sql_table_name "
+                f"is not provided; got submit_mechanism={clean_submit_mech!r}. Provide "
+                "'sql_table_name' or pass submit_mechanism='3'."
+            )
+        if has_custom_sql_table and clean_submit_mech == "3":
+            raise ConfigValidationError(
+                "table.sql_table_name cannot be provided when form.submit_mechanism='3' (BlobData). "
+                "Omit 'sql_table_name' for BlobData or use submit_mechanism='1'."
+            )
+        clean_verify_wr_id = (verify_table_webreport_id or "").strip() or None
+        if has_custom_sql_table and validate_table_unique and not clean_verify_wr_id:
+            raise ConfigValidationError(
+                "verify_table_webreport_id (OTCS_VERIFY_TABLE_WEBR_ID) is required when "
+                "sql_table_name is provided and validate_table_unique=True."
+            )
+
+        effective_sql_table = sql_table_name.strip() if has_custom_sql_table else "BlobData"
+        storage_mode = "relational_table" if has_custom_sql_table else "blob_data"
         template_preview_param = template_param_builder(root_parent_folder_id)
 
         def _exec() -> TemplateFormV2ExecutionResult:
@@ -1923,8 +1957,8 @@ class TemplateOrchestrator:
 
             if execution.dry_run:
                 planned_msg = (
-                    f"Dry-run validated v2 pipeline for folder '{folder_name}' under parent "
-                    f"{root_parent_folder_id}; zero OTCS mutations executed."
+                    f"Dry-run validated v2 pipeline ({storage_mode}, submit_mechanism={clean_submit_mech}) "
+                    f"for folder '{folder_name}' under parent {root_parent_folder_id}; zero OTCS mutations executed."
                 )
                 return TemplateFormV2ExecutionResult(
                     status="would_execute",
@@ -1937,7 +1971,10 @@ class TemplateOrchestrator:
                     template_name=template_preview_param.template.name,
                     form_obj_id=None,
                     form_name=form_name,
-                    sql_table_name=sql_table_name,
+                    sql_table_name=effective_sql_table,
+                    attachments_folder_id=None,
+                    attachments_folder_name=attachments_folder_name if create_attachments_folder else None,
+                    submit_mechanism=clean_submit_mech,
                     table_published=False,
                     table_verified=False,
                     copied_webreport_id=None,
@@ -1951,23 +1988,62 @@ class TemplateOrchestrator:
                     message=planned_msg,
                     template_view={},
                     steps={
+                        "folder_validation": (
+                            {
+                                "status": "would_validate",
+                                "parent_id": root_parent_folder_id,
+                                "folder_name": folder_name,
+                            }
+                            if validate_folder_unique
+                            else {"status": "skipped", "validate_unique": False}
+                        ),
+                        "table_validation": (
+                            {
+                                "status": "would_validate",
+                                "sql_table_name": effective_sql_table,
+                                "webreport_id": clean_verify_wr_id,
+                            }
+                            if (has_custom_sql_table and validate_table_unique)
+                            else {
+                                "status": "skipped_no_table_name" if not has_custom_sql_table else "skipped",
+                                "sql_table_name": effective_sql_table,
+                            }
+                        ),
                         "folder": {
                             "status": "would_create",
                             "parent_id": root_parent_folder_id,
                             "name": folder_name,
                             "on_exists": folder_on_exists,
                         },
+                        "attachments_folder": (
+                            {
+                                "status": "would_create",
+                                "name": attachments_folder_name,
+                                "on_exists": attachments_folder_on_exists,
+                            }
+                            if create_attachments_folder
+                            else {"status": "skipped", "enabled": False}
+                        ),
                         "template": {
                             "status": "would_create",
                             "template_name": template_preview_param.template.name,
                             "attribute_count": len(template_preview_param.fields)
                             + sum(len(s.fields) for s in template_preview_param.sets),
                         },
-                        "table": {
-                            "status": "would_publish",
-                            "sql_table_name": sql_table_name,
-                            "verify": verify_table,
-                        },
+                        "table": (
+                            {
+                                "status": "would_publish",
+                                "sql_table_name": effective_sql_table,
+                                "verify": verify_table,
+                            }
+                            if has_custom_sql_table
+                            else {
+                                "status": "skipped_blob_storage",
+                                "sql_table_name": "BlobData",
+                                "storage_mode": "blob_data",
+                                "submit_mechanism": clean_submit_mech,
+                            }
+                        ),
                         "webreport": {
                             "status": "would_create",
                             "name": webreport_name,
@@ -1975,6 +2051,7 @@ class TemplateOrchestrator:
                         "form": {
                             "status": "would_create",
                             "name": form_name,
+                            "submit_mechanism": clean_submit_mech,
                         },
                         "copy_webreport": {
                             "status": "would_copy",
@@ -2002,6 +2079,69 @@ class TemplateOrchestrator:
                 # Step 1: OTCS REST Ticket (00_010)
                 otcs_ticket = session.authenticate_rest()
 
+                # Step 1b: Pre-validate root package folder name before creating anything (10_validate_folder_name)
+                if validate_folder_unique:
+                    folder_matches, otcs_ticket = self._validate_node_names_in_session(
+                        session=session,
+                        connection=connection,
+                        otcs_ticket=otcs_ticket,
+                        parent_id=root_parent_folder_id,
+                        names=[folder_name],
+                        step_name="10_validate_folder_name",
+                    )
+                    if folder_matches:
+                        first_match = folder_matches[0]
+                        raise TemplateExistsError(
+                            f"Folder '{folder_name}' already exists under root parent folder "
+                            f"{root_parent_folder_id} (existing_id={first_match.get('id')})."
+                        )
+                    folder_validation_step: dict[str, Any] = {
+                        "status": "not_present",
+                        "parent_id": root_parent_folder_id,
+                        "folder_name": folder_name,
+                        "validated": True,
+                    }
+                else:
+                    folder_validation_step = {
+                        "status": "skipped",
+                        "parent_id": root_parent_folder_id,
+                        "folder_name": folder_name,
+                        "validated": False,
+                    }
+
+                # Step 1c: Pre-validate SQL table name when table.sql_table_name is provided (10_2_verify_table_name)
+                if has_custom_sql_table and validate_table_unique and clean_verify_wr_id:
+                    table_present, otcs_ticket = self._validate_table_name_in_session(
+                        session=session,
+                        connection=connection,
+                        otcs_ticket=otcs_ticket,
+                        verify_webreport_id=clean_verify_wr_id,
+                        sql_table_name=effective_sql_table,
+                        step_name="10_2_verify_table_name",
+                    )
+                    if table_present:
+                        raise TemplateExistsError(
+                            f"SQL table '{effective_sql_table}' already exists in OTCS "
+                            f"(verified via WebReport {clean_verify_wr_id})."
+                        )
+                    table_validation_step: dict[str, Any] = {
+                        "status": "not_present",
+                        "sql_table_name": effective_sql_table,
+                        "webreport_id": clean_verify_wr_id,
+                        "istablepresent": False,
+                        "validated": True,
+                    }
+                else:
+                    table_validation_step = {
+                        "status": (
+                            "skipped_no_table_name"
+                            if not has_custom_sql_table
+                            else "skipped"
+                        ),
+                        "sql_table_name": effective_sql_table,
+                        "validated": False,
+                    }
+
                 # Step 2: Create Folder inside OTCS_ROOT_PARENT_FOLDER_ID (00_016)
                 folder_start = time.monotonic()
                 folder_res, otcs_ticket = self._create_folder_in_session(
@@ -2017,6 +2157,22 @@ class TemplateOrchestrator:
                 if not created_folder_id:
                     raise TemplateNotFoundError(
                         f"Created folder '{folder_name}' did not yield a node_id."
+                    )
+
+                # Step 2b: Create 'Attachments' subfolder inside created_folder_id
+                attachments_res: NodeOperationResult | None = None
+                if create_attachments_folder:
+                    att_start = time.monotonic()
+                    attachments_res, otcs_ticket = self._create_folder_in_session(
+                        session=session,
+                        connection=connection,
+                        otcs_ticket=otcs_ticket,
+                        parent_id=created_folder_id,
+                        folder_name=attachments_folder_name,
+                        on_exists=attachments_folder_on_exists,
+                        create_step_name="00_016_create_attachments_folder",
+                        find_step_name="00_016b_find_existing_attachments_folder",
+                        start_time=att_start,
                     )
 
                 # Step 3: OTDS Auth -> _authenticate_otds_impl -> authenticate_otds -> _fetch_secure_request_token_impl
@@ -2054,44 +2210,73 @@ class TemplateOrchestrator:
                     "fields": painter_snapshot.to_structure_summary(),
                 }
 
-                # Steps 6 & 7: Publish SQL table & Verify Template Schema
-                table_start = time.monotonic()
-                table_res, latest_token = self._publish_and_verify_in_session(
-                    session=session,
-                    connection=connection,
-                    obj_id=obj_id,
-                    resolved_name=scoped_param.template.name,
-                    parent_folder_id=created_folder_id,
-                    sql_table_name=sql_table_name,
-                    latest_token=latest_token,
-                    verify=verify_table,
-                    start_time=table_start,
-                )
+                # Steps 6 & 7: Publish SQL table & Verify & Preview if sql_table_name is provided; else BlobData
+                sql_res: SqlOutputResponse | None = None
+                if has_custom_sql_table:
+                    table_start = time.monotonic()
+                    table_res, latest_token = self._publish_and_verify_in_session(
+                        session=session,
+                        connection=connection,
+                        obj_id=obj_id,
+                        resolved_name=scoped_param.template.name,
+                        parent_folder_id=created_folder_id,
+                        sql_table_name=effective_sql_table,
+                        latest_token=latest_token,
+                        verify=verify_table,
+                        start_time=table_start,
+                    )
 
-                # Step 7b: Retrieve live SQL table definitions (SQLTableCreate=4) for config.txt & master
-                sql_res = self._execute_preview_sql(
-                    session=session,
-                    connection=connection,
-                    obj_id=obj_id,
-                    parent_folder_id=created_folder_id,
-                    sql_table_name=sql_table_name,
-                    secure_request_token=latest_token,
-                )
-                latest_token = (
-                    sql_res.secure_request_token
-                    or latest_token
-                    or session.refresh_request_token()
-                )
-                serialized_tables = [t.to_dict() for t in sql_res.tables]
-                main_tbl_entry = next(
-                    (t for t in serialized_tables if t.get("table_type") == "main"),
-                    serialized_tables[0] if serialized_tables else None,
-                )
-                main_table_name = (
-                    str(main_tbl_entry.get("table_name") or "").strip()
-                    if isinstance(main_tbl_entry, dict)
-                    else ""
-                ) or sql_table_name
+                    sql_res = self._execute_preview_sql(
+                        session=session,
+                        connection=connection,
+                        obj_id=obj_id,
+                        parent_folder_id=created_folder_id,
+                        sql_table_name=effective_sql_table,
+                        secure_request_token=latest_token,
+                    )
+                    latest_token = (
+                        sql_res.secure_request_token
+                        or latest_token
+                        or session.refresh_request_token()
+                    )
+                    serialized_tables = [t.to_dict() for t in sql_res.tables]
+                    main_tbl_entry = next(
+                        (t for t in serialized_tables if t.get("table_type") == "main"),
+                        serialized_tables[0] if serialized_tables else None,
+                    )
+                    main_table_name = (
+                        str(main_tbl_entry.get("table_name") or "").strip()
+                        if isinstance(main_tbl_entry, dict)
+                        else ""
+                    ) or effective_sql_table
+                    table_step_dict: dict[str, Any] = {
+                        **table_res.to_dict(),
+                        "storage_mode": "relational_table",
+                        "table_count": len(serialized_tables),
+                        "all_tables": [t.get("table_name") for t in serialized_tables],
+                    }
+                else:
+                    main_table_name = "BlobData"
+                    table_res = TableOperationResult(
+                        status="skipped_blob_storage",
+                        template_obj_id=obj_id,
+                        template_name=scoped_param.template.name,
+                        parent_folder_id=created_folder_id,
+                        sql_table_name="BlobData",
+                        published=False,
+                        verified=False,
+                        verify_status="Skipped (BlobData Content Server default storage)",
+                        verify_message=(
+                            "No sql_table_name provided; Form created with submit_mechanism='3' (BlobData)."
+                        ),
+                        duration_seconds=0.0,
+                    )
+                    table_step_dict = {
+                        **table_res.to_dict(),
+                        "storage_mode": "blob_data",
+                        "table_count": 1,
+                        "all_tables": ["BlobData"],
+                    }
 
                 # Step 8: Create/Reuse Custom Screen WebReport View inside Template
                 wr_start = time.monotonic()
@@ -2126,7 +2311,7 @@ class TemplateOrchestrator:
                     webreport_name=wr_res.webreport_name,
                     comment=form_comment,
                     storage_mechanism=storage_mechanism,
-                    submit_mechanism=submit_mechanism,
+                    submit_mechanism=clean_submit_mech,
                     on_exists=form_on_exists,
                     latest_token=latest_token,
                     start_time=form_start,
@@ -2161,6 +2346,7 @@ class TemplateOrchestrator:
                     root_parent_folder_id=root_parent_folder_id,
                     created_folder_id=created_folder_id,
                     created_folder_name=folder_res.name or folder_name,
+                    attachments_res=attachments_res,
                     template_obj_id=obj_id,
                     template_name=scoped_param.template.name,
                     form_obj_id=form_res.form_obj_id,
@@ -2170,11 +2356,14 @@ class TemplateOrchestrator:
                     dashboard_id=copy_res.node_id,
                     dashboard_name=copy_res.name,
                     main_table_name=main_table_name,
+                    storage_mode=storage_mode,
+                    submit_mechanism=clean_submit_mech,
                     table_published=table_res.published,
                     table_verified=table_res.verified,
                     sql_res=sql_res,
                     painter_snapshot=painter_snapshot,
                     attr_items=tpl_res.attributes,
+                    scoped_param=scoped_param,
                     extra_data=config_extra_data,
                 )
                 config_json_text = json.dumps(config_payload, indent=2, ensure_ascii=False)
@@ -2209,6 +2398,7 @@ class TemplateOrchestrator:
                     connection=connection,
                     root_parent_folder_id=root_parent_folder_id,
                     created_folder_id=created_folder_id,
+                    attachments_folder_id=attachments_res.node_id if attachments_res else None,
                     template_obj_id=obj_id,
                     template_name=scoped_param.template.name,
                     form_obj_id=form_res.form_obj_id,
@@ -2241,9 +2431,13 @@ class TemplateOrchestrator:
                     start_time=master_start,
                 )
 
+                att_id = attachments_res.node_id if attachments_res else None
+                att_name = (attachments_res.name or attachments_folder_name) if attachments_res else None
                 summary_msg = (
-                    f"V2 pipeline completed: created WebReport view ID={wr_res.webreport_obj_id} "
-                    f"in folder ID={created_folder_id}, template ID={obj_id}, form ID={form_res.form_obj_id}, "
+                    f"V2 pipeline completed ({storage_mode}, submit_mechanism={clean_submit_mech}): "
+                    f"created WebReport view ID={wr_res.webreport_obj_id} "
+                    f"in folder ID={created_folder_id}, attachments folder ID={att_id}, "
+                    f"template ID={obj_id}, form ID={form_res.form_obj_id}, "
                     f"dashboard copy ID={copy_res.node_id}, config file ID={config_res.node_id}, "
                     f"master form ID={master_form_id} ({master_res.status})."
                 )
@@ -2259,6 +2453,9 @@ class TemplateOrchestrator:
                     form_obj_id=form_res.form_obj_id,
                     form_name=form_res.form_name,
                     sql_table_name=main_table_name,
+                    attachments_folder_id=att_id,
+                    attachments_folder_name=att_name,
+                    submit_mechanism=clean_submit_mech,
                     table_published=table_res.published,
                     table_verified=table_res.verified,
                     copied_webreport_id=copy_res.node_id,
@@ -2272,13 +2469,16 @@ class TemplateOrchestrator:
                     message=summary_msg,
                     template_view=template_view,
                     steps={
+                        "folder_validation": folder_validation_step,
+                        "table_validation": table_validation_step,
                         "folder": folder_res.to_dict(),
+                        "attachments_folder": (
+                            attachments_res.to_dict()
+                            if attachments_res is not None
+                            else {"status": "skipped", "enabled": False}
+                        ),
                         "template": tpl_res.to_dict(),
-                        "table": {
-                            **table_res.to_dict(),
-                            "table_count": len(serialized_tables),
-                            "all_tables": [t.get("table_name") for t in serialized_tables],
-                        },
+                        "table": table_step_dict,
                         "webreport": wr_res.to_dict(),
                         "form": form_res.to_dict(),
                         "copy_webreport": copy_res.to_dict(),
@@ -2291,9 +2491,14 @@ class TemplateOrchestrator:
         pipeline_params = {
             "root_parent_folder_id": root_parent_folder_id,
             "folder_name": folder_name,
+            "validate_folder_unique": validate_folder_unique,
+            "attachments_folder_name": attachments_folder_name if create_attachments_folder else None,
             "template_name": template_preview_param.template.name,
-            "sql_table_name": sql_table_name,
-            "verify_table": verify_table,
+            "sql_table_name": effective_sql_table,
+            "storage_mode": storage_mode,
+            "submit_mechanism": clean_submit_mech,
+            "validate_table_unique": validate_table_unique if has_custom_sql_table else False,
+            "verify_table": verify_table if has_custom_sql_table else False,
             "webreport_name": webreport_name,
             "form_name": form_name,
             "copy_webreport_original_id": copy_webreport_original_id,
@@ -2314,8 +2519,20 @@ class TemplateOrchestrator:
                     "parent_id": root_parent_folder_id,
                     "name": folder_name,
                     "on_exists": folder_on_exists,
+                    "validate_unique": validate_folder_unique,
                 },
-                "table": {"sql_table_name": sql_table_name, "verify": verify_table},
+                "attachments_folder": {
+                    "enabled": create_attachments_folder,
+                    "name": attachments_folder_name,
+                    "on_exists": attachments_folder_on_exists,
+                },
+                "table": {
+                    "sql_table_name": sql_table_name,
+                    "storage_mode": storage_mode,
+                    "verify": verify_table if has_custom_sql_table else False,
+                    "validate_unique": validate_table_unique if has_custom_sql_table else False,
+                    "verify_table_webreport_id": clean_verify_wr_id,
+                },
                 "webreport": {
                     "name": webreport_name,
                     "comment": webreport_comment,
@@ -2327,7 +2544,7 @@ class TemplateOrchestrator:
                     "comment": form_comment,
                     "parent_folder_id": form_parent_folder_id,
                     "storage_mechanism": storage_mechanism,
-                    "submit_mechanism": submit_mechanism,
+                    "submit_mechanism": clean_submit_mech,
                     "on_exists": form_on_exists,
                 },
                 "copy_webreport": {
@@ -2427,11 +2644,93 @@ class TemplateOrchestrator:
         return self._rest_with_ticket_refresh(session, otcs_ticket, _call)
 
     @audit_function(
+        "Orchestrator._validate_node_names_in_session",
+        params_extractor=lambda self, *, session, connection, otcs_ticket, parent_id, names, step_name="10_validate_folder_name": {
+            "parent_id": parent_id,
+            "names": list(names),
+            "step_name": step_name,
+            "otcsticket": otcs_ticket,
+        },
+        response_extractor=lambda res: {"matches": res[0]},
+    )
+    def _validate_node_names_in_session(
+        self,
+        *,
+        session: OtcsSession,
+        connection: ConnectionConfig,
+        otcs_ticket: str,
+        parent_id: str,
+        names: list[str],
+        step_name: str = "10_validate_folder_name",
+    ) -> tuple[list[dict[str, str]], str]:
+        """Step 1b: Validate whether node names already exist under parent_id (/api/v1/validation/nodes/names)."""
+        validate_url = connection.otcs_v1_validate_names_url
+        parent_val: int | str = int(parent_id) if str(parent_id).strip().isdigit() else str(parent_id).strip()
+        clean_names = [str(n).strip() for n in names if str(n).strip()]
+        body_json = json.dumps({"parent_id": parent_val, "names": clean_names})
+
+        def _call(ticket: str) -> list[dict[str, str]]:
+            resp_text, status_code = session.post_rest_form(
+                validate_url,
+                step_name=step_name,
+                headers={"OTCSTicket": ticket, "Accept": "application/json"},
+                data={"body": body_json},
+                audit_payload={"parent_id": parent_val, "names": clean_names},
+            )
+            return parse_validate_node_names_response(
+                resp_text, status_code=status_code, step=step_name
+            )
+
+        return self._rest_with_ticket_refresh(session, otcs_ticket, _call)
+
+    @audit_function(
+        "Orchestrator._validate_table_name_in_session",
+        params_extractor=lambda self, *, session, connection, otcs_ticket, verify_webreport_id, sql_table_name, step_name="10_2_verify_table_name": {
+            "verify_webreport_id": verify_webreport_id,
+            "sql_table_name": sql_table_name,
+            "step_name": step_name,
+            "otcsticket": otcs_ticket,
+        },
+        response_extractor=lambda res: {"istablepresent": res[0]},
+    )
+    def _validate_table_name_in_session(
+        self,
+        *,
+        session: OtcsSession,
+        connection: ConnectionConfig,
+        otcs_ticket: str,
+        verify_webreport_id: str,
+        sql_table_name: str,
+        step_name: str = "10_2_verify_table_name",
+    ) -> tuple[bool, str]:
+        """Step 1c: Verify via WebReport /output whether sql_table_name already exists in OTCS."""
+        output_url = connection.otcs_node_output_url(verify_webreport_id)
+        clean_tbl = str(sql_table_name).strip()
+
+        def _call(ticket: str) -> bool:
+            resp_text, status_code = session.post_rest_form(
+                output_url,
+                step_name=step_name,
+                headers={"OTCSTicket": ticket, "Accept": "application/json"},
+                data={"tableName": clean_tbl},
+                audit_payload={
+                    "verify_webreport_id": verify_webreport_id,
+                    "tableName": clean_tbl,
+                },
+            )
+            return parse_verify_table_name_response(
+                resp_text, status_code=status_code, step=step_name
+            )
+
+        return self._rest_with_ticket_refresh(session, otcs_ticket, _call)
+
+    @audit_function(
         "Orchestrator._create_folder_in_session",
-        params_extractor=lambda self, *, session, connection, otcs_ticket, parent_id, folder_name, on_exists, start_time: {
+        params_extractor=lambda self, *, session, connection, otcs_ticket, parent_id, folder_name, on_exists, create_step_name="00_016_create_folder", find_step_name="00_016b_find_existing_folder", start_time=0.0: {
             "parent_id": parent_id,
             "folder_name": folder_name,
             "on_exists": on_exists,
+            "create_step_name": create_step_name,
             "otcsticket": otcs_ticket,
         },
         response_extractor=lambda res: {"folder_result": res[0]},
@@ -2445,9 +2744,11 @@ class TemplateOrchestrator:
         parent_id: str,
         folder_name: str,
         on_exists: str,
-        start_time: float,
+        create_step_name: str = "00_016_create_folder",
+        find_step_name: str = "00_016b_find_existing_folder",
+        start_time: float = 0.0,
     ) -> tuple[NodeOperationResult, str]:
-        """Step 2 (00_016): Create an OTCS Folder (type=0) inside parent_id via POST /api/v2/nodes."""
+        """Step 2 / 2b (00_016): Create an OTCS Folder (type=0) inside parent_id via POST /api/v2/nodes."""
         nodes_url = connection.otcs_v2_nodes_url
         files = [
             ("type", (None, "0")),
@@ -2458,13 +2759,13 @@ class TemplateOrchestrator:
         def _call(ticket: str) -> V2NodeResponse:
             resp_text, status_code = session.post_rest_multipart(
                 nodes_url,
-                step_name="00_016_create_folder",
+                step_name=create_step_name,
                 headers={"OTCSTicket": ticket, "Accept": "application/json"},
                 files=files,
                 audit_payload={"type": "0", "parent_id": parent_id, "name": folder_name},
             )
             return parse_v2_node_response(
-                resp_text, status_code=status_code, step="00_016_create_folder"
+                resp_text, status_code=status_code, step=create_step_name
             )
 
         try:
@@ -2497,7 +2798,7 @@ class TemplateOrchestrator:
                 parent_id=parent_id,
                 target_name=folder_name,
                 expected_type=0,
-                step_name="00_016b_find_existing_folder",
+                step_name=find_step_name,
             )
             if not existing_id:
                 raise TemplateNotFoundError(
@@ -2774,11 +3075,39 @@ class TemplateOrchestrator:
             )
 
     @staticmethod
+    def _extract_label_lookup(
+        scoped_param: ParamConfig | None,
+    ) -> tuple[dict[tuple[str | None, str], Any], dict[str, Any]]:
+        """Recursively map attribute/set names (scoped by parent Set name) to optional config labels."""
+        scoped_map: dict[tuple[str | None, str], Any] = {}
+        flat_candidates: dict[str, list[Any]] = {}
+        if scoped_param is None:
+            return scoped_map, {}
+
+        def _walk(items: list[FieldConfig | SetConfig], parent_set_name: str | None) -> None:
+            parent_key = parent_set_name.strip().lower() if parent_set_name else None
+            for item in items:
+                item_key = item.name.strip().lower()
+                if item.label is not None:
+                    scoped_map[(parent_key, item_key)] = item.label
+                    flat_candidates.setdefault(item_key, []).append(item.label)
+                if isinstance(item, SetConfig) and item.fields:
+                    _walk(item.fields, item.name)
+
+        _walk(scoped_param.iter_root_items(), None)
+        unique_flat = {
+            k: vals[0] for k, vals in flat_candidates.items() if len(vals) == 1
+        }
+        return scoped_map, unique_flat
+
+    @classmethod
     def _build_v2_config_document_payload(
+        cls,
         *,
         root_parent_folder_id: str,
         created_folder_id: str,
         created_folder_name: str,
+        attachments_res: NodeOperationResult | None = None,
         template_obj_id: str,
         template_name: str,
         form_obj_id: str,
@@ -2788,14 +3117,17 @@ class TemplateOrchestrator:
         dashboard_id: str,
         dashboard_name: str,
         main_table_name: str,
+        storage_mode: str = "relational_table",
+        submit_mechanism: str = "1",
         table_published: bool,
         table_verified: bool,
-        sql_res: SqlOutputResponse,
+        sql_res: SqlOutputResponse | None,
         painter_snapshot: ParsedPainterForm,
         attr_items: list[AttributeExecutionItem],
+        scoped_param: ParamConfig | None = None,
         extra_data: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Build sanitized JSON configuration artifact (Request 59) without credentials or tokens."""
+        """Build sanitized JSON configuration artifact without credentials or tokens."""
         by_attr_id: dict[str, AttributeExecutionItem] = {}
         by_parent_name: dict[tuple[str, str], AttributeExecutionItem] = {}
         for item in attr_items:
@@ -2808,7 +3140,23 @@ class TemplateOrchestrator:
                 return by_attr_id[attr.attr_id]
             return by_parent_name.get((attr.parent_id, attr.name.lower()))
 
+        scoped_labels, unique_flat_labels = cls._extract_label_lookup(scoped_param)
         set_ids = {attr.attr_id for attr in painter_snapshot.attributes if attr.is_set}
+        set_name_by_id = {
+            attr.attr_id: attr.name.strip().lower()
+            for attr in painter_snapshot.attributes
+            if attr.is_set
+        }
+
+        def _lookup_label(attr: Any, owner_set_id: str | None) -> Any:
+            name_lower = attr.name.strip().lower()
+            parent_set_name = set_name_by_id.get(owner_set_id) if owner_set_id else None
+            if (parent_set_name, name_lower) in scoped_labels:
+                return scoped_labels[(parent_set_name, name_lower)]
+            if owner_set_id is None and (None, name_lower) in scoped_labels:
+                return scoped_labels[(None, name_lower)]
+            return unique_flat_labels.get(name_lower)
+
         root_fields_info: list[dict[str, Any]] = []
         sets_by_parent: dict[str, dict[str, Any]] = {}
         set_child_fields: dict[str, list[dict[str, Any]]] = {}
@@ -2816,9 +3164,15 @@ class TemplateOrchestrator:
 
         for attr in painter_snapshot.attributes:
             matched = _match_exec_item(attr)
+            is_child_attr = (
+                not attr.is_set
+                and (attr.set_parent_id is not None or attr.parent_id in set_ids or attr.parent_id != "1")
+            )
+            owner_set_id = (attr.set_parent_id or attr.parent_id) if is_child_attr else None
             entry: dict[str, Any] = {
                 "attr_id": attr.attr_id,
                 "name": attr.name,
+                "label": _lookup_label(attr, owner_set_id),
                 "parent_id": attr.parent_id,
                 "is_set": attr.is_set,
                 "set_parent_id": attr.set_parent_id,
@@ -2838,8 +3192,7 @@ class TemplateOrchestrator:
                 set_entry = dict(entry)
                 set_entry["fields"] = []
                 sets_by_parent[attr.attr_id] = set_entry
-            elif attr.set_parent_id is not None or attr.parent_id in set_ids or attr.parent_id != "1":
-                owner_set_id = attr.set_parent_id or attr.parent_id
+            elif is_child_attr and owner_set_id is not None:
                 set_child_fields.setdefault(owner_set_id, []).append(entry)
             else:
                 root_fields_info.append(entry)
@@ -2851,17 +3204,41 @@ class TemplateOrchestrator:
         for orphan_set_id, orphan_fields in set_child_fields.items():
             sets_info.append({"attr_id": orphan_set_id, "fields": orphan_fields})
 
-        raw_tables = [t.to_dict() for t in sql_res.tables]
-        if not raw_tables:
+        if sql_res is None:
             raw_tables = [
                 {
                     "table_name": main_table_name,
-                    "table_type": "main",
+                    "table_type": "blob_default",
                     "fields": [],
                     "columns": [],
-                    "select_sql": f"SELECT * FROM {main_table_name}",
+                    "select_query": None,
                 }
             ]
+        else:
+            raw_tables = [t.to_dict() for t in sql_res.tables]
+            if not raw_tables:
+                raw_tables = [
+                    {
+                        "table_name": main_table_name,
+                        "table_type": "main",
+                        "fields": [],
+                        "columns": [],
+                        "select_sql": f"SELECT * FROM {main_table_name}",
+                    }
+                ]
+
+        attachments_block = (
+            {
+                "folder_id": attachments_res.node_id,
+                "name": attachments_res.name,
+                "parent_id": attachments_res.parent_id,
+                "type": attachments_res.node_type if attachments_res.node_type is not None else 0,
+                "type_name": attachments_res.type_name or "Folder",
+                "status": attachments_res.status,
+            }
+            if attachments_res is not None
+            else None
+        )
 
         payload: dict[str, Any] = {
             "schema_version": "2.0",
@@ -2869,6 +3246,9 @@ class TemplateOrchestrator:
             "parent_id": root_parent_folder_id,
             "folder_id": created_folder_id,
             "folder_name": created_folder_name,
+            "attachments_folder_id": attachments_res.node_id if attachments_res else None,
+            "attachments_folder_name": attachments_res.name if attachments_res else None,
+            "attachments_folder": attachments_block,
             "template_id": template_obj_id,
             "template_name": template_name,
             "form_id": form_obj_id,
@@ -2878,6 +3258,9 @@ class TemplateOrchestrator:
             "dashboard_id": dashboard_id,
             "dashboard_name": dashboard_name,
             "tables": {
+                "storage_mode": storage_mode,
+                "custom_table_created": storage_mode == "relational_table",
+                "submit_mechanism": submit_mechanism,
                 "main_table_name": main_table_name,
                 "table_published": table_published,
                 "table_verified": table_verified,
@@ -2907,6 +3290,7 @@ class TemplateOrchestrator:
         connection: ConnectionConfig,
         root_parent_folder_id: str,
         created_folder_id: str,
+        attachments_folder_id: str | None = None,
         template_obj_id: str,
         template_name: str,
         form_obj_id: str,
@@ -2968,6 +3352,8 @@ class TemplateOrchestrator:
             "main_template_tblname": main_table_name,
             # Alternate / legacy master form column aliases
             "parent_folder_id": created_folder_id,
+            "attachments_folder_id": attachments_folder_id,
+            "attachment_folder_id": attachments_folder_id,
             "form_template_id": template_obj_id,
             "form_template_name": template_name,
             "form_name": form_name,
@@ -3379,8 +3765,8 @@ class TemplateOrchestrator:
                 "name": form_name,
                 "comment": comment,
                 "AFT_ID": menu_links.aft_id,
-                "LL_StorageMech": step2_payload.get("LL_StorageMech", storage_mechanism) or storage_mechanism,
-                "LL_SubmitMech": step2_payload.get("LL_SubmitMech", submit_mechanism) or submit_mechanism,
+                "LL_StorageMech": storage_mechanism or step2_payload.get("LL_StorageMech", "0"),
+                "LL_SubmitMech": submit_mechanism or step2_payload.get("LL_SubmitMech", "1"),
                 "LL_FormView": resolved_form_view,
                 "InheritRequired": step2_payload.get("InheritRequired", "0") or "0",
                 "CREATE_Required": step2_payload.get("CREATE_Required", "1") or "1",
@@ -4796,6 +5182,81 @@ class TemplateOrchestrator:
             qualified_fn="otcs_form_gen.engine.orchestrator.TemplateOrchestrator.upload_document",
             target_name=filename,
             parent_folder_id=parent_id,
+            sanitized_input={"connection": connection, **params_summary, "execution": exec_cfg},
+            trace_params=params_summary,
+            fn=_exec,
+        )
+
+    def validate_node_names(
+        self,
+        connection: ConnectionConfig,
+        *,
+        parent_id: str,
+        names: list[str],
+        execution: ExecutionConfig | None = None,
+    ) -> list[dict[str, str]]:
+        """Standalone operation (10): check whether names exist under parent_id via POST /api/v1/validation/nodes/names."""
+        exec_cfg = execution or ExecutionConfig.from_env()
+        target = ", ".join(names)
+
+        def _exec() -> list[dict[str, str]]:
+            with OtcsSession(connection, exec_cfg, transport=self._transport) as session:
+                ticket = session.authenticate_rest()
+                matches, _ = self._validate_node_names_in_session(
+                    session=session,
+                    connection=connection,
+                    otcs_ticket=ticket,
+                    parent_id=parent_id,
+                    names=names,
+                )
+                return matches
+
+        params_summary = {"parent_id": parent_id, "names": list(names)}
+        return self._run_with_audit(
+            connection=connection,
+            exec_cfg=exec_cfg,
+            operation="Orchestrator.validate_node_names",
+            qualified_fn="otcs_form_gen.engine.orchestrator.TemplateOrchestrator.validate_node_names",
+            target_name=target,
+            parent_folder_id=parent_id,
+            sanitized_input={"connection": connection, **params_summary, "execution": exec_cfg},
+            trace_params=params_summary,
+            fn=_exec,
+        )
+
+    def validate_table_name(
+        self,
+        connection: ConnectionConfig,
+        *,
+        verify_webreport_id: str,
+        sql_table_name: str,
+        execution: ExecutionConfig | None = None,
+    ) -> bool:
+        """Standalone operation (10.2): check whether sql_table_name already exists via WebReport /output."""
+        exec_cfg = execution or ExecutionConfig.from_env()
+
+        def _exec() -> bool:
+            with OtcsSession(connection, exec_cfg, transport=self._transport) as session:
+                ticket = session.authenticate_rest()
+                present, _ = self._validate_table_name_in_session(
+                    session=session,
+                    connection=connection,
+                    otcs_ticket=ticket,
+                    verify_webreport_id=verify_webreport_id,
+                    sql_table_name=sql_table_name,
+                )
+                return present
+
+        params_summary = {
+            "verify_webreport_id": verify_webreport_id,
+            "sql_table_name": sql_table_name,
+        }
+        return self._run_with_audit(
+            connection=connection,
+            exec_cfg=exec_cfg,
+            operation="Orchestrator.validate_table_name",
+            qualified_fn="otcs_form_gen.engine.orchestrator.TemplateOrchestrator.validate_table_name",
+            target_name=sql_table_name,
             sanitized_input={"connection": connection, **params_summary, "execution": exec_cfg},
             trace_params=params_summary,
             fn=_exec,

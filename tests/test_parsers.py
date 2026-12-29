@@ -32,6 +32,8 @@ from otcs_form_gen.parsers import (
     parse_sql_output_response,
     parse_v2_node_children_find_id,
     parse_v2_node_response,
+    parse_validate_node_names_response,
+    parse_verify_table_name_response,
     parse_verify_table_response,
 )
 
@@ -829,6 +831,41 @@ class TestParsersOnCaptures(unittest.TestCase):
         )
         parsed_edit = parse_edit_form_page(edit_html)
         self.assertEqual(parsed_edit.current_user, {"id": "1000", "name": "Admin"})
+
+    def test_parse_validate_node_names_and_verify_table_name_responses(self) -> None:
+        empty_matches = parse_validate_node_names_response('{"results": []}')
+        self.assertEqual(empty_matches, [])
+
+        dup_matches = parse_validate_node_names_response(
+            '{"results": [{"name": "001_Testing Attachments", "id": 33341}]}'
+        )
+        self.assertEqual(
+            dup_matches,
+            [{"id": "33341", "name": "001_Testing Attachments"}],
+        )
+
+        with self.assertRaises(AuthError):
+            parse_validate_node_names_response('{"error": "Authentication required."}', status_code=401)
+        with self.assertRaises(OtcsServerError):
+            parse_validate_node_names_response('{"error": "Invalid parent_id."}', status_code=400)
+        with self.assertRaises(FormParseError):
+            parse_validate_node_names_response('{"ok": true}')
+
+        self.assertFalse(
+            parse_verify_table_name_response(
+                '{"data": "[{\\"istablepresent\\":false,\\"_SOURCEROWNUM\\":1,\\"_ORIGROWNUM\\":null}]"}'
+            )
+        )
+        self.assertTrue(
+            parse_verify_table_name_response(
+                '{"data": "[{\\"istablepresent\\":true,\\"_SOURCEROWNUM\\":1,\\"_ORIGROWNUM\\":null}]"}'
+            )
+        )
+        self.assertTrue(parse_verify_table_name_response('{"data": [{"isTablePresent": 1}]}'))
+        with self.assertRaises(AuthError):
+            parse_verify_table_name_response('{"error": "Authentication required."}', status_code=401)
+        with self.assertRaises(FormParseError):
+            parse_verify_table_name_response('{"data": "[]"}')
 
 
 if __name__ == "__main__":
